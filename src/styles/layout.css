@@ -776,9 +776,11 @@
 }
 
 /* ==========================================================================
- * Universal Expressive Page Preloader (Matches Admin ExpressiveLoadingSpinner)
- * Waits for wallpaper, Monet extraction, fonts, and external images before reveal.
- * Fully unmounted (display: none) once revealed for Safari 26 Liquid Glass compliance.
+ * Google-Style Expressive Portal Zoom-Through Page Preloader
+ * - Plays through at natural unhurried speed even on cached / instant reloads
+ * - Opens a stylized MD3 polygon gap right in the center, framed by an expanding
+ *   tonal container shell while pulling the live page toward the camera
+ * - Fully unmounted (display: none) once cleared for Safari 26 Liquid Glass compliance
  * ========================================================================== */
 @keyframes tp-preloader-fallback-spin {
   from {
@@ -797,39 +799,75 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 24px;
-  background-color: var(--md-sys-color-surface);
-  color: var(--md-sys-color-on-surface);
-  will-change: opacity, transform;
-}
-
-.tp-page-preloader::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      62% 52% at 18% 16%,
-      rgba(var(--md-sys-color-primary-container-rgb), 0.45),
-      transparent 70%
-    ),
-    radial-gradient(
-      52% 46% at 84% 82%,
-      rgba(var(--md-sys-color-tertiary-container-rgb), 0.36),
-      transparent 72%
-    );
-}
-
-.tp-page-preloader > * {
-  position: relative;
-  z-index: 1;
+  overflow: hidden;
+  pointer-events: auto;
+  will-change: opacity;
 }
 
 .tp-page-preloader[data-state="hidden"] {
   display: none;
   pointer-events: none;
+}
+
+.tp-page-preloader[data-state="expanding"] {
+  pointer-events: none;
+}
+
+.tp-preloader-portal-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.tp-preloader-curtain-rect {
+  fill: var(--md-sys-color-surface);
+}
+
+.tp-preloader-curtain-ambient {
+  fill: rgba(var(--md-sys-color-primary-container-rgb), 0.28);
+}
+
+.tp-preloader-cutout-group,
+.tp-preloader-rim-group {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  will-change: transform;
+}
+
+.tp-preloader-rim-path {
+  fill: none;
+  stroke: var(--md-sys-color-primary-container);
+  stroke-width: 7;
+  stroke-linejoin: round;
+  opacity: 0;
+  will-change: opacity, stroke-width;
+}
+
+.tp-preloader-core {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  will-change: transform, opacity;
+}
+
+.tp-preloader-container {
+  width: 104px;
+  height: 104px;
+  border-radius: 34px;
+  background-color: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.48);
+  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.08);
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity, border-radius;
 }
 
 .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
@@ -838,29 +876,33 @@
 
 .tp-page-preloader-label {
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 550;
+  padding: 5px 14px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.42);
+  font-size: 0.84rem;
+  font-weight: 600;
   color: var(--md-sys-color-on-surface-variant);
-  letter-spacing: 0.01em;
+  letter-spacing: 0.015em;
+  will-change: transform, opacity;
 }
 
+/* Live page sits subtly recessed behind the curtain so the moment the stylized
+ * central aperture opens, it smoothly zooms forward toward the viewer (Google pull-in).
+ * Once settled (data-page-ready="true"), NO transform remains so position:sticky works natively!
+ */
 html[data-page-ready="false"] .tp-page-shell {
-  opacity: 0;
-  transform: translate3d(0, 8px, 0);
-}
-
-html[data-page-ready="true"] .tp-page-shell {
-  opacity: 1;
-  transform: none;
-  transition: opacity 0.34s cubic-bezier(0.2, 0, 0, 1), transform 0.38s cubic-bezier(0.2, 0, 0, 1);
+  transform: scale(0.92);
+  transform-origin: center 42vh;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
     animation: none;
   }
-  html[data-page-ready="true"] .tp-page-shell {
-    transition: none;
+  html[data-page-ready="false"] .tp-page-shell {
+    transform: none;
   }
 }
 

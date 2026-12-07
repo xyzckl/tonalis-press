@@ -766,6 +766,10 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(fusedHtml).toContain('id="tp-search-modal"');
     expect(fusedHtml).toContain('id="tp-fab-top"');
     expect(fusedHtml).toContain('id="tp-page-preloader"');
+    expect(fusedHtml).toContain('id="tp-preloader-aperture-mask"');
+    expect(fusedHtml).toContain("data-preloader-cutout");
+    expect(fusedHtml).toContain("data-preloader-rim");
+    expect(fusedHtml).toContain("data-preloader-container");
     expect(fusedHtml).toContain('data-expressive-loader');
     expect(fusedHtml).toContain("<noscript><style>#tp-page-preloader{display:none!important}");
     expect(fusedHtml).toContain('r.dataset.pageReady="false"');

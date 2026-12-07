@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { adminApi, type AdminBootstrapData, type AuthStatus } from "./api";
 import {
   DEFAULT_SITE_SETTINGS,
@@ -7,11 +7,14 @@ import {
   type ThemeConfig,
 } from "../shared/types";
 import { generateMd3Tokens } from "../shared/monet";
+import { getShapePath } from "../shared/shapes";
 import {
   applyMonetTokensSmoothly,
   getActiveTheme,
   hydrateWallpaperMonet,
 } from "../client/engine/theme";
+import { mountExpressiveLoaders } from "../client/engine/morph";
+import { runStylizedPortalReveal } from "../client/engine/preloader";
 import { globalScheduler } from "../client/engine/spring";
 import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/engine/haptics";
 import { sanitizeUrl } from "../shared/validation";
@@ -157,16 +160,112 @@ function AdminWallpaperLayer({
   );
 }
 
+function AdminPortalPreloader({
+  brandName,
+  ready,
+}: {
+  brandName: string;
+  ready: boolean;
+}) {
+  const preloaderRef = useRef<HTMLDivElement | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const initialPath = getShapePath("soft-burst");
+
+  useEffect(() => {
+    const el = preloaderRef.current;
+    if (!el || dismissed) return;
+    const cleanups = mountExpressiveLoaders(el as unknown as ParentNode);
+    return () => cleanups.forEach((fn) => fn());
+  }, [dismissed]);
+
+  useEffect(() => {
+    if (!ready || dismissed) return;
+    const el = preloaderRef.current;
+    if (!el) return;
+    const startedAt = typeof window.__tpBootAt === "number" ? window.__tpBootAt : performance.now();
+    const waitMs = Math.max(0, 780 - (performance.now() - startedAt));
+    const timer = window.setTimeout(() => {
+      const shell = document.querySelector<HTMLElement>(".adm-app, .adm-auth-shell");
+      runStylizedPortalReveal(el, shell, () => {
+        window.setTimeout(() => setDismissed(true), 760);
+      });
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [ready, dismissed]);
+
+  if (dismissed) return null;
+
+  return (
+    <div
+      ref={preloaderRef}
+      id="tp-admin-portal-preloader"
+      className="tp-page-preloader"
+      role="status"
+      aria-live="polite"
+      aria-busy={!ready}
+      aria-label="管理后台加载中"
+    >
+      <svg
+        className="tp-preloader-portal-svg"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <mask id="tp-admin-aperture-mask">
+            <rect x="-100" y="-100" width="300" height="300" fill="white" />
+            <g
+              className="tp-preloader-cutout-group"
+              data-preloader-cutout
+              transform="translate(50 50) scale(0) translate(-50 -50)"
+            >
+              <path className="tp-preloader-cutout-path" d={initialPath} fill="black" />
+            </g>
+          </mask>
+        </defs>
+        <rect
+          x="-100"
+          y="-100"
+          width="300"
+          height="300"
+          className="tp-preloader-curtain-rect"
+          mask="url(#tp-admin-aperture-mask)"
+        />
+        <g
+          className="tp-preloader-rim-group"
+          data-preloader-rim
+          transform="translate(50 50) scale(0) translate(-50 -50)"
+        >
+          <path className="tp-preloader-rim-path" d={initialPath} />
+        </g>
+      </svg>
+      <div className="tp-preloader-core" data-preloader-core>
+        <div className="tp-preloader-container" data-preloader-container>
+          <div className="tp-expressive-loader" data-expressive-loader>
+            <svg className="tp-loader-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <path className="tp-loader-path" d={initialPath} />
+            </svg>
+          </div>
+        </div>
+        <p className="tp-page-preloader-label" data-preloader-label>
+          正在加载 {brandName}...
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function AdminShell({
   settings,
   authenticatedLayout = false,
-  wallpaperReady = true,
+  shellReady = true,
   onWallpaperReady,
   children,
 }: {
   settings: AdminPageSettings;
   authenticatedLayout?: boolean;
-  wallpaperReady?: boolean;
+  shellReady?: boolean;
   onWallpaperReady?: () => void;
   children: React.ReactNode;
 }) {
@@ -177,11 +276,7 @@ function AdminShell({
   return (
     <div className="adm-root-shell">
       <AdminWallpaperLayer theme={settings.theme} onReady={onWallpaperReady} />
-      {!wallpaperReady ? (
-        <div className="tp-page-preloader" role="status" aria-live="polite" aria-busy="true">
-          <ExpressiveLoadingSpinner label={`正在加载 ${brandName}...`} />
-        </div>
-      ) : null}
+      <AdminPortalPreloader brandName={brandName} ready={shellReady} />
       <header
         className={`adm-site-brand ${authenticatedLayout ? "adm-site-brand--mobile" : "adm-site-brand--auth"}`}
       >
@@ -346,17 +441,15 @@ export function App() {
 
   if (!authStatus) {
     return (
-      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
-        <div className="adm-auth-shell">
-          <ExpressiveLoadingSpinner label={`正在连接 ${adminPageSettings.siteName} 边缘节点...`} />
-        </div>
+      <AdminShell settings={adminPageSettings} shellReady={false} onWallpaperReady={handleWallpaperReady}>
+        <div className="adm-auth-shell" />
       </AdminShell>
     );
   }
 
   if (!authStatus.authenticated) {
     return (
-      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+      <AdminShell settings={adminPageSettings} shellReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
         <LoginScreen
           authStatus={authStatus}
           siteName={adminPageSettings.siteName}
@@ -368,7 +461,7 @@ export function App() {
 
   if (!authStatus.initialized) {
     return (
-      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+      <AdminShell settings={adminPageSettings} shellReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
         <SetupWizard onComplete={() => refreshAuth()} />
       </AdminShell>
     );
@@ -376,10 +469,8 @@ export function App() {
 
   if (!data) {
     return (
-      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
-        <div className="adm-auth-shell">
-          <ExpressiveLoadingSpinner label="正在加载站点配置与页面数据..." />
-        </div>
+      <AdminShell settings={adminPageSettings} shellReady={false} onWallpaperReady={handleWallpaperReady}>
+        <div className="adm-auth-shell" />
       </AdminShell>
     );
   }
@@ -392,7 +483,7 @@ export function App() {
   };
 
   return (
-    <AdminShell settings={adminPageSettings} authenticatedLayout wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+    <AdminShell settings={adminPageSettings} authenticatedLayout shellReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
       <div className="adm-app">
         <nav className="adm-rail" aria-label="后台导航">
           <div className="adm-rail-brand">

@@ -54,8 +54,8 @@
   border-radius: var(--tp-radius-outer);
   background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
   color: var(--tp-card-fg, var(--md-sys-color-on-surface));
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.065);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.44);
+  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
   padding: var(--tp-pad-card);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -63,6 +63,7 @@
   container-type: inline-size;
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(var(--tp-press-scale, 1));
+  transition: border-color 0.24s ease, background-color 0.24s ease;
 }
 
 .tp-glass-surface,
@@ -259,26 +260,43 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 .tp-eyebrow {
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 7px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.085em;
+  padding: 4px 12px;
+  border-radius: var(--tp-radius-pill);
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.075);
+  border: 1px solid rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.12);
+  font-size: 0.74rem;
+  font-weight: 720;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  opacity: 0.88;
+  opacity: 0.94;
 }
 
 .tp-eyebrow-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: currentColor;
-  opacity: 0.82;
+  opacity: 0.9;
 }
 
-/* --- 1. Hero Container (Context-Aware Polygon Contrast + Corner Watermark) --- */
+/* --- 1. Hero Container (M3 Expressive XXL Radius + Google Labs Tonal Aura + Watermark) --- */
 .tp-card--hero {
-  padding: clamp(24px, 3.4vw, 42px);
+  border-radius: var(--tp-radius-hero, 38px);
+  padding: clamp(26px, 3.8vw, 48px);
   overflow: hidden;
+  background-image:
+    radial-gradient(
+      52% 68% at 92% 12%,
+      rgba(var(--md-sys-color-tertiary-container-rgb), 0.28),
+      transparent 74%
+    ),
+    radial-gradient(
+      46% 58% at 8% 92%,
+      rgba(var(--md-sys-color-primary-container-rgb), 0.22),
+      transparent 72%
+    );
 }
 
 .tp-hero-watermark {
@@ -375,8 +393,8 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   margin: 0;
   font-size: var(--tp-type-display);
   font-weight: 820;
-  letter-spacing: -0.032em;
-  line-height: 1.1;
+  letter-spacing: -0.038em;
+  line-height: 1.08;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -426,21 +444,26 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   backdrop-filter: blur(var(--tp-glass-blur));
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));
   color: var(--tp-card-fg, var(--md-sys-color-on-surface));
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.44);
   box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
   min-width: 0;
   height: 100%;
   container-type: inline-size;
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(var(--tp-press-scale, 1));
-  transition: border-color 0.24s ease;
+  transition: border-color 0.24s ease, background-color 0.24s ease;
 }
 
 @media (hover: hover) {
   .tp-bento-card:hover,
   .tp-bookmark-card:hover,
   .tp-gallery-card:hover {
-    border-color: rgba(var(--md-sys-color-primary-rgb), 0.44);
+    border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+  }
+
+  .tp-bento-card.tp-tone--surface:hover,
+  .tp-bookmark-card:hover {
+    background-color: rgba(var(--md-sys-color-surface-container-rgb), var(--tp-surface-opacity));
   }
 }
 

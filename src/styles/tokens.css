@@ -24,19 +24,20 @@
   --tp-font-sans: "Roboto Flex", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --tp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Fluid MD3 Type Scale */
-  --tp-type-display: clamp(1.95rem, 1.35rem + 2.45vw, 3.45rem);
-  --tp-type-headline: clamp(1.32rem, 1.08rem + 0.92vw, 1.92rem);
-  --tp-type-title: clamp(1.06rem, 0.98rem + 0.34vw, 1.26rem);
+  /* Fluid MD3 Expressive Type Scale (Editorial Display & Tight Optical Tracking) */
+  --tp-type-display: clamp(2.05rem, 1.42rem + 2.55vw, 3.6rem);
+  --tp-type-headline: clamp(1.36rem, 1.1rem + 0.96vw, 1.98rem);
+  --tp-type-title: clamp(1.06rem, 0.98rem + 0.34vw, 1.28rem);
   --tp-type-body: clamp(0.95rem, 0.92rem + 0.14vw, 1.03rem);
   --tp-type-label: 0.8125rem;
 
-  /* Concentric Corner Architecture (Inner = Outer - Padding) */
-  --tp-radius-outer: 28px;
-  --tp-pad-card: 22px;
+  /* M3 Expressive Refreshed Concentric Corner Architecture (XL 32px / XXL Hero 38px) */
+  --tp-radius-hero: 38px;
+  --tp-radius-outer: 32px;
+  --tp-pad-card: 24px;
   --tp-pad-media: 12px;
   --tp-radius-inner: calc(var(--tp-radius-outer) - var(--tp-pad-media));
-  --tp-radius-md: 20px;
+  --tp-radius-md: 22px;
   --tp-radius-sm: 14px;
   --tp-radius-pill: 9999px;
 
