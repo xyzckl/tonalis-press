@@ -22,10 +22,10 @@ This guide covers every way to deploy **Tonalis Press** to Cloudflare Workers + 
      ```
      which builds both the public MD3 runtime and React 19 Admin SPA, applies `migrations/0001_initial.sql` to your new D1 database via the `DB` binding, and deploys the Worker.
 
-### Step 2 — Configure Required Secrets
-> Tonalis Press enforces authenticated first-time setup so public scanners cannot hijack your site before you finish onboarding.
+### Step 2 — Enter Your Own Strong Secrets (Never Pre-Filled)
+> **Zero Default Credentials**: `.dev.vars.example` intentionally leaves `ADMIN_PASSWORD=` and `SESSION_SECRET=` **blank**, so the Cloudflare One-Click Deploy form never pre-fills insecure placeholder secrets. In addition, the Worker runtime actively refuses empty, short (< 8 chars), or known placeholder values with HTTP `503`.
 
-In **Cloudflare Dashboard → Workers & Pages → `tonalis-press` → Settings → Variables and Secrets**, add these **Encrypted Secrets**:
+Fill in both secret fields during the One-Click Deploy wizard (or later under **Cloudflare Dashboard → Workers & Pages → `tonalis-press` → Settings → Variables and Secrets**):
 
 | Secret Name | Required | Description |
 | :--- | :---: | :--- |

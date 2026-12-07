@@ -143,8 +143,10 @@ export function generateMd3Tokens(
     ["on-primary", dynamicColors.onPrimary().getArgb(scheme)],
     ["primary-container", dynamicColors.primaryContainer().getArgb(scheme)],
     ["on-primary-container", dynamicColors.onPrimaryContainer().getArgb(scheme)],
+    ["secondary", dynamicColors.secondary().getArgb(scheme)],
     ["secondary-container", dynamicColors.secondaryContainer().getArgb(scheme)],
     ["on-secondary-container", dynamicColors.onSecondaryContainer().getArgb(scheme)],
+    ["tertiary", dynamicColors.tertiary().getArgb(scheme)],
     ["tertiary-container", dynamicColors.tertiaryContainer().getArgb(scheme)],
     ["on-tertiary-container", dynamicColors.onTertiaryContainer().getArgb(scheme)],
     ["outline", dynamicColors.outline().getArgb(scheme)],
@@ -229,22 +231,32 @@ export function extractCandidateSeedsFromRgba(
 
 export function interpolateHexColor(fromHex: string, toHex: string, t: number): string {
   const clamped = Math.max(0, Math.min(1, t));
-  const a = argbFromHex(fromHex);
-  const b = argbFromHex(toHex);
-  const r = Math.round(redFromArgb(a) + (redFromArgb(b) - redFromArgb(a)) * clamped);
-  const g = Math.round(greenFromArgb(a) + (greenFromArgb(b) - greenFromArgb(a)) * clamped);
-  const bl = Math.round(blueFromArgb(a) + (blueFromArgb(b) - blueFromArgb(a)) * clamped);
-  return hexFromArgb(argbFromRgb(r, g, bl));
+  if (clamped <= 0) return fromHex;
+  if (clamped >= 1) return toHex;
+  // Perceptual HCT-space interpolation (prevents muddy desaturated midpoints between vivid hues)
+  const fromHct = Hct.fromInt(argbFromHex(fromHex));
+  const toHct = Hct.fromInt(argbFromHex(toHex));
+
+  // Shortest angular arc along the 360-degree hue wheel (skip hue swing for near-achromatic colors)
+  let hue: number;
+  if (fromHct.chroma < 4) {
+    hue = toHct.hue;
+  } else if (toHct.chroma < 4) {
+    hue = fromHct.hue;
+  } else {
+    let delta = ((toHct.hue - fromHct.hue + 540) % 360) - 180;
+    hue = (fromHct.hue + delta * clamped + 360) % 360;
+  }
+
+  const chroma = fromHct.chroma + (toHct.chroma - fromHct.chroma) * clamped;
+  const tone = fromHct.tone + (toHct.tone - fromHct.tone) * clamped;
+  return hexFromArgb(Hct.from(hue, Math.max(0, chroma), Math.max(0, Math.min(100, tone))).toInt());
 }
 
 export function interpolateRgbTriplet(fromHex: string, toHex: string, t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  const a = argbFromHex(fromHex);
-  const b = argbFromHex(toHex);
-  const r = Math.round(redFromArgb(a) + (redFromArgb(b) - redFromArgb(a)) * clamped);
-  const g = Math.round(greenFromArgb(a) + (greenFromArgb(b) - greenFromArgb(a)) * clamped);
-  const bl = Math.round(blueFromArgb(a) + (blueFromArgb(b) - blueFromArgb(a)) * clamped);
-  return `${r}, ${g}, ${bl}`;
+  const hex = interpolateHexColor(fromHex, toHex, t);
+  const argb = argbFromHex(hex);
+  return `${redFromArgb(argb)}, ${greenFromArgb(argb)}, ${blueFromArgb(argb)}`;
 }
 
 export const MONET_VARIANTS: Array<{ id: MonetVariant; label: string; description: string }> = [

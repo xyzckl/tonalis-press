@@ -22,10 +22,10 @@
      ```
      自动完成前台/后台构建、对新 D1 数据库执行 `migrations/0001_initial.sql` 表结构迁移并上线 Worker。
 
-### 第 2 步：配置必需的加密密钥（Secrets）
-> 为防止部署后尚未操作就被公网扫描器抢先初始化，进入首次引导前必须先通过 `ADMIN_PASSWORD` 鉴权。
+### 第 2 步：手动填写高强度密钥（严禁预填默认密码）
+> **零默认口令安全保障**：仓库中的 `.dev.vars.example` 刻意将 `ADMIN_PASSWORD=` 与 `SESSION_SECRET=` 留空，因此 Cloudflare 一键部署表单**绝不会**预填任何弱口令或示例占位值；同时 Worker 运行时也会主动拦截空值、不足 8 位或常见占位符密钥（返回 HTTP `503` 拒绝登录）。
 
-进入 **Cloudflare 控制台 → Workers & Pages → `tonalis-press` → Settings → Variables and Secrets**，添加以下 **Secret（加密变量）**：
+请在一键部署表单中（或部署后在 **Cloudflare 控制台 → Workers & Pages → `tonalis-press` → Settings → Variables and Secrets** 中）自行填写以下加密密钥：
 
 | 密钥名称 | 是否必填 | 说明 |
 | :--- | :---: | :--- |

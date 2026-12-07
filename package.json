@@ -5,6 +5,16 @@
   "type": "module",
   "description": "Serverless Material Design 3 Expressive web portal CMS on Cloudflare Workers + D1",
   "license": "Apache-2.0",
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_PASSWORD": {
+        "description": "Required: Set your own strong administrator password (at least 10 characters; never use a placeholder)."
+      },
+      "SESSION_SECRET": {
+        "description": "Required: Random 64-character hex secret for HMAC-SHA256 session cookie signing (generate with `openssl rand -hex 32`)."
+      }
+    }
+  },
   "scripts": {
     "dev": "npm run build:client && wrangler dev --local",
     "build:client": "vite build && vite build --config vite.public.config.ts",

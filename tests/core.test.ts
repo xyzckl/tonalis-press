@@ -5,6 +5,7 @@ import {
   extractCandidateSeedsFromRgba,
   generateMd3Tokens,
   generateThemeCssBlock,
+  interpolateHexColor,
 } from "../src/shared/monet";
 import {
   EXPRESSIVE_SHAPES,
@@ -21,10 +22,11 @@ import {
   validateVerificationPath,
 } from "../src/shared/validation";
 import { renderMarkdownContainerized } from "../src/shared/markdown";
-import { SPRING_PRESETS, SpringAnimator } from "../src/client/engine/spring";
+import { SPRING_PRESETS, Spring2D, SpringAnimator } from "../src/client/engine/spring";
 import {
   createSessionToken,
   evaluateAccessRules,
+  isWeakOrPlaceholderSecret,
   timingSafeStringEqual,
   verifyCsrfOrigin,
   verifySessionToken,
@@ -414,5 +416,40 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     const wranglerConfig = readFileSync(resolve(process.cwd(), "wrangler.jsonc"), "utf8");
     expect(wranglerConfig).toContain('"name": "tonalis-press"');
     expect(wranglerConfig).toContain("00000000-0000-0000-0000-000000000000");
+
+    // Critical Cloudflare One-Click Deploy safeguard:
+    // .dev.vars.example MUST NOT pre-fill any value for ADMIN_PASSWORD or SESSION_SECRET!
+    const devVarsExample = readFileSync(resolve(process.cwd(), ".dev.vars.example"), "utf8");
+    for (const rawLine of devVarsExample.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const [key, value = ""] = line.split("=");
+      if (key === "ADMIN_PASSWORD" || key === "SESSION_SECRET") {
+        expect(value.trim()).toBe("");
+      }
+    }
+
+    // Runtime weak/placeholder secret rejection
+    expect(isWeakOrPlaceholderSecret("")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("short")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("change-me-in-dev")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("replace-with-random-64-char-hex-string")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("password123")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("MyStrongUniqueProdPass#2026")).toBe(false);
+
+    // 12 Expressive shapes, perceptual HCT interpolation & Spring2D check
+    expect(EXPRESSIVE_SHAPES.length).toBe(12);
+    const midHex = interpolateHexColor("#2e6b52", "#9a4528", 0.5);
+    expect(midHex).toMatch(/^#[0-9a-f]{6}$/i);
+
+    const s2d = new Spring2D({ initialX: 0, initialY: 0, config: SPRING_PRESETS.spatialDefault });
+    s2d.x.target = 50;
+    s2d.y.target = -30;
+    for (let i = 0; i < 90; i++) {
+      s2d.x.step(1 / 60);
+      s2d.y.step(1 / 60);
+    }
+    expect(Math.round(s2d.x.position)).toBe(50);
+    expect(Math.round(s2d.y.position)).toBe(-30);
   });
 });

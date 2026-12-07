@@ -13,6 +13,7 @@ export interface AuthStatus {
   authenticated: boolean;
   initialized: boolean;
   passwordConfigured: boolean;
+  weakSecretBlocked?: boolean;
   turnstileSiteKey: string;
   r2Enabled: boolean;
 }

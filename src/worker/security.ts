@@ -14,6 +14,41 @@ import { validateExternalHttpsUrl } from "../shared/validation";
 const SESSION_COOKIE_NAME = "tp_admin_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 
+const KNOWN_WEAK_SECRETS = new Set([
+  "change-me-in-dev",
+  "replace-with-random-64-char-hex-string",
+  "changeme",
+  "password",
+  "password123",
+  "admin",
+  "admin123",
+  "12345678",
+  "123456789",
+  "secret",
+  "your-password-here",
+  "your-secret-here",
+]);
+
+/**
+ * Defense-in-depth guard: refuses empty, short (< 8 chars), or publicly known placeholder secrets
+ * so an instance can never accidentally go live with a weak or example credential.
+ */
+export function isWeakOrPlaceholderSecret(value: string | undefined): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (trimmed.length < 8) return true;
+  const lower = trimmed.toLowerCase();
+  if (KNOWN_WEAK_SECRETS.has(lower)) return true;
+  if (
+    lower.includes("change-me") ||
+    lower.includes("replace-with") ||
+    lower.includes("placeholder")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) {

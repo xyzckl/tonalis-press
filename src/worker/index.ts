@@ -73,6 +73,7 @@ import {
   extractSessionCookie,
   generateNonce,
   hashClientIp,
+  isWeakOrPlaceholderSecret,
   timingSafeStringEqual,
   verifyCsrfOrigin,
   verifySessionToken,
@@ -266,10 +267,14 @@ app.get("/api/auth/status", async (c) => {
     isAuthenticatedAdmin(c),
     getSiteSettings(c.env.DB),
   ]);
+  const passwordWeak = isWeakOrPlaceholderSecret(c.env.ADMIN_PASSWORD);
+  const sessionSecretWeak =
+    Boolean(c.env.SESSION_SECRET) && isWeakOrPlaceholderSecret(c.env.SESSION_SECRET);
   return c.json({
     authenticated,
     initialized: settings.initialized,
-    passwordConfigured: Boolean(c.env.ADMIN_PASSWORD),
+    passwordConfigured: Boolean(c.env.ADMIN_PASSWORD?.trim()),
+    weakSecretBlocked: Boolean(c.env.ADMIN_PASSWORD?.trim()) && (passwordWeak || sessionSecretWeak),
     turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || "",
     r2Enabled: Boolean(c.env.MEDIA),
   });
@@ -277,9 +282,21 @@ app.get("/api/auth/status", async (c) => {
 
 app.post("/api/auth/login", async (c) => {
   const expectedPassword = c.env.ADMIN_PASSWORD;
-  if (!expectedPassword) {
+  if (!expectedPassword?.trim()) {
     return c.json(
       { error: "ADMIN_PASSWORD secret is not configured in Cloudflare Workers environment." },
+      503,
+    );
+  }
+  if (
+    isWeakOrPlaceholderSecret(expectedPassword) ||
+    (c.env.SESSION_SECRET && isWeakOrPlaceholderSecret(c.env.SESSION_SECRET))
+  ) {
+    return c.json(
+      {
+        error:
+          "检测到弱口令或占位符密钥（ADMIN_PASSWORD / SESSION_SECRET），系统已出于安全策略拒绝登录。请在 Cloudflare Workers Settings → Variables and Secrets 中更换为真实高强度随机密钥。",
+      },
       503,
     );
   }

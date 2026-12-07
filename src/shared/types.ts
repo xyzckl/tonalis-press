@@ -13,11 +13,16 @@ export type WallpaperMode = "solid" | "static_url" | "random_api";
 
 export type ExpressiveShape =
   | "soft-burst"
+  | "cookie-4"
+  | "cookie-7"
   | "cookie-8"
+  | "cookie-9"
   | "cookie-12"
+  | "clover-4"
   | "rounded-diamond"
   | "squircle"
   | "arch"
+  | "slanted"
   | "pill";
 
 export type ContainerTone = "surface" | "primary" | "secondary" | "tertiary" | "error";

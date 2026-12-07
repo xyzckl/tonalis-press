@@ -238,3 +238,83 @@ export class SpringAnimator {
     }
   };
 }
+
+/**
+ * Coupled 2D Spatial Spring (x, y) sharing a single FrameScheduler subscription.
+ * Ideal for subtle surface specular sheen tracking, drag-to-dismiss Lightbox gestures,
+ * and magnetic icon micro-parallax with full velocity inheritance.
+ */
+export class Spring2D {
+  public x: SpringAnimator;
+  public y: SpringAnimator;
+  private scheduler: FrameScheduler;
+  private unsubscribe: (() => void) | null = null;
+  private onUpdate?: (x: number, y: number, vx: number, vy: number) => void;
+  private onRest?: (x: number, y: number) => void;
+
+  constructor(options: {
+    initialX: number;
+    initialY: number;
+    config?: SpringConfig;
+    scheduler?: FrameScheduler;
+    onUpdate?: (x: number, y: number, vx: number, vy: number) => void;
+    onRest?: (x: number, y: number) => void;
+  }) {
+    const cfg = options.config ?? SPRING_PRESETS.spatialDefault;
+    this.scheduler = options.scheduler ?? globalScheduler;
+    this.x = new SpringAnimator({ initial: options.initialX, config: cfg, scheduler: this.scheduler });
+    this.y = new SpringAnimator({ initial: options.initialY, config: cfg, scheduler: this.scheduler });
+    this.onUpdate = options.onUpdate;
+    this.onRest = options.onRest;
+  }
+
+  public setTarget(tx: number, ty: number, vxImpulse = 0, vyImpulse = 0): void {
+    this.x.target = tx;
+    this.y.target = ty;
+    if (vxImpulse !== 0) this.x.velocity += vxImpulse;
+    if (vyImpulse !== 0) this.y.velocity += vyImpulse;
+
+    if (this.scheduler.isReducedMotion()) {
+      this.x.position = tx;
+      this.y.position = ty;
+      this.x.velocity = 0;
+      this.y.velocity = 0;
+      this.stop();
+      this.onUpdate?.(tx, ty, 0, 0);
+      this.onRest?.(tx, ty);
+      return;
+    }
+
+    if (!this.unsubscribe) {
+      this.unsubscribe = this.scheduler.subscribe(this.handleTick);
+    }
+  }
+
+  public setImmediate(x: number, y: number): void {
+    this.stop();
+    this.x.position = x;
+    this.x.target = x;
+    this.x.velocity = 0;
+    this.y.position = y;
+    this.y.target = y;
+    this.y.velocity = 0;
+    this.onUpdate?.(x, y, 0, 0);
+  }
+
+  public stop(): void {
+    if (this.unsubscribe) {
+      this.unsubscribe();
+      this.unsubscribe = null;
+    }
+  }
+
+  private handleTick = (dt: number): void => {
+    const rx = this.x.step(dt);
+    const ry = this.y.step(dt);
+    this.onUpdate?.(this.x.position, this.y.position, this.x.velocity, this.y.velocity);
+    if (rx && ry) {
+      this.stop();
+      this.onRest?.(this.x.position, this.y.position);
+    }
+  };
+}

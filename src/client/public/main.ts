@@ -1,12 +1,12 @@
 /**
  * Tonalis Press — Public Frontend Progressive-Enhancement Runtime
  * Hydrates SSR HTML with:
- * - Official Google Monet live wallpaper extraction & Effects Spring color transitions
- * - Continuous interruptible Dual-Spring physics throttled by admin Max FPS
- * - Expressive polygon morphing & rotation
- * - View Transitions Container Transform Lightbox
- * - Cross-platform subtle haptics (with independent iOS switch support)
- * - Smart 2-state Light/Dark toggle & MD3 ripples
+ * - Official Google Monet live wallpaper extraction & perceptual HCT Effects Spring color crossfades
+ * - Continuous interruptible Dual-Spring physics (1D & 2D) throttled by admin Max FPS
+ * - Expressive polygon morphing (12 shapes), Android 16 pulsed loader & Hero tap-to-morph
+ * - View Transitions Container Transform + Google Photos-style Drag-to-Dismiss Gallery Lightbox
+ * - Desktop Nav sliding pill, 3-bar Hamburger -> X morph, Surface Specular Sheen, Reading Progress
+ * - Sticky TOC sliding active pill, Cross-platform haptics (iOS switch + Android), & MD3 Ripples
  */
 import "../../styles/tokens.css";
 import "../../styles/layout.css";
@@ -21,11 +21,18 @@ import { mountLightbox, mountStaggeredEntrance } from "../engine/transitions";
 import { hydrateWallpaperMonet, mountThemeToggle } from "../engine/theme";
 import {
   mountAccordions,
+  mountCardHoverLift,
   mountCopyButtons,
+  mountDesktopNavIndicator,
   mountMd3Switches,
   mountMobileNav,
   mountPressMorph,
+  mountReadingProgress,
   mountSegmentedControls,
+  mountSpringPhaseLab,
+  mountSurfaceSheen,
+  mountTocScrollspy,
+  mountTopbarScrollState,
 } from "../engine/interactions";
 
 function readBootConfig(): ThemeConfig {
@@ -42,7 +49,6 @@ function readBootConfig(): ThemeConfig {
 function bootPublicRuntime(): void {
   const theme = readBootConfig();
 
-  // Apply admin-configured Max FPS & Haptics (never exposed as visitor sliders)
   globalScheduler.setMaxFps(theme.maxFps);
   configureHaptics({
     enabled: theme.hapticsEnabled,
@@ -54,14 +60,21 @@ function bootPublicRuntime(): void {
   bindHapticTriggers(document);
   mountRipples(document);
   mountPressMorph(document);
+  mountCardHoverLift(document);
+  mountSurfaceSheen(document);
+  mountDesktopNavIndicator();
   mountMobileNav();
   mountAccordions(document);
   mountMd3Switches(document);
   mountSegmentedControls(document);
+  mountTocScrollspy(document);
+  mountReadingProgress();
+  mountTopbarScrollState();
   mountCopyButtons(document);
   mountExpressiveLoaders(document);
   mountHeroPolygons(document);
   mountIconTrays(document);
+  mountSpringPhaseLab(document);
   mountLightbox();
   mountStaggeredEntrance(document);
 }

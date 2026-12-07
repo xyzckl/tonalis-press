@@ -44,10 +44,10 @@
   - Supports native Monet algorithms: `Tonal Spot`, `Expressive`, `Vibrant`, `Fidelity`, `Content`, `Neutral`, and `Monochrome`.
   - **Zero hardcoded `#hex` colors** and **zero heavy drop shadows** across all stylesheets.
 - **Continuous Interruptible Dual-Spring Physics & Expressive Shapes**:
-  - Stateful `(x, v)` sub-stepped spring engine: **Spatial Springs** (mild overshoot for press corner contraction, switches, segmented pills, FAQ push-down, and hover polygon morphing) and **Effects Springs** (critical damping `1.0`, strictly zero overshoot for dynamic color & opacity transitions).
-  - Never zeroes velocity or jumps when interrupted mid-flight.
-  - 7 parameterized 48-point Bezier polygons (`soft-burst`, `cookie-8`, `cookie-12`, `rounded-diamond`, `squircle`, `arch`, `pill`) powering the Android 16 expressive morphing loader and visual anchors.
-  - Admin-configurable **Max FPS** (`30 / 60 / 90 / 120 / Unlimited`), `Page Visibility API` auto-sleep, `prefers-reduced-motion` support, and cross-platform subtle haptics (including an independent **iOS Safari `<input type="checkbox" switch>` Taptic Engine** toggle).
+  - Stateful `(x, v)` 1D & 2D sub-stepped spring engine: **Spatial Springs** (mild overshoot for press corner contraction, hover float, 3-bar hamburger-to-`×` morph, desktop nav sliding pill, switches, segmented pills, FAQ push-down, and hover polygon morphing) and **Effects Springs** (critical damping `1.0`, strictly zero overshoot for **perceptual HCT-space** Light ⇄ Dark & Monet color crossfades).
+  - Never zeroes velocity or jumps when interrupted mid-flight; includes a live **Interactive Dual-Spring Phase Track** on `/design-preview`.
+  - **12 parameterized 64-point Bezier polygons** (`soft-burst`, `cookie-4`, `cookie-7`, `cookie-8`, `cookie-9`, `cookie-12`, `clover-4`, `rounded-diamond`, `squircle`, `arch`, `slanted`, `pill`) powering the pulsed Android 16 expressive loader, tap-to-morph Hero badges, and visual anchors, paired with a zero-CDN **Material Symbols Rounded SVG** icon system.
+  - Google Photos-style **drag-to-dismiss & keyboard-stepped View Transitions Lightbox**, sticky TOC sliding pill scrollspy, reading progress bar, 2D spring surface specular sheen, admin-configurable **Max FPS** (`30 / 60 / 90 / 120 / Unlimited`), `Page Visibility API` auto-sleep, `prefers-reduced-motion`, and independent **iOS Safari `<input type="checkbox" switch>` Taptic Engine** haptics.
 - **"Everything is a Container" (10 MD3 Presets + Auto-Containerized Markdown)**:
   - Presets: **Hero**, **Bento Grid** (strict DOM order, equal-height stretch, zero `dense`/masonry), **Markdown + Sticky TOC**, **Bookmarks**, **Gallery + View Transitions Lightbox**, **Release / Download Card**, **Code / Command Card**, **Changelog Timeline**, **FAQ Accordion**, and **Split Feature**.
   - Markdown images, standalone links, callouts (`[!NOTE]`–`[!CAUTION]`), code blocks, and tables automatically upgrade into concentric-corner MD3 containers.
@@ -89,9 +89,9 @@ flowchart LR
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
 
 1. Click **Deploy to Cloudflare** above. Cloudflare clones this repo to your GitHub/GitLab account, provisions a new **D1** database automatically, builds the client assets, runs `migrations/0001_initial.sql`, and deploys the Worker.
-2. In your Cloudflare Worker dashboard (**Settings → Variables and Secrets**), add two **Secrets**:
-   - `ADMIN_PASSWORD` — strong administrator password.
-   - `SESSION_SECRET` — random 64-character hex string for HMAC-SHA256 session signing.
+2. Enter your own high-entropy **Secrets** directly in the deploy form (intentionally blank by design — never pre-filled with placeholders; the Worker also refuses weak/placeholder secrets at runtime) or under **Settings → Variables and Secrets**:
+   - `ADMIN_PASSWORD` — strong administrator password (at least 8 characters, recommended 16+).
+   - `SESSION_SECRET` — random 64-character hex string for HMAC-SHA256 session signing (`openssl rand -hex 32`).
 3. Visit `https://<your-worker-url>/admin` to authenticate and complete the **3-Step Setup Wizard**.
 
 For full instructions (CLI deploy, optional R2 media storage, Turnstile, Cloudflare Access, custom domains, and upgrades), see the **[Deployment Guide](./docs/DEPLOYMENT.md)**.
@@ -102,8 +102,9 @@ For full instructions (CLI deploy, optional R2 media storage, Turnstile, Cloudfl
 # 1. Install dependencies
 npm install
 
-# 2. Configure local secrets (.dev.vars is gitignored)
+# 2. Configure local secrets (.dev.vars is gitignored; values in .dev.vars.example are blank by design)
 cp .dev.vars.example .dev.vars
+# Edit .dev.vars and fill in ADMIN_PASSWORD (>= 8 chars) and SESSION_SECRET (`openssl rand -hex 32`)
 
 # 3. Apply D1 schema locally
 npm run db:migrate:local

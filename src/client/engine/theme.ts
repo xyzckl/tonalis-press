@@ -1,11 +1,12 @@
 /**
  * Tonalis Press — Smart Two-State Light/Dark Theme & Live Monet Wallpaper Extractor
  * - Pure two-state toggle (Light <-> Dark), NEVER 3-state auto/light/dark cycle
- * - Follows prefers-color-scheme automatically; clears manual override silently when
- *   visitor switches back to match OS or when OS theme changes
+ * - Captures LIVE color tokens BEFORE flipping data-theme so Light <-> Dark transitions
+ *   interpolate smoothly via critically-damped Effects Spring (dampingRatio = 1.0, zero flash/snap!)
+ * - Rapid clicks mid-transition seamlessly inherit current mid-flight RGB colors
+ * - Spring-animated Sun <-> Moon icon twist + scale micro-interaction
  * - Syncs root data-theme, color-scheme, and <meta name="theme-color">
- * - Extracts wallpaper seed color via Google QuantizerCelebi + Score.score and
- *   transitions MD3 tokens via critical-damping Effects Spring (dampingRatio = 1.0)
+ * - Extracts wallpaper seed color via Google QuantizerCelebi + Score.score
  */
 import type { MonetVariant, ThemeConfig } from "../../shared/types";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../../shared/monet";
 import { SPRING_PRESETS, SpringAnimator } from "./spring";
 import { triggerHaptic } from "./haptics";
+import { renderIconSvg } from "../../shared/icons";
 
 const STORAGE_KEY = "tp_theme_override";
 
@@ -36,7 +38,7 @@ export function getActiveTheme(): "light" | "dark" {
   return getSystemTheme();
 }
 
-function syncThemeMetaAndToggle(theme: "light" | "dark"): void {
+function syncThemeMetaAndToggle(theme: "light" | "dark", animateIcon = false): void {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
 
@@ -60,7 +62,22 @@ function syncThemeMetaAndToggle(theme: "light" | "dark"): void {
     btn.setAttribute("title", isDark ? "切换至浅色模式" : "切换至深色模式");
     const iconSpan = btn.querySelector<HTMLElement>("[data-theme-icon]");
     if (iconSpan) {
-      iconSpan.textContent = isDark ? "☀" : "☾";
+      iconSpan.innerHTML = renderIconSvg(isDark ? "sun" : "moon", 20);
+      if (animateIcon) {
+        const iconSpring = new SpringAnimator({
+          initial: 0,
+          config: SPRING_PRESETS.spatialFast,
+          onUpdate: (p) => {
+            const rot = (1 - p) * (isDark ? -110 : 110);
+            const scale = 0.55 + 0.45 * p;
+            iconSpan.style.transform = `rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+          },
+          onRest: () => {
+            iconSpan.style.transform = "";
+          },
+        });
+        iconSpring.setTarget(1);
+      }
     }
   });
 }
@@ -77,12 +94,14 @@ function readCurrentTokens(targetKeys: string[]): Md3TokenMap {
 /**
  * Transitions root CSS variables from current Monet palette to next Monet palette
  * using critically-damped Effects Spring (dampingRatio = 1.0, strictly zero overshoot).
+ * Accepts an optional pre-captured `fromTokensSnapshot` (essential when toggling data-theme!).
  */
 export function applyMonetTokensSmoothly(
   seedHex: string,
   variant: MonetVariant,
   contrastLevel = 0,
   immediate = false,
+  fromTokensSnapshot?: Md3TokenMap,
 ): void {
   currentSeed = seedHex;
   currentVariant = variant;
@@ -102,11 +121,11 @@ export function applyMonetTokensSmoothly(
       const val = nextTokens[key];
       if (val) document.documentElement.style.setProperty(key, val);
     }
-    syncThemeMetaAndToggle(isDark ? "dark" : "light");
+    syncThemeMetaAndToggle(isDark ? "dark" : "light", false);
     return;
   }
 
-  const prevTokens = readCurrentTokens(keys);
+  const prevTokens = fromTokensSnapshot ?? readCurrentTokens(keys);
   const hexPairs: Array<{ key: string; from: string; to: string }> = [];
   const rgbPairs: Array<{ key: string; fromHex: string; toHex: string }> = [];
 
@@ -116,14 +135,14 @@ export function applyMonetTokensSmoothly(
       const baseKey = key.slice(0, -4);
       const fromHex = prevTokens[baseKey];
       const toHex = nextTokens[baseKey];
-      if (fromHex?.startsWith("#") && toHex?.startsWith("#")) {
+      if (fromHex?.startsWith("#") && toHex?.startsWith("#") && fromHex !== toHex) {
         rgbPairs.push({ key, fromHex, toHex });
       } else {
         document.documentElement.style.setProperty(key, toVal);
       }
     } else if (toVal.startsWith("#")) {
       const fromVal = prevTokens[key];
-      if (fromVal?.startsWith("#")) {
+      if (fromVal?.startsWith("#") && fromVal !== toVal) {
         hexPairs.push({ key, from: fromVal, to: toVal });
       } else {
         document.documentElement.style.setProperty(key, toVal);
@@ -131,9 +150,22 @@ export function applyMonetTokensSmoothly(
     }
   }
 
+  if (hexPairs.length === 0 && rgbPairs.length === 0) {
+    syncThemeMetaAndToggle(getActiveTheme(), false);
+    return;
+  }
+
+  // Pin starting frame immediately before first RAF tick so zero snap occurs
+  for (const p of hexPairs) {
+    document.documentElement.style.setProperty(p.key, p.from);
+  }
+  for (const p of rgbPairs) {
+    document.documentElement.style.setProperty(p.key, interpolateRgbTriplet(p.fromHex, p.toHex, 0));
+  }
+
   activeTokenSpring = new SpringAnimator({
     initial: 0,
-    config: SPRING_PRESETS.effectsDefault,
+    config: { stiffness: 900, dampingRatio: 1.0, restDelta: 0.002, restSpeed: 0.02 },
     onUpdate: (t) => {
       for (const p of hexPairs) {
         document.documentElement.style.setProperty(p.key, interpolateHexColor(p.from, p.to, t));
@@ -147,11 +179,26 @@ export function applyMonetTokensSmoothly(
         const val = nextTokens[key];
         if (val) document.documentElement.style.setProperty(key, val);
       }
-      syncThemeMetaAndToggle(getActiveTheme());
+      syncThemeMetaAndToggle(getActiveTheme(), false);
     },
   });
 
   activeTokenSpring.setTarget(1);
+}
+
+function transitionToThemeMode(next: "light" | "dark", animateIcon: boolean): void {
+  // Capture LIVE computed tokens BEFORE flipping data-theme so Effects Spring smoothly crossfades!
+  const sampleKeys = Object.keys(generateMd3Tokens(currentSeed, currentVariant, next === "dark", currentContrast));
+  const beforeTokens = readCurrentTokens(sampleKeys);
+
+  // Pin inline styles to beforeTokens so setting data-theme never causes a 1-frame snap
+  for (const k of sampleKeys) {
+    const val = beforeTokens[k];
+    if (val) document.documentElement.style.setProperty(k, val);
+  }
+
+  syncThemeMetaAndToggle(next, animateIcon);
+  applyMonetTokensSmoothly(currentSeed, currentVariant, currentContrast, false, beforeTokens);
 }
 
 export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
@@ -159,7 +206,7 @@ export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
   currentVariant = initialThemeConfig.variant;
   currentContrast = initialThemeConfig.contrastLevel;
 
-  syncThemeMetaAndToggle(getActiveTheme());
+  syncThemeMetaAndToggle(getActiveTheme(), false);
 
   const onToggleClick = () => {
     triggerHaptic("toggle");
@@ -178,15 +225,13 @@ export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
       // ignore private mode storage restriction
     }
 
-    syncThemeMetaAndToggle(next);
-    // Smoothly transition dynamic Monet palette for the new brightness mode
-    applyMonetTokensSmoothly(currentSeed, currentVariant, currentContrast, false);
+    transitionToThemeMode(next, true);
   };
 
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]"));
   buttons.forEach((btn) => btn.addEventListener("click", onToggleClick));
 
-  // If OS switches theme later, silently clear manual override and follow OS
+  // If OS switches theme later, silently clear manual override and follow OS smoothly
   const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
   const onOsChange = (ev: MediaQueryListEvent) => {
     try {
@@ -194,9 +239,7 @@ export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
     } catch {
       // ignore
     }
-    const next: "light" | "dark" = ev.matches ? "dark" : "light";
-    syncThemeMetaAndToggle(next);
-    applyMonetTokensSmoothly(currentSeed, currentVariant, currentContrast, false);
+    transitionToThemeMode(ev.matches ? "dark" : "light", true);
   };
   mq?.addEventListener("change", onOsChange);
 

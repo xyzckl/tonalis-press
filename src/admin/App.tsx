@@ -5,7 +5,7 @@ import { applyMonetTokensSmoothly, getActiveTheme } from "../client/engine/theme
 import { globalScheduler } from "../client/engine/spring";
 import { configureHaptics, triggerHaptic } from "../client/engine/haptics";
 import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
-import { ExpressiveLoadingSpinner } from "./components/Md3Controls";
+import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
 import { PagesManager } from "./components/PagesManager";
 import { VisualStudio } from "./components/VisualStudio";
 import { SecurityAccessStudio } from "./components/SecurityAccessStudio";
@@ -131,7 +131,7 @@ export function App() {
             setTab("pages");
           }}
         >
-          <span className="adm-nav-icon" aria-hidden="true">▤</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layers" size={19} /></span>
           <span>页面</span>
         </button>
 
@@ -141,7 +141,7 @@ export function App() {
           aria-current={tab === "visual" ? "page" : undefined}
           onClick={() => setTab("visual")}
         >
-          <span className="adm-nav-icon" aria-hidden="true">◈</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="palette" size={19} /></span>
           <span>视觉</span>
         </button>
 
@@ -151,7 +151,7 @@ export function App() {
           aria-current={tab === "security" ? "page" : undefined}
           onClick={() => setTab("security")}
         >
-          <span className="adm-nav-icon" aria-hidden="true">⛨</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="shield" size={19} /></span>
           <span>风控</span>
         </button>
 
@@ -161,7 +161,7 @@ export function App() {
           aria-current={tab === "seo" ? "page" : undefined}
           onClick={() => setTab("seo")}
         >
-          <span className="adm-nav-icon" aria-hidden="true">⚙</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="globe" size={19} /></span>
           <span>SEO</span>
         </button>
 
@@ -172,13 +172,14 @@ export function App() {
           rel="noopener noreferrer"
           style={{ textDecoration: "none" }}
         >
-          <span className="adm-nav-icon" aria-hidden="true">↗</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="open_in_new" size={19} /></span>
           <span>前台</span>
         </a>
 
         <div className="adm-rail-footer">
           <button type="button" className="adm-icon-chip-btn" onClick={toggleLightDark}>
-            {themeMode === "dark" ? "☀ 切换浅色" : "☾ 切换深色"}
+            <MaterialIcon name={themeMode === "dark" ? "sun" : "moon"} size={16} />
+            <span>{themeMode === "dark" ? "切换浅色" : "切换深色"}</span>
           </button>
           <a
             className="adm-icon-chip-btn"
@@ -187,7 +188,8 @@ export function App() {
             rel="noopener noreferrer"
             style={{ textDecoration: "none" }}
           >
-            组件博物馆 ↗
+            <MaterialIcon name="sparkles" size={16} />
+            <span>组件博物馆</span>
           </a>
           <button
             type="button"

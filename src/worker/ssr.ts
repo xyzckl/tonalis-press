@@ -9,8 +9,9 @@
  */
 import type { PageRecord, SiteSettings, Taxonomy } from "../shared/types";
 import { generateMd3Tokens, generateThemeCssBlock } from "../shared/monet";
-import { getShapePath, renderExpressiveClipDefsSvg } from "../shared/shapes";
+import { getNeighborShape, getShapePath, renderExpressiveClipDefsSvg } from "../shared/shapes";
 import { renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
+import { renderIconSvg } from "../shared/icons";
 import { escapeHtml, sanitizeUrl, validateExternalHttpsUrl } from "../shared/validation";
 import { resolveSiteOrigin } from "./seo";
 
@@ -91,7 +92,9 @@ function buildJsonLd(
 function renderTopbar(settings: SiteSettings, currentPath: string): string {
   const visibleNav = settings.navItems.filter((n) => n.visible !== false);
   const logoSafe = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
-  const logoShapePath = getShapePath(settings.logoShape || "cookie-8");
+  const logoShape = settings.logoShape || "cookie-8";
+  const logoShapePath = getShapePath(logoShape);
+  const logoNeighbor = getNeighborShape(logoShape);
 
   const desktopLinks = visibleNav
     .map((item) => {
@@ -99,7 +102,7 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
       if (!href) return "";
       const isActive = href === currentPath || (href !== "/" && currentPath.startsWith(`${href}/`));
       const rel = item.external || /^https?:\/\//i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
-      return `<a class="tp-nav-link tp-ripple-host" href="${escapeHtml(href)}"${isActive ? ' aria-current="page"' : ""}${rel} data-haptic="tap">${escapeHtml(item.label)}</a>`;
+      return `<a class="tp-nav-link tp-press-morph tp-ripple-host" href="${escapeHtml(href)}"${isActive ? ' aria-current="page"' : ""}${rel} data-haptic="tap">${escapeHtml(item.label)}</a>`;
     })
     .join("");
 
@@ -109,12 +112,12 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
       if (!href) return "";
       const isActive = href === currentPath;
       const rel = item.external || /^https?:\/\//i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
-      return `<a class="tp-mobile-nav-link tp-ripple-host" href="${escapeHtml(href)}"${isActive ? ' aria-current="page"' : ""}${rel} data-haptic="tap"><span>${escapeHtml(item.label)}</span><span aria-hidden="true">→</span></a>`;
+      return `<a class="tp-mobile-nav-link tp-press-morph tp-ripple-host" href="${escapeHtml(href)}"${isActive ? ' aria-current="page"' : ""}${rel} data-haptic="tap"><span>${escapeHtml(item.label)}</span><span class="tp-mobile-nav-arrow" aria-hidden="true">${renderIconSvg(item.external ? "open_in_new" : "arrow_forward", 16)}</span></a>`;
     })
     .join("");
 
   const brandLogoInner = logoSafe
-    ? `<img src="${escapeHtml(logoSafe)}" alt="" style="clip-path:url(#tp-clip-${settings.logoShape || "cookie-8"})" />`
+    ? `<img src="${escapeHtml(logoSafe)}" alt="" style="clip-path:url(#tp-clip-${logoShape})" />`
     : escapeHtml((settings.siteName || "TP").slice(0, 2).toUpperCase());
 
   return [
@@ -123,23 +126,24 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
     `<div class="tp-topbar-glass" aria-hidden="true"></div>`,
     `<div class="tp-topbar-bar">`,
     `<a class="tp-brand" href="/">`,
-    `<span class="tp-brand-logo-wrap" aria-hidden="true">`,
-    `<svg class="tp-brand-poly" viewBox="0 0 100 100"><path d="${logoShapePath}" /></svg>`,
+    `<span class="tp-brand-logo-wrap" data-icon-tray data-poly-shape="${logoShape}" data-morph-target="${logoNeighbor}" aria-hidden="true">`,
+    `<svg class="tp-poly-svg tp-brand-poly" viewBox="0 0 100 100"><path class="tp-poly-path" d="${logoShapePath}" /></svg>`,
     `<span class="tp-brand-logo-fg">${brandLogoInner}</span>`,
     `</span>`,
     `<span class="tp-brand-name">${escapeHtml(settings.siteName || "Tonalis Press")}</span>`,
     `</a>`,
     desktopLinks ? `<nav class="tp-nav-desktop" aria-label="主导航">${desktopLinks}</nav>` : "",
     `<div class="tp-topbar-actions">`,
-    `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-theme-toggle aria-label="切换明暗模式" title="切换明暗模式"><span data-theme-icon aria-hidden="true">☾</span></button>`,
+    `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-theme-toggle aria-label="切换明暗模式" title="切换明暗模式"><span class="tp-theme-icon-slot" data-theme-icon aria-hidden="true">${renderIconSvg("moon", 20)}</span></button>`,
     mobileLinks
-      ? `<button type="button" class="tp-icon-btn tp-menu-toggle tp-press-morph tp-ripple-host" data-mobile-menu-toggle data-haptic="tap" aria-expanded="false" aria-label="展开导航菜单"><span aria-hidden="true">☰</span></button>`
+      ? `<button type="button" class="tp-icon-btn tp-menu-toggle tp-press-morph tp-ripple-host" data-mobile-menu-toggle data-haptic="tap" aria-expanded="false" aria-label="展开导航菜单">${renderIconSvg("menu_morph", 20)}</button>`
       : "",
     `</div>`,
     `</div>`,
     mobileLinks
       ? `<nav class="tp-mobile-nav-panel" data-mobile-menu-panel aria-label="移动端导航"><div class="tp-mobile-nav-list">${mobileLinks}</div></nav>`
       : "",
+    `<div id="tp-reading-progress" class="tp-reading-progress" aria-hidden="true"></div>`,
     `</header>`,
     `</div>`,
   ].join("");
@@ -257,18 +261,27 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
       <div class="tp-footer-inner">
         <span>${escapeHtml(settings.footerText || `Powered by ${settings.siteName}`)}</span>
         <div class="tp-footer-links">
-          <a href="/rss.xml">RSS</a>
-          <a href="/sitemap.xml">Sitemap</a>
+          <a class="tp-footer-pill" href="/rss.xml">${renderIconSvg("rss", 14)}<span>RSS</span></a>
+          <a class="tp-footer-pill" href="/sitemap.xml">${renderIconSvg("sitemap", 14)}<span>Sitemap</span></a>
         </div>
       </div>
     </footer>
   </div>
   <div id="tp-lightbox" class="tp-lightbox" data-open="false" aria-hidden="true" role="dialog" aria-modal="true" aria-label="图片放大预览">
     <div class="tp-lightbox-frame">
-      <img id="tp-lightbox-img" class="tp-lightbox-img" alt="" />
+      <div class="tp-lightbox-stage">
+        <img id="tp-lightbox-img" class="tp-lightbox-img" alt="" draggable="false" />
+      </div>
       <div class="tp-lightbox-bar">
-        <p id="tp-lightbox-caption" class="tp-lightbox-caption"></p>
-        <button id="tp-lightbox-close" type="button" class="tp-btn tp-btn--tonal tp-btn--sm tp-press-morph tp-ripple-host">关闭</button>
+        <div class="tp-lightbox-meta">
+          <span id="tp-lightbox-counter" class="tp-chip tp-chip--secondary tp-mono"></span>
+          <p id="tp-lightbox-caption" class="tp-lightbox-caption"></p>
+        </div>
+        <div class="tp-lightbox-controls">
+          <button id="tp-lightbox-prev" type="button" class="tp-icon-btn tp-icon-btn--sm tp-press-morph tp-ripple-host" aria-label="上一张" hidden>${renderIconSvg("chevron_left", 18)}</button>
+          <button id="tp-lightbox-next" type="button" class="tp-icon-btn tp-icon-btn--sm tp-press-morph tp-ripple-host" aria-label="下一张" hidden>${renderIconSvg("chevron_right", 18)}</button>
+          <button id="tp-lightbox-close" type="button" class="tp-btn tp-btn--tonal tp-btn--sm tp-press-morph tp-ripple-host">${renderIconSvg("close", 16)}<span>关闭</span></button>
+        </div>
       </div>
     </div>
   </div>

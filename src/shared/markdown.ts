@@ -1,15 +1,16 @@
 /**
  * Safe GFM Markdown renderer with strict XSS allowlist and
  * Tonalis Press "Everything is a Container" auto-containerization:
- * - Images -> Concentric MD3 Media Container + Container Transform Lightbox trigger
- * - Standalone external links -> MD3 Interactive Bookmark / Link Pill Container
- * - Blockquotes -> MD3 Tonal Callout Container (with GFM alert detection)
- * - Code blocks -> Surface-Container-High rounded scrollable card + Copy Pill
+ * - Images -> Concentric MD3 Media Container + Hover Zoom Badge + Container Transform Lightbox
+ * - Standalone external links -> MD3 Interactive Bookmark / Link Pill Container with Material SVG
+ * - Blockquotes -> MD3 Tonal Callout Container with Material SVG semantic icons
+ * - Code blocks -> Line-numbered surface-container-high card + Animated Copy SVG Pill
  * - Tables -> Rounded horizontally scrollable surface-container-high wrapper
- * - Headings -> Auto-extracted sticky TOC
+ * - Headings -> Auto-extracted sticky TOC + reading time & character stats
  */
 import { Marked, type Tokens } from "marked";
 import { escapeHtml, extractDomain, sanitizeUrl } from "./validation";
+import { renderIconSvg, type IconName } from "./icons";
 
 export interface TocHeading {
   id: string;
@@ -20,6 +21,8 @@ export interface TocHeading {
 export interface RenderedMarkdown {
   html: string;
   toc: TocHeading[];
+  wordCount: number;
+  readingMinutes: number;
 }
 
 function slugifyHeading(text: string, seen: Map<string, number>): string {
@@ -38,10 +41,6 @@ function slugifyHeading(text: string, seen: Map<string, number>): string {
   return count === 0 ? base : `${base}-${count + 1}`;
 }
 
-/**
- * Lightweight, zero-dependency, XSS-safe syntax tokenizer for code blocks.
- * Escapes HTML first, then wraps safe token classes using CSS MD3 color variables.
- */
 export function highlightCodeSafe(code: string, lang: string): string {
   const escaped = escapeHtml(code);
   const normalizedLang = lang.trim().toLowerCase();
@@ -49,7 +48,6 @@ export function highlightCodeSafe(code: string, lang: string): string {
     return escaped;
   }
 
-  // Single-pass regex so we never re-match inside already-inserted <span> tags
   const tokenRegex =
     /(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/)|(&quot;(?:\\.|[^&])*?&quot;|&#39;(?:\\.|[^&])*?&#39;|`(?:\\.|[^`])*?`)|\b(const|let|var|function|return|async|await|import|export|from|type|interface|class|extends|implements|if|else|for|while|switch|case|default|try|catch|throw|new|true|false|null|undefined|SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|INDEX|ORDER|BY|LIMIT|AND|OR|NOT|IN|AS|JOIN|ON)\b|\b(\d+(?:\.\d+)?)\b/g;
 
@@ -66,10 +64,21 @@ export function highlightCodeSafe(code: string, lang: string): string {
 }
 
 /**
- * Final defense-in-depth HTML allowlist sanitizer:
- * strips <script>, <iframe>, <object>, <embed>, <style>, event handlers (on*=),
- * and javascript:/vbscript:/data: URIs even if malformed markdown tried to inject them.
+ * Formats highlighted code into aligned numbered rows when >= 2 lines.
  */
+export function renderNumberedCodeLines(highlightedHtml: string): string {
+  const lines = highlightedHtml.replace(/\n$/, "").split("\n");
+  if (lines.length <= 1) {
+    return `<span class="tp-code-line-single">${highlightedHtml}</span>`;
+  }
+  return lines
+    .map(
+      (line, idx) =>
+        `<span class="tp-code-line"><span class="tp-code-ln" aria-hidden="true">${idx + 1}</span><span class="tp-code-txt">${line || " "}</span></span>`,
+    )
+    .join("");
+}
+
 export function sanitizeRenderedHtml(html: string): string {
   return html
     .replace(/<\s*(script|iframe|object|embed|style|form|meta|link|base)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
@@ -77,6 +86,21 @@ export function sanitizeRenderedHtml(html: string): string {
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(href|src)\s*=\s*"(\s*(?:javascript|vbscript|data):[^"]*)"/gi, '$1=""')
     .replace(/(href|src)\s*=\s*'(\s*(?:javascript|vbscript|data):[^']*)'/gi, "$1=''");
+}
+
+function estimateReadingStats(markdown: string): { wordCount: number; readingMinutes: number } {
+  const plain = markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#>*_`~[\]()!-]/g, " ")
+    .trim();
+  const cjkCount = (plain.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const latinWords = plain
+    .replace(/[\u4e00-\u9fff]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const wordCount = cjkCount + latinWords;
+  const readingMinutes = Math.max(1, Math.round(cjkCount / 360 + latinWords / 210));
+  return { wordCount, readingMinutes };
 }
 
 export function renderMarkdownContainerized(markdown: string): RenderedMarkdown {
@@ -91,7 +115,6 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
 
   markedInstance.use({
     renderer: {
-      // Never render raw arbitrary HTML tags from Markdown source — escape safely!
       html(token: Tokens.HTML | Tokens.Tag): string {
         return escapeHtml(token.text);
       },
@@ -113,13 +136,11 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
       paragraph(token: Tokens.Paragraph): string {
         const tokens = token.tokens ?? [];
 
-        // 1. Standalone image -> Concentric MD3 Media Container (not wrapped in <p>)
         if (tokens.length === 1 && tokens[0]?.type === "image") {
           const img = tokens[0] as Tokens.Image;
           return renderAutoMediaFigure(img.href, img.text, img.title ?? "", ++mediaCounter);
         }
 
-        // 2. Standalone external link -> MD3 Interactive Bookmark / Link Pill Container
         if (tokens.length === 1 && tokens[0]?.type === "link") {
           const link = tokens[0] as Tokens.Link;
           const safeHref = sanitizeUrl(link.href, true);
@@ -127,7 +148,7 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
             const domain = extractDomain(safeHref);
             const label = link.text?.trim() || safeHref;
             const titleAttr = link.title ? `<span class="tp-md-link-sub">${escapeHtml(link.title)}</span>` : "";
-            return `<div class="tp-md-link-wrap"><a class="tp-md-link-card tp-interactive tp-ripple-host" href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer"><span class="tp-md-link-icon" aria-hidden="true">↗</span><span class="tp-md-link-body"><span class="tp-md-link-title">${escapeHtml(label)}</span>${titleAttr}</span><span class="tp-chip tp-chip--secondary">${escapeHtml(domain)}</span></a></div>\n`;
+            return `<div class="tp-md-link-wrap"><a class="tp-md-link-card tp-press-morph tp-ripple-host" href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer"><span class="tp-md-link-icon" aria-hidden="true">${renderIconSvg("open_in_new", 18)}</span><span class="tp-md-link-body"><span class="tp-md-link-title">${escapeHtml(label)}</span>${titleAttr}</span><span class="tp-chip tp-chip--secondary tp-mono">${escapeHtml(domain)}</span></a></div>\n`;
           }
         }
 
@@ -154,38 +175,43 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
       blockquote(token: Tokens.Blockquote): string {
         const body = this.parser.parse(token.tokens);
         let variant = "note";
-        let label = "提示";
+        let label = "说明";
+        let icon: IconName = "info";
         let cleanedBody = body;
 
         const alertMatch = /^\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i.exec(body);
         if (alertMatch && alertMatch[1]) {
           const kind = alertMatch[1].toUpperCase();
-          const map: Record<string, { variant: string; label: string }> = {
-            NOTE: { variant: "note", label: "说明" },
-            TIP: { variant: "tip", label: "技巧" },
-            IMPORTANT: { variant: "important", label: "重要" },
-            WARNING: { variant: "warning", label: "注意" },
-            CAUTION: { variant: "caution", label: "警示" },
+          const map: Record<string, { variant: string; label: string; icon: IconName }> = {
+            NOTE: { variant: "note", label: "说明", icon: "info" },
+            TIP: { variant: "tip", label: "技巧", icon: "lightbulb" },
+            IMPORTANT: { variant: "important", label: "重要", icon: "bolt" },
+            WARNING: { variant: "warning", label: "注意", icon: "warning" },
+            CAUTION: { variant: "caution", label: "警示", icon: "error" },
           };
           const chosen = map[kind];
           if (chosen) {
             variant = chosen.variant;
             label = chosen.label;
+            icon = chosen.icon;
           }
           cleanedBody = body.replace(alertMatch[0], "<p>");
         }
 
-        return `<aside class="tp-md-callout tp-md-callout--${variant}" role="note"><div class="tp-md-callout-head"><span class="tp-md-callout-dot" aria-hidden="true"></span><span class="tp-md-callout-label">${label}</span></div><div class="tp-md-callout-body">${cleanedBody}</div></aside>\n`;
+        return `<aside class="tp-md-callout tp-md-callout--${variant}" role="note"><div class="tp-md-callout-head"><span class="tp-md-callout-icon" aria-hidden="true">${renderIconSvg(icon, 16)}</span><span class="tp-md-callout-label">${label}</span></div><div class="tp-md-callout-body">${cleanedBody}</div></aside>\n`;
       },
 
       code(token: Tokens.Code): string {
         const lang = (token.lang ?? "text").trim().split(/\s+/)[0] || "text";
-        const highlighted = highlightCodeSafe(token.text, lang);
+        const highlighted = renderNumberedCodeLines(highlightCodeSafe(token.text, lang));
         return [
           `<div class="tp-code-container">`,
           `<div class="tp-code-header">`,
+          `<div class="tp-code-header-left">`,
+          `<span class="tp-code-lang-icon" aria-hidden="true">${renderIconSvg("code", 15)}</span>`,
           `<span class="tp-chip tp-chip--secondary tp-mono">${escapeHtml(lang)}</span>`,
-          `<button type="button" class="tp-btn tp-btn--tonal tp-btn--sm tp-ripple-host" data-copy-code="${escapeHtml(token.text)}">复制代码</button>`,
+          `</div>`,
+          `<button type="button" class="tp-btn tp-btn--tonal tp-btn--sm tp-press-morph tp-ripple-host" data-copy-code="${escapeHtml(token.text)}">${renderIconSvg("copy", 15)}<span>复制代码</span></button>`,
           `</div>`,
           `<div class="tp-code-scroll"><pre class="tp-code-pre"><code class="tp-mono">${highlighted}</code></pre></div>`,
           `</div>\n`,
@@ -224,9 +250,11 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
   });
 
   const rawHtml = markedInstance.parse(markdown || "", { async: false }) as string;
+  const stats = estimateReadingStats(markdown || "");
   return {
     html: sanitizeRenderedHtml(rawHtml),
     toc,
+    ...stats,
   };
 }
 
@@ -245,6 +273,7 @@ function renderAutoMediaFigure(
     `<figure class="tp-md-media">`,
     `<button type="button" class="tp-media-trigger tp-ripple-host" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${safeAlt}" data-vt-name="${vtId}" aria-label="查看大图：${safeAlt}">`,
     `<img class="tp-media-img" src="${escapeHtml(safeSrc)}" alt="${safeAlt}" loading="lazy" decoding="async" style="view-transition-name:${vtId}" />`,
+    `<span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span>`,
     `</button>`,
     caption ? `<figcaption class="tp-media-caption">${escapeHtml(caption)}</figcaption>` : "",
     `</figure>\n`,

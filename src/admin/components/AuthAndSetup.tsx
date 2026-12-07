@@ -47,8 +47,13 @@ export function LoginScreen({
         {!authStatus.passwordConfigured ? (
           <div className="adm-notice adm-notice--error">
             未检测到 <code>ADMIN_PASSWORD</code> 环境变量。本地开发请复制{" "}
-            <code>.dev.vars.example</code> 为 <code>.dev.vars</code>；线上请使用{" "}
-            <code>wrangler secret put ADMIN_PASSWORD</code> 配置。
+            <code>.dev.vars.example</code> 为 <code>.dev.vars</code> 并填入自定义强密码；线上请在 Cloudflare Workers Secrets 中配置。
+          </div>
+        ) : null}
+
+        {authStatus.weakSecretBlocked ? (
+          <div className="adm-notice adm-notice--error">
+            安全拦截：当前配置的 <code>ADMIN_PASSWORD</code> 或 <code>SESSION_SECRET</code> 属于弱口令/占位符或长度不足 8 位，请立即在 Cloudflare 控制台更换为高强度密钥后再登录。
           </div>
         ) : null}
 

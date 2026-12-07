@@ -5,98 +5,129 @@ export interface Point2D {
   y: number;
 }
 
-const SAMPLE_COUNT = 48;
+const SAMPLE_COUNT = 64;
 const CENTER = 50;
 const BASE_RADIUS = 45;
 
 export const EXPRESSIVE_SHAPES: readonly ExpressiveShape[] = [
   "soft-burst",
+  "cookie-4",
+  "cookie-7",
   "cookie-8",
+  "cookie-9",
   "cookie-12",
+  "clover-4",
   "rounded-diamond",
   "squircle",
   "arch",
+  "slanted",
   "pill",
 ] as const;
 
 export const SHAPE_LABELS: Record<ExpressiveShape, string> = {
   "soft-burst": "四叶软星 (Soft Burst)",
+  "cookie-4": "四瓣饼干 (Cookie-4)",
+  "cookie-7": "七瓣饼干 (Cookie-7)",
   "cookie-8": "八瓣饼干 (Cookie-8)",
+  "cookie-9": "九瓣饼干 (Cookie-9)",
   "cookie-12": "十二瓣钝角 (Cookie-12)",
+  "clover-4": "四叶草 (Clover-4)",
   "rounded-diamond": "圆角菱形 (Diamond)",
   squircle: "超椭圆 (Squircle)",
   arch: "拱形 (Arch)",
+  slanted: "斜切超椭圆 (Slanted)",
   pill: "圆胶囊 (Pill)",
 };
 
 /**
- * Computes polar radius for each Expressive MD3 shape at angle theta (radians).
- * Every shape shares identical angular parameterization so continuous morphing
- * between any two shapes is smooth, deterministic, and completely kink-free.
+ * Analytic 64-point periodic parameterization of 12 Android 16 Material 3 Expressive shapes.
+ * Shared starting angle (-PI/2) and uniform angular topology guarantee buttery-smooth,
+ * kink-free continuous Bezier path morphing between ANY pair of shapes at any mid-flight t.
  */
-function radiusForShape(shape: ExpressiveShape, theta: number): number {
+function sampleShapePointAt(shape: ExpressiveShape, theta: number): Point2D {
   const c = Math.cos(theta);
   const s = Math.sin(theta);
 
+  if (shape === "slanted") {
+    // Expressive Android 16 slanted rounded parallelogram/squircle
+    const p = 4.6;
+    const denom = Math.pow(Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p), 1 / p);
+    const r = (BASE_RADIUS * 0.9) / denom;
+    const rawX = r * c;
+    const rawY = r * s;
+    return {
+      x: CENTER + rawX - rawY * 0.17,
+      y: CENTER + rawY * 0.96,
+    };
+  }
+
+  let r: number;
   switch (shape) {
-    case "soft-burst": {
-      // 4-sided obtuse soft clover / burst
-      return BASE_RADIUS * (0.83 + 0.16 * Math.cos(4 * (theta + Math.PI / 4)));
-    }
-    case "cookie-8": {
-      // 8-sided scalloped obtuse cookie (Pixel Android 16 style)
-      return BASE_RADIUS * (0.9 + 0.095 * Math.cos(8 * theta));
-    }
-    case "cookie-12": {
-      // 12-sided subtle obtuse rounded polygon
-      return BASE_RADIUS * (0.935 + 0.06 * Math.cos(12 * theta));
-    }
+    case "soft-burst":
+      r = BASE_RADIUS * (0.83 + 0.16 * Math.cos(4 * (theta + Math.PI / 4)));
+      break;
+    case "cookie-4":
+      r = BASE_RADIUS * (0.87 + 0.12 * Math.cos(4 * theta));
+      break;
+    case "cookie-7":
+      r = BASE_RADIUS * (0.9 + 0.095 * Math.cos(7 * theta));
+      break;
+    case "cookie-8":
+      r = BASE_RADIUS * (0.905 + 0.092 * Math.cos(8 * theta));
+      break;
+    case "cookie-9":
+      r = BASE_RADIUS * (0.915 + 0.08 * Math.cos(9 * theta));
+      break;
+    case "cookie-12":
+      r = BASE_RADIUS * (0.94 + 0.058 * Math.cos(12 * theta));
+      break;
+    case "clover-4":
+      // Deeper obtuse 4-petal Android 16 Clover
+      r = BASE_RADIUS * (0.76 + 0.22 * Math.pow(Math.abs(Math.cos(2 * theta)), 0.85));
+      break;
     case "rounded-diamond": {
-      // 45-degree rotated superellipse (soft diamond)
       const phi = theta - Math.PI / 4;
       const p = 2.35;
       const denom = Math.pow(
         Math.pow(Math.abs(Math.cos(phi)), p) + Math.pow(Math.abs(Math.sin(phi)), p),
         1 / p,
       );
-      return (BASE_RADIUS * 0.96) / denom;
+      r = (BASE_RADIUS * 0.96) / denom;
+      break;
     }
     case "squircle": {
-      // Superellipse n=4.2
       const p = 4.2;
-      const denom = Math.pow(
-        Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p),
-        1 / p,
-      );
-      return (BASE_RADIUS * 0.94) / denom;
+      const denom = Math.pow(Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p), 1 / p);
+      r = (BASE_RADIUS * 0.94) / denom;
+      break;
     }
     case "arch": {
-      // Semicircular upper dome + soft flat squircle base
       if (s <= 0) {
-        return BASE_RADIUS * 0.94;
+        r = BASE_RADIUS * 0.94;
+      } else {
+        const p = 5.4;
+        const denom = Math.pow(Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p), 1 / p);
+        r = (BASE_RADIUS * 0.94) / denom;
       }
-      const p = 5.4;
-      const denom = Math.pow(
-        Math.pow(Math.abs(c), p) + Math.pow(Math.abs(s), p),
-        1 / p,
-      );
-      return (BASE_RADIUS * 0.94) / denom;
+      break;
     }
     case "pill":
     default:
-      return BASE_RADIUS * 0.94;
+      r = BASE_RADIUS * 0.94;
+      break;
   }
+
+  return {
+    x: CENTER + r * c,
+    y: CENTER + r * s,
+  };
 }
 
 export function sampleShapePoints(shape: ExpressiveShape): Point2D[] {
   const pts: Point2D[] = [];
   for (let i = 0; i < SAMPLE_COUNT; i++) {
     const theta = -Math.PI / 2 + (i * Math.PI * 2) / SAMPLE_COUNT;
-    const r = radiusForShape(shape, theta);
-    pts.push({
-      x: CENTER + r * Math.cos(theta),
-      y: CENTER + r * Math.sin(theta),
-    });
+    pts.push(sampleShapePointAt(shape, theta));
   }
   return pts;
 }
@@ -120,7 +151,6 @@ export function pointsToSvgPath(points: readonly Point2D[], scale = 1): string {
     const next = get(i + 1);
     const next2 = get(i + 2);
 
-    // Uniform Catmull-Rom to cubic Bezier conversion (tension = 1/6)
     const cp1x = curr.x + (next.x - prev.x) / 6;
     const cp1y = curr.y + (next.y - prev.y) / 6;
     const cp2x = next.x - (next2.x - curr.x) / 6;
@@ -163,9 +193,6 @@ export function getShapePoints(shape: ExpressiveShape): Point2D[] {
   return pts;
 }
 
-/**
- * Returns an SVG path in viewBox="0 0 100 100".
- */
 export function getShapePath(shape: ExpressiveShape): string {
   let path = SHAPE_PATH_CACHE.get(shape);
   if (!path) {
@@ -175,9 +202,6 @@ export function getShapePath(shape: ExpressiveShape): string {
   return path;
 }
 
-/**
- * Returns an SVG path normalized to [0..1] for <clipPath clipPathUnits="objectBoundingBox">.
- */
 export function getShapeClipPath(shape: ExpressiveShape): string {
   let path = SHAPE_UNIT_PATH_CACHE.get(shape);
   if (!path) {
@@ -187,27 +211,11 @@ export function getShapeClipPath(shape: ExpressiveShape): string {
   return path;
 }
 
-/**
- * Returns the adjacent expressive polygon shape for hover morph transitions.
- */
 export function getNeighborShape(shape: ExpressiveShape): ExpressiveShape {
-  const cycle: ExpressiveShape[] = [
-    "soft-burst",
-    "cookie-8",
-    "cookie-12",
-    "rounded-diamond",
-    "squircle",
-    "arch",
-    "pill",
-  ];
-  const idx = cycle.indexOf(shape);
-  return cycle[(idx + 1) % cycle.length] ?? "cookie-8";
+  const idx = EXPRESSIVE_SHAPES.indexOf(shape);
+  return EXPRESSIVE_SHAPES[(idx + 1) % EXPRESSIVE_SHAPES.length] ?? "cookie-8";
 }
 
-/**
- * Generates shared <svg> clipPath definitions for all Expressive MD3 shapes,
- * embedded once in the SSR document for zero-JS first-paint clipping.
- */
 export function renderExpressiveClipDefsSvg(): string {
   const defs = EXPRESSIVE_SHAPES.map(
     (shape) =>
