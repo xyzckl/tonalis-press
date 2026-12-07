@@ -5,12 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Tonalis Press Admin</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap"
-      rel="stylesheet"
-    />
+    <style>
+      @keyframes tp-adm-spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      #tp-admin-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface-variant);
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 0.9rem;
+      }
+      #tp-admin-boot-loader svg {
+        width: 68px;
+        height: 68px;
+        fill: var(--md-sys-color-primary);
+        animation: tp-adm-spin 4.2s linear infinite;
+      }
+    </style>
     <script>
       (function () {
         try {
@@ -25,7 +45,14 @@
     </script>
   </head>
   <body>
-    <div id="admin-root"></div>
+    <div id="admin-root">
+      <div id="tp-admin-boot-loader" role="status" aria-live="polite" aria-label="正在加载管理后台">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M92,50 C92,57 82,61 80,67 C78,73 84,82 78,87 C73,92 64,86 58,88 C52,90 48,96 42,95 C36,94 33,85 27,82 C21,79 12,83 8,77 C4,71 11,63 10,56 C9,49 2,44 4,37 C6,30 16,29 19,23 C22,17 18,8 25,5 C32,2 38,10 45,10 C52,10 58,2 65,5 C72,8 69,17 74,23 C79,29 89,29 91,36 C93,43 92,46 92,50 Z" />
+        </svg>
+        <span>正在加载管理后台...</span>
+      </div>
+    </div>
     <script type="module" src="/src/admin/main.tsx"></script>
   </body>
 </html>

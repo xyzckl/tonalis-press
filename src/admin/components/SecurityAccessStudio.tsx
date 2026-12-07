@@ -166,7 +166,7 @@ export function SecurityAccessStudio({
                 命中规则「{testResult.matched.name}」→ 执行 {testResult.matched.action}
               </span>
             ) : (
-              <span className="tp-chip tp-chip--tertiary">未命中任何拦截规则（正常放行）</span>
+              <span className="tp-chip tp-chip--tertiary">未命中任何拦截规则</span>
             )
           ) : null}
         </div>
@@ -187,7 +187,7 @@ export function SecurityAccessStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">优先级（越小越先匹配）</span>
+            <span className="adm-label">优先级</span>
             <input
               type="number"
               className="adm-input tp-mono"
@@ -203,9 +203,9 @@ export function SecurityAccessStudio({
               onChange={(e) => setMatchTarget(e.target.value as AccessMatchTarget)}
             >
               <option value="user_agent">User-Agent</option>
-              <option value="client_hints">Client Hints (Sec-CH-UA*)</option>
-              <option value="country">Cloudflare 国家/地区 (CF Country)</option>
-              <option value="asn">网络自治系统编号 (ASN)</option>
+              <option value="client_hints">Client Hints</option>
+              <option value="country">Cloudflare 国家/地区</option>
+              <option value="asn">网络自治系统编号</option>
             </select>
           </label>
           <label className="adm-field">
@@ -215,9 +215,9 @@ export function SecurityAccessStudio({
               value={matchMode}
               onChange={(e) => setMatchMode(e.target.value as AccessMatchMode)}
             >
-              <option value="contains">包含 (contains)</option>
-              <option value="equals">完全匹配 (equals)</option>
-              <option value="regex">正则表达式 (regex)</option>
+              <option value="contains">包含</option>
+              <option value="equals">完全匹配</option>
+              <option value="regex">正则表达式</option>
             </select>
           </label>
         </div>
@@ -241,7 +241,7 @@ export function SecurityAccessStudio({
               value={action}
               onChange={(e) => setAction(e.target.value as AccessAction)}
             >
-              <option value="custom_404">静默返回自定义 404 页面（推荐）</option>
+              <option value="custom_404">静默返回自定义 404 页面</option>
               <option value="status_403">返回 HTTP 403 Forbidden</option>
               <option value="redirect">重定向至指定 URL</option>
             </select>
@@ -391,7 +391,7 @@ function ErrorPageEditor({
         />
       </label>
       <label className="adm-field">
-        <span className="adm-label">按钮目标（站内路径）</span>
+        <span className="adm-label">按钮目标</span>
         <input
           className="adm-input tp-mono"
           required

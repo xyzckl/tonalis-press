@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from "react";
 import type {
+  FontSourceMode,
   MaxFpsSetting,
   MonetVariant,
+  RandomWallpaperPersistence,
   SiteSettings,
   ThemeConfig,
+  ThemePresetSlot,
+  TypographyDensity,
   WallpaperMode,
 } from "../../shared/types";
 import { MONET_VARIANTS, extractCandidateSeedsFromRgba } from "../../shared/monet";
@@ -14,23 +18,26 @@ import { adminApi } from "../api";
 import { Md3Switch } from "./Md3Controls";
 
 const FPS_OPTIONS: Array<{ value: MaxFpsSetting; label: string }> = [
-  { value: 30, label: "30 fps (省电)" },
-  { value: 60, label: "60 fps (标准)" },
-  { value: 90, label: "90 fps (高刷)" },
-  { value: 120, label: "120 fps (高刷)" },
-  { value: "unlimited", label: "无限 / 原生刷新率" },
+  { value: 30, label: "30 fps" },
+  { value: 60, label: "60 fps" },
+  { value: 90, label: "90 fps" },
+  { value: 120, label: "120 fps" },
+  { value: "unlimited", label: "原生刷新率" },
 ];
 
 export function VisualStudio({
   settings,
   onSaved,
+  onOpenMediaPicker,
   onToast,
 }: {
   settings: SiteSettings;
   onSaved: (next: SiteSettings) => void;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onToast: (msg: string) => void;
 }) {
   const [theme, setTheme] = useState<ThemeConfig>({ ...settings.theme });
+  const [presetName, setPresetName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -170,7 +177,7 @@ export function VisualStudio({
         {theme.wallpaperMode !== "solid" ? (
           <label className="adm-field">
             <span className="adm-label">
-              {theme.wallpaperMode === "random_api" ? "随机壁纸接口 URL（支持 302 跳转直出图片）" : "固定壁纸图片 URL"}
+              {theme.wallpaperMode === "random_api" ? "随机壁纸接口 URL" : "固定壁纸图片 URL"}
             </span>
             <div className="adm-row">
               <input
@@ -180,6 +187,15 @@ export function VisualStudio({
                 onChange={(e) => patchTheme({ wallpaperUrl: e.target.value })}
                 placeholder="https://..."
               />
+              {onOpenMediaPicker && theme.wallpaperMode === "static_url" ? (
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => onOpenMediaPicker((url) => patchTheme({ wallpaperUrl: url }))}
+                >
+                  媒体库
+                </button>
+              ) : null}
               {theme.wallpaperMode === "static_url" ? (
                 <button
                   type="button"
@@ -195,24 +211,47 @@ export function VisualStudio({
         ) : null}
 
         {theme.wallpaperMode === "random_api" ? (
-          <div className="adm-notice">
-            <strong>访客端独立实时取色已就绪：</strong>
-            随机壁纸模式下每位访客加载的图片均不相同，因此不在后台预取固定色。每位访客打开页面时，浏览器会自动通过同源 <code>/api/wallpaper</code> 拉取专属随机壁纸，并在访客端实时运行 Google Monet（QuantizerCelebi + Score）提取主色、以 HCT 感知弹簧平滑过渡全站配色；下方种子色仅作为首屏 SSR 与网络异常时的兜底色。
-          </div>
+          <>
+            <label className="adm-field">
+              <span className="adm-label">随机壁纸缓存策略</span>
+              <select
+                className="adm-select"
+                value={theme.randomWallpaperPersistence ?? "session"}
+                onChange={(e) =>
+                  patchTheme({
+                    randomWallpaperPersistence: e.target.value as RandomWallpaperPersistence,
+                  })
+                }
+              >
+                <option value="session">单次会话保持一致</option>
+                <option value="per_load">每次打开或刷新更换</option>
+              </select>
+            </label>
+            <div className="adm-notice">
+              随机壁纸模式下，访客浏览器通过同源 <code>/api/wallpaper</code> 加载壁纸并实时运行 Google Monet 提取主色；下方种子色作为首屏 SSR 与网络异常时的兜底色。
+            </div>
+          </>
         ) : null}
 
         <Md3Switch
           checked={theme.dynamicExtractEnabled}
           onChange={(v) => patchTheme({ dynamicExtractEnabled: v })}
-          label={theme.wallpaperMode === "random_api" ? "启用访客端随机壁纸自动取色（推荐开启）" : "启用前台壁纸实时取色"}
+          label={theme.wallpaperMode === "random_api" ? "启用访客端随机壁纸自动取色" : "启用前台壁纸实时取色"}
           description="开启后，访客浏览器在壁纸加载完毕时自动运行 QuantizerCelebi + Score.score 平滑过渡配色；首屏始终带 SSR 兜底色防闪烁。"
+        />
+
+        <Md3Switch
+          checked={theme.adaptiveContrastGuard !== false}
+          onChange={(v) => patchTheme({ adaptiveContrastGuard: v })}
+          label="启用壁纸自适应对比度保护"
+          description="自动分析壁纸平均亮度，当壁纸过亮或过暗时平滑收紧卡片透明度与明度，保障文字可读性。"
         />
 
         <div className="adm-field">
           <span className="adm-label">
             {theme.wallpaperMode === "random_api"
-              ? "首屏 SSR 兜底种子色（随机壁纸加载前使用）"
-              : "候选种子色（类 Pixel 壁纸设置点选）与任意手动选色"}
+              ? "首屏 SSR 兜底种子色"
+              : "候选种子色与手动选色"}
           </span>
           <div className="adm-swatch-row">
             {theme.candidateSeeds.map((hex) => (
@@ -253,9 +292,9 @@ export function VisualStudio({
 
       {/* Atmosphere Sliders */}
       <div className="adm-card">
-        <strong>2. 表面氛围与对比度调校（仅管理员可调，不向前台暴露）</strong>
+        <strong>2. 表面氛围与对比度调校</strong>
         <label className="adm-field">
-          <span className="adm-label">对比度档位：{theme.contrastLevel.toFixed(2)}（-1.0 柔和 ~ +1.0 高对比）</span>
+          <span className="adm-label">对比度档位：{theme.contrastLevel.toFixed(2)}</span>
           <input
             type="range"
             className="adm-range"
@@ -267,7 +306,7 @@ export function VisualStudio({
           />
         </label>
         <label className="adm-field">
-          <span className="adm-label">壁纸模糊度：{theme.wallpaperBlurPx}px（直接作用于壁纸自身）</span>
+          <span className="adm-label">壁纸模糊度：{theme.wallpaperBlurPx}px</span>
           <input
             type="range"
             className="adm-range"
@@ -279,7 +318,7 @@ export function VisualStudio({
           />
         </label>
         <label className="adm-field">
-          <span className="adm-label">壁纸不透明度：{Math.round((theme.wallpaperOpacity ?? 1) * 100)}%（调节壁纸可见度与氛围融合感）</span>
+          <span className="adm-label">壁纸不透明度：{Math.round((theme.wallpaperOpacity ?? 1) * 100)}%</span>
           <input
             type="range"
             className="adm-range"
@@ -291,7 +330,7 @@ export function VisualStudio({
           />
         </label>
         <label className="adm-field">
-          <span className="adm-label">壁纸暗化强度：{Math.round(theme.wallpaperDim * 100)}%（通过 filter: brightness，绝无黑遮罩污染 Safari 底栏）</span>
+          <span className="adm-label">壁纸暗化强度：{Math.round(theme.wallpaperDim * 100)}%</span>
           <input
             type="range"
             className="adm-range"
@@ -303,7 +342,7 @@ export function VisualStudio({
           />
         </label>
         <label className="adm-field">
-          <span className="adm-label">最外层卡片表面不透明度：{Math.round(theme.surfaceOpacity * 100)}%（单层毛玻璃纪律）</span>
+          <span className="adm-label">最外层卡片表面不透明度：{Math.round(theme.surfaceOpacity * 100)}%</span>
           <input
             type="range"
             className="adm-range"
@@ -330,7 +369,7 @@ export function VisualStudio({
 
       {/* Max FPS & Cross-Platform Haptics */}
       <div className="adm-card">
-        <strong>3. 渲染帧率（Max FPS）与跨端原生触觉反馈</strong>
+        <strong>3. 渲染帧率与跨端原生触觉反馈</strong>
         <div className="adm-field">
           <span className="adm-label">物理弹簧与形变引擎 Max FPS 档位</span>
           <div className="adm-row">
@@ -369,9 +408,149 @@ export function VisualStudio({
         <Md3Switch
           checked={theme.iosHapticsEnabled}
           onChange={(v) => patchTheme({ iosHapticsEnabled: v })}
-          label="为苹果 (iOS) 用户独立开启触感反馈"
-          description="通过 iOS Safari 17.4/18+ 原生 sr-only <input type='checkbox' switch> 调起 Taptic Engine 清脆轻震，由站长独立自主控制。"
+          label="为 iOS 用户独立开启触感反馈"
+          description="通过 iOS Safari 17.4/18+ 原生开关调起 Taptic Engine 清脆轻震，由站长独立自主控制。"
         />
+      </div>
+
+      {/* Typography Density & Font Strategy */}
+      <div className="adm-card">
+        <strong>4. 排版密度与字体加载策略</strong>
+        <div className="adm-field-grid adm-field-grid--2">
+          <label className="adm-field">
+            <span className="adm-label">全局字号与留白密度</span>
+            <select
+              className="adm-select"
+              value={theme.density ?? "standard"}
+              onChange={(e) => patchTheme({ density: e.target.value as TypographyDensity })}
+            >
+              <option value="compact">紧凑</option>
+              <option value="standard">标准</option>
+              <option value="relaxed">舒展</option>
+            </select>
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">字体来源策略</span>
+            <select
+              className="adm-select"
+              value={theme.fontMode ?? "system"}
+              onChange={(e) => patchTheme({ fontMode: e.target.value as FontSourceMode })}
+            >
+              <option value="system">系统原生字体</option>
+              <option value="google">Google Fonts</option>
+              <option value="custom">自定义字体 CSS 镜像</option>
+            </select>
+          </label>
+        </div>
+        {theme.fontMode === "custom" ? (
+          <label className="adm-field">
+            <span className="adm-label">自定义字体 CSS URL</span>
+            <input
+              className="adm-input tp-mono"
+              placeholder="https://fonts.loli.net/css2?..."
+              value={theme.customFontCssUrl ?? ""}
+              onChange={(e) => patchTheme({ customFontCssUrl: e.target.value })}
+            />
+          </label>
+        ) : null}
+      </div>
+
+      {/* Named Theme + Layout Preset Slots */}
+      <div className="adm-card">
+        <strong>5. 主题与布局预设槽</strong>
+        <div className="adm-row">
+          <input
+            className="adm-input"
+            style={{ flex: 1 }}
+            placeholder="为当前配色与布局组合命名..."
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+          />
+          <button
+            type="button"
+            className="tp-btn tp-btn--tonal tp-btn--sm"
+            onClick={() => {
+              const name = presetName.trim() || `预设 ${(theme.presets?.length ?? 0) + 1}`;
+              const { presets: _existing, ...themeSnapshot } = theme;
+              const slot: ThemePresetSlot = {
+                id: `preset-${crypto.randomUUID().slice(0, 8)}`,
+                name,
+                savedAt: new Date().toISOString(),
+                theme: structuredClone(themeSnapshot),
+                layout: structuredClone(settings.layout),
+              };
+              patchTheme({ presets: [...(theme.presets ?? []), slot] });
+              setPresetName("");
+              onToast(`已存入预设「${name}」，点击右上角保存后持久化`);
+            }}
+          >
+            保存为预设
+          </button>
+        </div>
+
+        {(theme.presets ?? []).length > 0 ? (
+          <div className="adm-list" style={{ gap: 8 }}>
+            {(theme.presets ?? []).map((slot) => (
+              <div key={slot.id} className="adm-row adm-row--between adm-subitem-card">
+                <div className="adm-row" style={{ gap: 8 }}>
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: "50%",
+                      backgroundColor: slot.theme.seedColor,
+                      display: "inline-block",
+                    }}
+                  />
+                  <strong>{slot.name}</strong>
+                  <span className="tp-chip tp-chip--secondary tp-mono">{slot.theme.variant}</span>
+                </div>
+                <div className="adm-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="tp-btn tp-btn--tonal tp-btn--sm"
+                    onClick={async () => {
+                      const nextTheme: ThemeConfig = {
+                        ...slot.theme,
+                        presets: theme.presets,
+                      };
+                      setTheme(nextTheme);
+                      applyMonetTokensSmoothly(
+                        nextTheme.seedColor,
+                        nextTheme.variant,
+                        nextTheme.contrastLevel,
+                        false,
+                      );
+                      if (slot.layout) {
+                        const res = await adminApi.saveSettings({
+                          theme: nextTheme,
+                          layout: slot.layout,
+                        });
+                        onSaved(res.settings);
+                        onToast(`已一键应用预设「${slot.name}」`);
+                      } else {
+                        onToast(`已载入预设「${slot.name}」，请点击保存生效`);
+                      }
+                    }}
+                  >
+                    一键应用
+                  </button>
+                  <button
+                    type="button"
+                    className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                    onClick={() =>
+                      patchTheme({
+                        presets: (theme.presets ?? []).filter((p) => p.id !== slot.id),
+                      })
+                    }
+                  >
+                    删
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );

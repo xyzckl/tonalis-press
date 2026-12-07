@@ -55,6 +55,7 @@
 ### 4. 随时随地好改的管理后台（`/admin`）与全套 SEO / 安全闭环
 - 首次部署带 `ADMIN_PASSWORD` 鉴权的 **3 步引导向导**（完成后永久锁定引导入口，未初始化前自动 `noindex`）。
 - 垂直区块卡片流编辑、区块与单卡快捷显隐开关、起手模板与一键复制、草稿预览、**最近 10 次版本快照一键回滚**、可视化 404 与可配置 403/410/500 错误引导、边缘动态访问控制规则（`/admin` 豁免防误锁，附在线 UA 测试器）、**一键导出整站 JSON / Markdown 备份**。
+- 后台所有页面同步应用站点名称、Logo、壁纸及 Monet 动态取色；可单独设置 `/design-preview` 组件博物馆是否公开。关闭后访客直链和 OG 图返回 404，管理员仍可通过认证后的 `?preview=1` 预览。
 - 动态 `/sitemap.xml`（超 1000 条自动切换 `sitemap-index.xml`）、`/robots.txt`、`/rss.xml`、按页型自动生成 `JSON-LD`、动态 1200×630 MD3 SVG 分享图（`/og/:slug.svg`）、异步 IndexNow 推送、301 重定向与 D1 站长验证文件。
 - 100% 参数化 D1 SQL、常量时间密码校验、HMAC-SHA256 `HttpOnly; Secure; SameSite=Strict` 会话、登录 IP 指数退避限流、CSRF 来源校验、每请求 CSP `nonce`、SSRF 防护与严格 XSS 清洗。
 

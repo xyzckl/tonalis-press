@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type {
   PageBlock,
+  PageLayoutOverride,
   PageRecord,
   PageRevision,
   PageStatus,
@@ -10,14 +11,31 @@ import type {
 import type { StarterTemplate } from "../../shared/templates";
 import { adminApi } from "../api";
 import { BlockEditor } from "./BlockEditor";
-import { Md3Switch } from "./Md3Controls";
+import { MaterialIcon, Md3Switch } from "./Md3Controls";
+
+type PreviewViewport = "desktop" | "tablet" | "mobile";
+
+function draftStorageKey(pageId: string): string {
+  return `tp_page_draft_v1:${pageId}`;
+}
+
+function toDatetimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export function PagesManager({
   pages,
   taxonomies,
   starterTemplates,
   r2Enabled,
+  designPreviewPublic,
+  onPreviewVisibilityChange,
   initialEditId,
+  onOpenMediaPicker,
   onReload,
   onToast,
 }: {
@@ -25,12 +43,17 @@ export function PagesManager({
   taxonomies: Taxonomy[];
   starterTemplates: StarterTemplate[];
   r2Enabled: boolean;
+  designPreviewPublic: boolean;
+  onPreviewVisibilityChange: (isPublic: boolean) => Promise<void>;
   initialEditId: string | null;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onReload: () => Promise<void>;
   onToast: (msg: string) => void;
 }) {
   const [editing, setEditing] = useState<PageRecord | null>(null);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [accessPasswordInput, setAccessPasswordInput] = useState("");
+  const [clearPassword, setClearPassword] = useState(false);
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
   const [showRevisions, setShowRevisions] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
@@ -39,12 +62,88 @@ export function PagesManager({
   const [newSlug, setNewSlug] = useState("");
   const [newTemplateId, setNewTemplateId] = useState("project-release");
   const [saving, setSaving] = useState(false);
+  const [savingPreviewVisibility, setSavingPreviewVisibility] = useState(false);
+
+  // Live Split Preview state
+  const [splitPreview, setSplitPreview] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<PreviewViewport>("desktop");
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  // Dirty guard + localStorage draft recovery
+  const savedSnapshotRef = useRef<string>("");
+  const [recoverableDraft, setRecoverableDraft] = useState<PageRecord | null>(null);
+
+  const currentSnapshot = useMemo(() => {
+    if (!editing) return "";
+    return JSON.stringify({
+      title: editing.title,
+      slug: editing.slug,
+      pageType: editing.pageType,
+      status: editing.status,
+      excerpt: editing.excerpt,
+      coverUrl: editing.coverUrl,
+      seoTitle: editing.seoTitle,
+      seoDescription: editing.seoDescription,
+      ogImage: editing.ogImage,
+      noindex: editing.noindex,
+      layoutOverride: editing.layoutOverride ?? "inherit",
+      pinned: Boolean(editing.pinned),
+      scheduledAt: editing.scheduledAt ?? null,
+      blocks: editing.blocks,
+      selectedTagIds,
+      accessPasswordInput,
+      clearPassword,
+    });
+  }, [editing, selectedTagIds, accessPasswordInput, clearPassword]);
+
+  const isDirty = Boolean(editing && savedSnapshotRef.current && currentSnapshot !== savedSnapshotRef.current);
 
   const openEditor = (page: PageRecord) => {
-    setEditing({ ...page, blocks: structuredClone(page.blocks) });
-    setSelectedTagIds(page.tags?.map((t) => t.id) ?? []);
+    const cloned: PageRecord = { ...page, blocks: structuredClone(page.blocks) };
+    const tagIds = page.tags?.map((t) => t.id) ?? [];
+    setEditing(cloned);
+    setSelectedTagIds(tagIds);
+    setAccessPasswordInput("");
+    setClearPassword(false);
     setShowRevisions(false);
     setRevisions([]);
+    setPreviewHtml("");
+    savedSnapshotRef.current = JSON.stringify({
+      title: cloned.title,
+      slug: cloned.slug,
+      pageType: cloned.pageType,
+      status: cloned.status,
+      excerpt: cloned.excerpt,
+      coverUrl: cloned.coverUrl,
+      seoTitle: cloned.seoTitle,
+      seoDescription: cloned.seoDescription,
+      ogImage: cloned.ogImage,
+      noindex: cloned.noindex,
+      layoutOverride: cloned.layoutOverride ?? "inherit",
+      pinned: Boolean(cloned.pinned),
+      scheduledAt: cloned.scheduledAt ?? null,
+      blocks: cloned.blocks,
+      selectedTagIds: tagIds,
+      accessPasswordInput: "",
+      clearPassword: false,
+    });
+
+    try {
+      const raw = localStorage.getItem(draftStorageKey(page.id));
+      if (raw) {
+        const parsed = JSON.parse(raw) as PageRecord;
+        if (parsed && parsed.id === page.id && JSON.stringify(parsed.blocks) !== JSON.stringify(page.blocks)) {
+          setRecoverableDraft(parsed);
+        } else {
+          setRecoverableDraft(null);
+        }
+      } else {
+        setRecoverableDraft(null);
+      }
+    } catch {
+      setRecoverableDraft(null);
+    }
   };
 
   useEffect(() => {
@@ -53,6 +152,51 @@ export function PagesManager({
       if (found) openEditor(found);
     }
   }, [initialEditId, pages]);
+
+  // Warn on tab close when unsaved edits exist
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+
+  // Debounced auto-save draft to localStorage
+  useEffect(() => {
+    if (!editing || !isDirty) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(draftStorageKey(editing.id), JSON.stringify(editing));
+      } catch {
+        // ignore quota errors
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [editing, isDirty]);
+
+  // Debounced Live Split Preview render via real Edge SSR endpoint
+  useEffect(() => {
+    if (!splitPreview || !editing) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setPreviewLoading(true);
+      try {
+        const res = await adminApi.renderPreviewHtml(editing);
+        if (!cancelled) setPreviewHtml(res.html);
+      } catch {
+        // ignore transient preview error
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }, 420);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [splitPreview, editing]);
 
   const handleCreateFromTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,14 +229,41 @@ export function PagesManager({
         ...editing,
         status: overrideStatus ?? editing.status,
         tagIds: selectedTagIds,
+        ...(accessPasswordInput.trim() ? { accessPassword: accessPasswordInput.trim() } : {}),
+        ...(clearPassword ? { clearPassword: true } : {}),
       });
-      setEditing(res.page);
+      try {
+        localStorage.removeItem(draftStorageKey(editing.id));
+      } catch {
+        // ignore
+      }
+      setRecoverableDraft(null);
+      openEditor(res.page);
       await onReload();
-      onToast(overrideStatus === "published" ? "页面已发布并刷新边缘缓存" : "页面已保存（已自动留存快照）");
+      onToast(
+        overrideStatus === "published"
+          ? "页面已发布并刷新边缘缓存"
+          : overrideStatus === "draft"
+            ? "已取消公开，访客直链已关闭"
+            : "页面已保存并留存快照",
+      );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePreviewVisibilityChange = async (isPublic: boolean) => {
+    if (savingPreviewVisibility) return;
+    setSavingPreviewVisibility(true);
+    try {
+      await onPreviewVisibilityChange(isPublic);
+      onToast(isPublic ? "组件预览页已公开" : "组件预览页已设为私有，访客直链将返回 404");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "组件预览页设置保存失败");
+    } finally {
+      setSavingPreviewVisibility(false);
     }
   };
 
@@ -115,7 +286,7 @@ export function PagesManager({
     if (!editing) return;
     try {
       const res = await adminApi.restoreRevision(editing.id, revId);
-      setEditing(res.page);
+      openEditor(res.page);
       setShowRevisions(false);
       await onReload();
       onToast("已回滚至所选历史快照");
@@ -133,37 +304,57 @@ export function PagesManager({
           ? "/__preview-404-nonexistent"
           : `/${editing.slug}?preview=1`;
 
+    const iframeWidth =
+      previewViewport === "mobile" ? "390px" : previewViewport === "tablet" ? "768px" : "100%";
+
     return (
-      <div className="adm-container">
+      <div className="adm-container" style={splitPreview ? { maxWidth: 1480 } : undefined}>
         <div className="adm-topbar">
           <div className="adm-row">
             <button
               type="button"
               className="adm-icon-chip-btn"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                if (isDirty && !confirm("当前有未保存的修改，确定返回页面列表吗？")) return;
+                setEditing(null);
+              }}
             >
               ← 返回列表
             </button>
             <h2 className="adm-topbar-title">{editing.title}</h2>
+            {isDirty ? (
+              <span className="tp-chip tp-chip--tertiary">
+                <span className="adm-dirty-dot" aria-hidden="true" />
+                未保存
+              </span>
+            ) : null}
             <span className="tp-chip tp-chip--secondary tp-mono">
               {editing.pageType === "home" ? "/" : `/${editing.slug}`}
             </span>
           </div>
           <div className="adm-topbar-actions">
+            <button
+              type="button"
+              className={`tp-btn tp-btn--sm ${splitPreview ? "tp-btn--filled" : "tp-btn--tonal"}`}
+              onClick={() => setSplitPreview((v) => !v)}
+            >
+              <MaterialIcon name="columns" size={16} />
+              <span>{splitPreview ? "关闭分屏预览" : "实时分屏预览"}</span>
+            </button>
             <a
               className="tp-btn tp-btn--outlined tp-btn--sm"
               href={previewHref}
               target="_blank"
               rel="noopener noreferrer"
             >
-              实时预览 ↗
+              新窗口预览 ↗
             </a>
             <button
               type="button"
               className="tp-btn tp-btn--tonal tp-btn--sm"
               onClick={handleLoadRevisions}
             >
-              历史快照 ({showRevisions ? "收起" : "最近10次"})
+              历史快照
             </button>
             <button
               type="button"
@@ -182,14 +373,57 @@ export function PagesManager({
               >
                 发布上线
               </button>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                className="tp-btn tp-btn--tonal tp-btn--sm"
+                disabled={saving}
+                onClick={() => handleSavePage("draft")}
+              >
+                取消公开
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Local Draft Recovery Banner */}
+        {recoverableDraft ? (
+          <div className="adm-notice adm-row adm-row--between">
+            <span>检测到上次未保存的本地草稿副本，是否立即恢复？</span>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="tp-btn tp-btn--filled tp-btn--sm"
+                onClick={() => {
+                  setEditing(recoverableDraft);
+                  setRecoverableDraft(null);
+                  onToast("已恢复本地未保存草稿");
+                }}
+              >
+                恢复草稿
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(draftStorageKey(editing.id));
+                  } catch {
+                    // ignore
+                  }
+                  setRecoverableDraft(null);
+                }}
+              >
+                丢弃
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Revisions Drawer */}
         {showRevisions ? (
           <div className="adm-card adm-card--tonal">
-            <h3 className="tp-card-title">最近 10 次保存快照（一键回滚）</h3>
+            <h3 className="tp-card-title">最近 10 次保存快照</h3>
             {revisions.length === 0 ? (
               <p className="tp-card-desc">暂无历史快照。</p>
             ) : (
@@ -218,150 +452,321 @@ export function PagesManager({
           </div>
         ) : null}
 
-        {/* Compact Page Header Bar + Collapsible SEO & Metadata */}
-        <div className="adm-card">
-          <div className="adm-row adm-row--between">
-            <div className="adm-row" style={{ flex: "1 1 220px" }}>
-              <input
-                className="adm-input"
-                style={{ flex: "1 1 180px", fontWeight: 700 }}
-                aria-label="页面标题"
-                value={editing.title}
-                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-              />
-              <select
-                className="adm-select"
-                style={{ width: "auto", minWidth: 120 }}
-                aria-label="发布状态"
-                value={editing.status}
-                onChange={(e) => setEditing({ ...editing, status: e.target.value as PageStatus })}
-              >
-                <option value="published">已发布</option>
-                <option value="draft">草稿</option>
-                <option value="archived">归档</option>
-              </select>
-            </div>
-            <button
-              type="button"
-              className="adm-icon-chip-btn"
-              onClick={() => setShowMeta((v) => !v)}
-              aria-expanded={showMeta}
-            >
-              {showMeta ? "收起路径与 SEO ▴" : "路径 / 标签 / SEO 设置 ▾"}
-            </button>
-          </div>
-
-          {showMeta ? (
-            <>
-              <div className="adm-field-grid adm-field-grid--2">
-                <label className="adm-field">
-                  <span className="adm-label">语义路径 Slug（仅小写字母/数字/连字符）</span>
+        <div className={`adm-split-workspace ${splitPreview ? "adm-split-workspace--active" : ""}`}>
+          <div className="adm-list">
+            {/* Compact Page Header Bar + Collapsible Page Metadata */}
+            <div className="adm-card">
+              <div className="adm-row adm-row--between">
+                <div className="adm-row" style={{ flex: "1 1 220px" }}>
                   <input
-                    className="adm-input tp-mono"
-                    disabled={isSpecial}
-                    value={editing.slug}
-                    onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
+                    className="adm-input"
+                    style={{ flex: "1 1 180px", fontWeight: 700 }}
+                    aria-label="页面标题"
+                    value={editing.title}
+                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                   />
-                </label>
-                <label className="adm-field">
-                  <span className="adm-label">页面类型</span>
                   <select
                     className="adm-select"
-                    disabled={isSpecial}
-                    value={editing.pageType}
-                    onChange={(e) => setEditing({ ...editing, pageType: e.target.value as PageType })}
+                    style={{ width: "auto", minWidth: 120 }}
+                    aria-label="发布状态"
+                    value={editing.status}
+                    onChange={(e) => setEditing({ ...editing, status: e.target.value as PageStatus })}
                   >
-                    <option value="page">独立页面 (Page)</option>
-                    <option value="post">发布 / 文章 (Post)</option>
-                    {editing.pageType === "home" ? <option value="home">门户首页 (Home)</option> : null}
-                    {editing.pageType === "error_404" ? <option value="error_404">自定义 404</option> : null}
+                    <option value="published">已发布</option>
+                    <option value="draft">草稿</option>
+                    <option value="archived">归档</option>
                   </select>
-                </label>
+                </div>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => setShowMeta((v) => !v)}
+                  aria-expanded={showMeta}
+                >
+                  {showMeta ? "收起页面属性 ▴" : "布局 / 排期 / 密码 / SEO ▾"}
+                </button>
               </div>
 
-              <div className="adm-field-grid adm-field-grid--2">
-                <label className="adm-field">
-                  <span className="adm-label">SEO 标题（可选，留空自动使用页面标题）</span>
-                  <input
-                    className="adm-input"
-                    value={editing.seoTitle}
-                    onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })}
-                  />
-                </label>
-                <label className="adm-field">
-                  <span className="adm-label">自定义 OG 分享封面图 URL（留空自动生成）</span>
-                  <input
-                    className="adm-input"
-                    value={editing.ogImage}
-                    onChange={(e) => setEditing({ ...editing, ogImage: e.target.value })}
-                  />
-                </label>
-              </div>
+              {showMeta ? (
+                <>
+                  <div className="adm-field-grid adm-field-grid--2">
+                    <label className="adm-field">
+                      <span className="adm-label">语义路径 Slug</span>
+                      <input
+                        className="adm-input tp-mono"
+                        disabled={isSpecial}
+                        value={editing.slug}
+                        onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
+                      />
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">页面类型</span>
+                      <select
+                        className="adm-select"
+                        disabled={isSpecial}
+                        value={editing.pageType}
+                        onChange={(e) => setEditing({ ...editing, pageType: e.target.value as PageType })}
+                      >
+                        <option value="page">独立页面</option>
+                        <option value="post">发布 / 文章</option>
+                        {editing.pageType === "home" ? <option value="home">门户首页</option> : null}
+                        {editing.pageType === "error_404" ? <option value="error_404">自定义 404</option> : null}
+                      </select>
+                    </label>
+                  </div>
 
-              <label className="adm-field">
-                <span className="adm-label">页面摘要 / SEO Description</span>
-                <input
-                  className="adm-input"
-                  value={editing.seoDescription || editing.excerpt}
-                  onChange={(e) =>
-                    setEditing({ ...editing, excerpt: e.target.value, seoDescription: e.target.value })
-                  }
-                />
-              </label>
+                  {/* Page-Level Layout Override + Scheduled Publish */}
+                  <div className="adm-field-grid adm-field-grid--2">
+                    <label className="adm-field">
+                      <span className="adm-label">页面侧边栏布局覆盖</span>
+                      <select
+                        className="adm-select"
+                        value={editing.layoutOverride ?? "inherit"}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            layoutOverride: e.target.value as PageLayoutOverride,
+                          })
+                        }
+                      >
+                        <option value="inherit">跟随全局布局</option>
+                        <option value="no_sidebar">无侧边栏纯净模式</option>
+                        <option value="left_only">仅左侧边栏</option>
+                        <option value="right_only">仅右侧边栏</option>
+                        <option value="dual">强制双侧边栏</option>
+                      </select>
+                    </label>
+                    {!isSpecial ? (
+                      <label className="adm-field">
+                        <span className="adm-label">定时上线时间</span>
+                        <input
+                          type="datetime-local"
+                          className="adm-input tp-mono"
+                          value={toDatetimeLocalValue(editing.scheduledAt)}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : null,
+                            })
+                          }
+                        />
+                      </label>
+                    ) : null}
+                  </div>
 
-              {taxonomies.length > 0 && !isSpecial ? (
-                <div className="adm-field">
-                  <span className="adm-label">关联分类标签</span>
-                  <div className="adm-row">
-                    {taxonomies.map((t) => {
-                      const active = selectedTagIds.includes(t.id);
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className="adm-icon-chip-btn"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: "var(--md-sys-color-primary-container)",
-                                  color: "var(--md-sys-color-on-primary-container)",
-                                }
-                              : undefined
+                  {/* Cover Image + OG Image */}
+                  <div className="adm-field-grid adm-field-grid--2">
+                    <label className="adm-field">
+                      <span className="adm-label">封面图 URL</span>
+                      <div className="adm-row">
+                        <input
+                          className="adm-input"
+                          style={{ flex: 1 }}
+                          value={editing.coverUrl}
+                          onChange={(e) => setEditing({ ...editing, coverUrl: e.target.value })}
+                        />
+                        {onOpenMediaPicker ? (
+                          <button
+                            type="button"
+                            className="adm-icon-chip-btn"
+                            onClick={() => onOpenMediaPicker((url) => setEditing({ ...editing, coverUrl: url }))}
+                          >
+                            媒体库
+                          </button>
+                        ) : null}
+                      </div>
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">自定义 OG 分享封面图 URL</span>
+                      <div className="adm-row">
+                        <input
+                          className="adm-input"
+                          style={{ flex: 1 }}
+                          value={editing.ogImage}
+                          onChange={(e) => setEditing({ ...editing, ogImage: e.target.value })}
+                        />
+                        {onOpenMediaPicker ? (
+                          <button
+                            type="button"
+                            className="adm-icon-chip-btn"
+                            onClick={() => onOpenMediaPicker((url) => setEditing({ ...editing, ogImage: url }))}
+                          >
+                            媒体库
+                          </button>
+                        ) : null}
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="adm-field-grid adm-field-grid--2">
+                    <label className="adm-field">
+                      <span className="adm-label">SEO 标题</span>
+                      <input
+                        className="adm-input"
+                        value={editing.seoTitle}
+                        onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })}
+                      />
+                    </label>
+                    <label className="adm-field">
+                      <span className="adm-label">页面摘要 / SEO Description</span>
+                      <input
+                        className="adm-input"
+                        value={editing.seoDescription || editing.excerpt}
+                        onChange={(e) =>
+                          setEditing({ ...editing, excerpt: e.target.value, seoDescription: e.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  {/* Page Password Protection */}
+                  {!isSpecial ? (
+                    <div className="adm-field">
+                      <span className="adm-label">
+                        页面访问密码 {editing.passwordProtected && !clearPassword ? "（已开启加密保护）" : ""}
+                      </span>
+                      <div className="adm-row">
+                        <input
+                          type="password"
+                          className="adm-input"
+                          style={{ flex: 1 }}
+                          placeholder={
+                            editing.passwordProtected && !clearPassword
+                              ? "输入新密码以替换当前密码"
+                              : "留空则公开访问，填写后需凭密码解锁"
                           }
-                          onClick={() =>
-                            setSelectedTagIds((prev) =>
-                              prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id],
-                            )
-                          }
-                        >
-                          # {t.name}
-                        </button>
-                      );
-                    })}
+                          value={accessPasswordInput}
+                          onChange={(e) => {
+                            setAccessPasswordInput(e.target.value);
+                            if (e.target.value) setClearPassword(false);
+                          }}
+                        />
+                        {editing.passwordProtected && !clearPassword ? (
+                          <button
+                            type="button"
+                            className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                            onClick={() => {
+                              setClearPassword(true);
+                              setAccessPasswordInput("");
+                            }}
+                          >
+                            取消密码保护
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {taxonomies.length > 0 && !isSpecial ? (
+                    <div className="adm-field">
+                      <span className="adm-label">关联分类标签</span>
+                      <div className="adm-row">
+                        {taxonomies.map((t) => {
+                          const active = selectedTagIds.includes(t.id);
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              className="adm-icon-chip-btn"
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: "var(--md-sys-color-primary-container)",
+                                      color: "var(--md-sys-color-on-primary-container)",
+                                    }
+                                  : undefined
+                              }
+                              onClick={() =>
+                                setSelectedTagIds((prev) =>
+                                  prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id],
+                                )
+                              }
+                            >
+                              # {t.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {!isSpecial ? (
+                    <>
+                      <Md3Switch
+                        checked={Boolean(editing.pinned)}
+                        onChange={(v) => setEditing({ ...editing, pinned: v })}
+                        label="在动态内容流中置顶"
+                      />
+                      <Md3Switch
+                        checked={editing.noindex}
+                        onChange={(v) => setEditing({ ...editing, noindex: v })}
+                        label="禁止搜索引擎收录"
+                        description="开启后该页将输出 noindex 并不再进入 sitemap.xml。"
+                      />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+
+            {/* Vertical Block Card Stream Editor */}
+            <div className="adm-card">
+              <BlockEditor
+                blocks={editing.blocks}
+                onChange={(nextBlocks: PageBlock[]) => setEditing({ ...editing, blocks: nextBlocks })}
+                r2Enabled={r2Enabled}
+                onOpenMediaPicker={onOpenMediaPicker}
+                onToast={onToast}
+              />
+            </div>
+          </div>
+
+          {/* Live Split Preview Pane */}
+          {splitPreview ? (
+            <div className="adm-preview-pane">
+              <div className="adm-card" style={{ padding: 12, gap: 10 }}>
+                <div className="adm-row adm-row--between">
+                  <strong style={{ fontSize: "0.92rem" }}>
+                    实时 SSR 预览 {previewLoading ? "· 同步中..." : ""}
+                  </strong>
+                  <div className="adm-row" style={{ gap: 6 }}>
+                    {(
+                      [
+                        { id: "desktop", label: "桌面" },
+                        { id: "tablet", label: "平板 768" },
+                        { id: "mobile", label: "手机 390" },
+                      ] as const
+                    ).map((vp) => (
+                      <button
+                        key={vp.id}
+                        type="button"
+                        className="adm-icon-chip-btn"
+                        style={
+                          previewViewport === vp.id
+                            ? {
+                                backgroundColor: "var(--md-sys-color-primary-container)",
+                                color: "var(--md-sys-color-on-primary-container)",
+                              }
+                            : undefined
+                        }
+                        onClick={() => setPreviewViewport(vp.id)}
+                      >
+                        {vp.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ) : null}
-
-              {!isSpecial ? (
-                <Md3Switch
-                  checked={editing.noindex}
-                  onChange={(v) => setEditing({ ...editing, noindex: v })}
-                  label="禁止搜索引擎收录 (noindex)"
-                  description="开启后该页将输出 noindex 并不再进入 sitemap.xml。"
-                />
-              ) : null}
-            </>
+                <div className="adm-preview-viewport">
+                  <iframe
+                    title="页面实时预览"
+                    className="adm-preview-iframe"
+                    style={{ width: iframeWidth }}
+                    srcDoc={previewHtml || "<p style='padding:24px;font-family:sans-serif'>正在生成预览...</p>"}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
-        </div>
-
-        {/* Vertical Block Card Stream Editor */}
-        <div className="adm-card">
-          <BlockEditor
-            blocks={editing.blocks}
-            onChange={(nextBlocks: PageBlock[]) => setEditing({ ...editing, blocks: nextBlocks })}
-            r2Enabled={r2Enabled}
-            onToast={onToast}
-          />
         </div>
       </div>
     );
@@ -380,6 +785,31 @@ export function PagesManager({
         </button>
       </div>
 
+      <div className="adm-card adm-card--tonal">
+        <div className="adm-row adm-row--between">
+          <div>
+            <h3 className="tp-card-title">组件预览页面</h3>
+            <p className="tp-card-desc">
+              公开地址 <code>/design-preview</code>。关闭后，访客访问该地址会收到 404；管理员仍可通过后台预览链接查看。
+            </p>
+          </div>
+          <a
+            className="tp-btn tp-btn--outlined tp-btn--sm"
+            href="/design-preview?preview=1"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            后台预览 ↗
+          </a>
+        </div>
+        <Md3Switch
+          checked={designPreviewPublic}
+          onChange={handlePreviewVisibilityChange}
+          label={designPreviewPublic ? "组件预览页已公开" : "组件预览页为私有"}
+          description={savingPreviewVisibility ? "正在保存公开状态…" : "此开关控制公开直链，不影响管理员预览。"}
+        />
+      </div>
+
       {showNewModal ? (
         <form className="adm-card adm-card--tonal" onSubmit={handleCreateFromTemplate}>
           <h3 className="tp-card-title">从起手模板新建页面</h3>
@@ -395,7 +825,7 @@ export function PagesManager({
               />
             </label>
             <label className="adm-field">
-              <span className="adm-label">自定义语义路径 (Slug)</span>
+              <span className="adm-label">自定义语义路径</span>
               <input
                 className="adm-input tp-mono"
                 required
@@ -428,6 +858,8 @@ export function PagesManager({
       <div className="adm-list">
         {pages.map((p) => {
           const isBuiltIn = p.pageType === "home" || p.pageType === "error_404";
+          const isScheduledFuture =
+            p.status === "published" && p.scheduledAt && Date.parse(p.scheduledAt) > Date.now();
           return (
             <div key={p.id} className="adm-card">
               <div className="adm-row adm-row--between">
@@ -440,21 +872,27 @@ export function PagesManager({
                           ? "tp-chip--primary"
                           : p.pageType === "error_404"
                             ? "tp-chip--error"
-                            : p.status === "published"
-                              ? "tp-chip--tertiary"
-                              : "tp-chip--secondary"
+                            : isScheduledFuture
+                              ? "tp-chip--secondary"
+                              : p.status === "published"
+                                ? "tp-chip--tertiary"
+                                : "tp-chip--secondary"
                       }`}
                     >
                       {p.pageType === "home"
                         ? "门户首页"
                         : p.pageType === "error_404"
                           ? "自定义 404"
-                          : p.status === "published"
-                            ? "已发布"
-                            : p.status === "draft"
-                              ? "草稿"
-                              : "归档"}
+                          : isScheduledFuture
+                            ? "定时发布"
+                            : p.status === "published"
+                              ? "已发布"
+                              : p.status === "draft"
+                                ? "草稿"
+                                : "归档"}
                     </span>
+                    {p.pinned ? <span className="tp-chip tp-chip--primary">置顶</span> : null}
+                    {p.passwordProtected ? <span className="tp-chip tp-chip--tertiary">加密</span> : null}
                   </div>
                   <div className="tp-mono" style={{ fontSize: "0.8rem", opacity: 0.78, marginTop: 4 }}>
                     {p.pageType === "home" ? "/" : `/${p.slug}`} · {p.blocks.length} 个区块 · 更新于{" "}

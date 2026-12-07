@@ -1,26 +1,222 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { adminApi, type AdminBootstrapData, type AuthStatus } from "./api";
-import { DEFAULT_THEME_CONFIG } from "../shared/types";
-import { applyMonetTokensSmoothly, getActiveTheme } from "../client/engine/theme";
+import {
+  DEFAULT_SITE_SETTINGS,
+  DEFAULT_THEME_CONFIG,
+  type SiteSettings,
+  type ThemeConfig,
+} from "../shared/types";
+import { generateMd3Tokens } from "../shared/monet";
+import {
+  applyMonetTokensSmoothly,
+  getActiveTheme,
+  hydrateWallpaperMonet,
+} from "../client/engine/theme";
 import { globalScheduler } from "../client/engine/spring";
 import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/engine/haptics";
+import { sanitizeUrl } from "../shared/validation";
 import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
 import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
-import { PagesManager } from "./components/PagesManager";
-import { LayoutStudio } from "./components/LayoutStudio";
-import { VisualStudio } from "./components/VisualStudio";
-import { SecurityAccessStudio } from "./components/SecurityAccessStudio";
-import { SeoAndBackupStudio } from "./components/SeoAndBackupStudio";
 
-type AdminTab = "pages" | "layout" | "visual" | "security" | "seo";
+const DashboardOverview = lazy(() =>
+  import("./components/DashboardOverview").then((m) => ({ default: m.DashboardOverview })),
+);
+const PagesManager = lazy(() =>
+  import("./components/PagesManager").then((m) => ({ default: m.PagesManager })),
+);
+const LayoutStudio = lazy(() =>
+  import("./components/LayoutStudio").then((m) => ({ default: m.LayoutStudio })),
+);
+const VisualStudio = lazy(() =>
+  import("./components/VisualStudio").then((m) => ({ default: m.VisualStudio })),
+);
+const SecurityAccessStudio = lazy(() =>
+  import("./components/SecurityAccessStudio").then((m) => ({ default: m.SecurityAccessStudio })),
+);
+const SeoAndBackupStudio = lazy(() =>
+  import("./components/SeoAndBackupStudio").then((m) => ({ default: m.SeoAndBackupStudio })),
+);
+const MediaLibraryModal = lazy(() =>
+  import("./components/MediaLibraryModal").then((m) => ({ default: m.MediaLibraryModal })),
+);
+
+type AdminTab = "dashboard" | "pages" | "layout" | "visual" | "security" | "seo";
+
+type AdminPageSettings = Pick<SiteSettings, "siteName" | "logoUrl" | "theme" | "updatedAt">;
+
+function readAdminPageSettings(): AdminPageSettings {
+  const fallback: AdminPageSettings = {
+    siteName: DEFAULT_SITE_SETTINGS.siteName,
+    logoUrl: DEFAULT_SITE_SETTINGS.logoUrl,
+    theme: { ...DEFAULT_THEME_CONFIG },
+    updatedAt: DEFAULT_SITE_SETTINGS.updatedAt,
+  };
+  if (typeof document === "undefined") return fallback;
+
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="tp-admin-settings"]');
+  if (!meta?.content) return fallback;
+
+  try {
+    const parsed = JSON.parse(meta.content) as Partial<AdminPageSettings>;
+    const theme =
+      parsed.theme && typeof parsed.theme === "object"
+        ? { ...DEFAULT_THEME_CONFIG, ...parsed.theme }
+        : fallback.theme;
+    return {
+      siteName: typeof parsed.siteName === "string" ? parsed.siteName : fallback.siteName,
+      logoUrl: typeof parsed.logoUrl === "string" ? parsed.logoUrl : fallback.logoUrl,
+      theme,
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : fallback.updatedAt,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+const INITIAL_ADMIN_PAGE_SETTINGS = readAdminPageSettings();
+
+function syncAdminDocumentBrand(settings: AdminPageSettings): void {
+  if (typeof document === "undefined") return;
+  document.title = `${settings.siteName || DEFAULT_SITE_SETTINGS.siteName} · 管理后台`;
+
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="tp-admin-settings"]');
+  if (meta) meta.content = JSON.stringify(settings);
+
+  let favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!favicon) {
+    favicon = document.createElement("link");
+    favicon.rel = "icon";
+    document.head.appendChild(favicon);
+  }
+
+  const logoUrl = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
+  if (logoUrl) {
+    favicon.removeAttribute("type");
+    favicon.href = logoUrl;
+  } else {
+    favicon.type = "image/svg+xml";
+    favicon.href = `/favicon.svg?v=${encodeURIComponent(settings.updatedAt || settings.siteName)}`;
+  }
+}
+
+function AdminWallpaperLayer({
+  theme,
+  onReady,
+}: {
+  theme: ThemeConfig;
+  onReady?: () => void;
+}) {
+  const wallpaperUrl = theme.wallpaperUrl ? sanitizeUrl(theme.wallpaperUrl.trim(), true) : "";
+  const hasWallpaper = theme.wallpaperMode !== "solid" && Boolean(wallpaperUrl);
+  const isRandom = theme.wallpaperMode === "random_api";
+  const isLocal = wallpaperUrl.startsWith("/");
+
+  useEffect(() => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      onReady?.();
+    };
+    const timer = window.setTimeout(finish, 4500);
+    const cleanup = hydrateWallpaperMonet(theme, {
+      onSettled: finish,
+      immediateMonet: true,
+    });
+    return () => {
+      window.clearTimeout(timer);
+      if (typeof cleanup === "function") cleanup();
+    };
+  }, [
+    theme.wallpaperMode,
+    theme.wallpaperUrl,
+    theme.dynamicExtractEnabled,
+    theme.seedColor,
+    theme.variant,
+    theme.contrastLevel,
+  ]);
+
+  return (
+    <div className="tp-wallpaper-layer" aria-hidden="true">
+      <div className="tp-wallpaper-ambient" />
+      {hasWallpaper ? (
+        <img
+          key={`${theme.wallpaperMode}:${wallpaperUrl}`}
+          id="tp-wallpaper-img"
+          className="tp-wallpaper-img"
+          src={isRandom ? undefined : isLocal ? wallpaperUrl : "/api/wallpaper"}
+          data-wallpaper-mode={theme.wallpaperMode}
+          data-proxy-src={isLocal ? wallpaperUrl : "/api/wallpaper"}
+          data-direct-src={wallpaperUrl}
+          alt=""
+          decoding="async"
+          fetchPriority="low"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function AdminShell({
+  settings,
+  authenticatedLayout = false,
+  wallpaperReady = true,
+  onWallpaperReady,
+  children,
+}: {
+  settings: AdminPageSettings;
+  authenticatedLayout?: boolean;
+  wallpaperReady?: boolean;
+  onWallpaperReady?: () => void;
+  children: React.ReactNode;
+}) {
+  const safeLogo = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
+  const brandName = settings.siteName || DEFAULT_SITE_SETTINGS.siteName;
+  const initials = Array.from(brandName).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <div className="adm-root-shell">
+      <AdminWallpaperLayer theme={settings.theme} onReady={onWallpaperReady} />
+      {!wallpaperReady ? (
+        <div className="tp-page-preloader" role="status" aria-live="polite" aria-busy="true">
+          <ExpressiveLoadingSpinner label={`正在加载 ${brandName}...`} />
+        </div>
+      ) : null}
+      <header
+        className={`adm-site-brand ${authenticatedLayout ? "adm-site-brand--mobile" : "adm-site-brand--auth"}`}
+      >
+        {safeLogo ? (
+          <img src={safeLogo} alt="" />
+        ) : (
+          <span className="adm-site-brand-monogram" aria-hidden="true">{initials || "TP"}</span>
+        )}
+        <strong>{brandName}</strong>
+        {!authenticatedLayout ? <span className="adm-site-brand-context">管理后台</span> : null}
+      </header>
+      {children}
+    </div>
+  );
+}
 
 export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [data, setData] = useState<AdminBootstrapData | null>(null);
-  const [tab, setTab] = useState<AdminTab>("pages");
+  const [tab, setTab] = useState<AdminTab>("dashboard");
   const [editPageId, setEditPageId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [themeMode, setThemeMode] = useState<"light" | "dark">(() => getActiveTheme());
+  const [adminPageSettings, setAdminPageSettings] = useState(INITIAL_ADMIN_PAGE_SETTINGS);
+  const [wallpaperReady, setWallpaperReady] = useState(() => {
+    const t = INITIAL_ADMIN_PAGE_SETTINGS.theme;
+    return t.wallpaperMode === "solid" || !t.wallpaperUrl?.trim();
+  });
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [mediaSelectCb, setMediaSelectCb] = useState<((url: string) => void) | undefined>(undefined);
+
+  const openMediaPicker = useCallback((onSelect?: (url: string) => void) => {
+    setMediaSelectCb(() => onSelect);
+    setMediaOpen(true);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -30,6 +226,14 @@ export function App() {
   const loadBootstrap = useCallback(async () => {
     const boot = await adminApi.bootstrap();
     setData(boot);
+    const pageSettings: AdminPageSettings = {
+      siteName: boot.settings.siteName,
+      logoUrl: boot.settings.logoUrl,
+      theme: boot.settings.theme,
+      updatedAt: boot.settings.updatedAt,
+    };
+    setAdminPageSettings(pageSettings);
+    syncAdminDocumentBrand(pageSettings);
     applyMonetTokensSmoothly(
       boot.settings.theme.seedColor,
       boot.settings.theme.variant,
@@ -43,13 +247,30 @@ export function App() {
     });
   }, []);
 
-  const refreshAuth = useCallback(async () => {
+  const handleSettingsSaved = useCallback((settings: SiteSettings) => {
+    setData((prev) => (prev ? { ...prev, settings } : prev));
+    const pageSettings: AdminPageSettings = {
+      siteName: settings.siteName,
+      logoUrl: settings.logoUrl,
+      theme: settings.theme,
+      updatedAt: settings.updatedAt,
+    };
+    setAdminPageSettings(pageSettings);
+    syncAdminDocumentBrand(pageSettings);
     applyMonetTokensSmoothly(
-      DEFAULT_THEME_CONFIG.seedColor,
-      DEFAULT_THEME_CONFIG.variant,
-      DEFAULT_THEME_CONFIG.contrastLevel,
-      true,
+      settings.theme.seedColor,
+      settings.theme.variant,
+      settings.theme.contrastLevel,
+      false,
     );
+    globalScheduler.setMaxFps(settings.theme.maxFps);
+    configureHaptics({
+      enabled: settings.theme.hapticsEnabled,
+      iosEnabled: settings.theme.iosHapticsEnabled,
+    });
+  }, []);
+
+  const refreshAuth = useCallback(async () => {
     const status = await adminApi.getAuthStatus();
     setAuthStatus(status);
     if (status.authenticated && status.initialized) {
@@ -59,6 +280,20 @@ export function App() {
 
   useEffect(() => {
     return bindHapticTriggers(document);
+  }, []);
+
+  useEffect(() => {
+    applyMonetTokensSmoothly(
+      INITIAL_ADMIN_PAGE_SETTINGS.theme.seedColor,
+      INITIAL_ADMIN_PAGE_SETTINGS.theme.variant,
+      INITIAL_ADMIN_PAGE_SETTINGS.theme.contrastLevel,
+      true,
+    );
+    globalScheduler.setMaxFps(INITIAL_ADMIN_PAGE_SETTINGS.theme.maxFps);
+    configureHaptics({
+      enabled: INITIAL_ADMIN_PAGE_SETTINGS.theme.hapticsEnabled,
+      iosEnabled: INITIAL_ADMIN_PAGE_SETTINGS.theme.iosHapticsEnabled,
+    });
   }, []);
 
   useEffect(() => {
@@ -76,6 +311,19 @@ export function App() {
   const toggleLightDark = () => {
     triggerHaptic("toggle");
     const next: "light" | "dark" = themeMode === "dark" ? "light" : "dark";
+    const t = data?.settings.theme ?? adminPageSettings.theme;
+    // Capture live computed tokens BEFORE flipping data-theme for zero-flash HCT crossfade
+    const keys = Object.keys(generateMd3Tokens(t.seedColor, t.variant, next === "dark", t.contrastLevel));
+    const computed = getComputedStyle(document.documentElement);
+    const beforeTokens: Record<string, string> = {};
+    for (const k of keys) {
+      const val = computed.getPropertyValue(k).trim();
+      if (val) {
+        beforeTokens[k] = val;
+        document.documentElement.style.setProperty(k, val);
+      }
+    }
+
     document.documentElement.dataset.theme = next;
     document.documentElement.style.colorScheme = next;
     try {
@@ -89,207 +337,284 @@ export function App() {
       // ignore
     }
     setThemeMode(next);
-    const t = data?.settings.theme ?? DEFAULT_THEME_CONFIG;
-    applyMonetTokensSmoothly(t.seedColor, t.variant, t.contrastLevel, false);
+    applyMonetTokensSmoothly(t.seedColor, t.variant, t.contrastLevel, false, beforeTokens);
   };
+
+  const handleWallpaperReady = useCallback(() => {
+    setWallpaperReady(true);
+  }, []);
 
   if (!authStatus) {
     return (
-      <div className="adm-auth-shell">
-        <ExpressiveLoadingSpinner label="正在连接 Tonalis Press 边缘节点..." />
-      </div>
+      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+        <div className="adm-auth-shell">
+          <ExpressiveLoadingSpinner label={`正在连接 ${adminPageSettings.siteName} 边缘节点...`} />
+        </div>
+      </AdminShell>
     );
   }
 
   if (!authStatus.authenticated) {
-    return <LoginScreen authStatus={authStatus} onSuccess={() => refreshAuth()} />;
+    return (
+      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+        <LoginScreen
+          authStatus={authStatus}
+          siteName={adminPageSettings.siteName}
+          onSuccess={() => refreshAuth()}
+        />
+      </AdminShell>
+    );
   }
 
   if (!authStatus.initialized) {
-    return <SetupWizard onComplete={() => refreshAuth()} />;
+    return (
+      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+        <SetupWizard onComplete={() => refreshAuth()} />
+      </AdminShell>
+    );
   }
 
   if (!data) {
     return (
-      <div className="adm-auth-shell">
-        <ExpressiveLoadingSpinner label="正在加载站点配置与页面数据..." />
-      </div>
+      <AdminShell settings={adminPageSettings} wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+        <div className="adm-auth-shell">
+          <ExpressiveLoadingSpinner label="正在加载站点配置与页面数据..." />
+        </div>
+      </AdminShell>
     );
   }
 
   const page404 = data.pages.find((p) => p.pageType === "error_404");
 
+  const updatePreviewVisibility = async (isPublic: boolean) => {
+    const response = await adminApi.saveSettings({ designPreviewPublic: isPublic });
+    handleSettingsSaved(response.settings);
+  };
+
   return (
-    <div className="adm-app">
-      {/* Responsive Navigation Rail (Desktop) / Single-Hand Bottom Bar (Mobile) */}
-      <nav className="adm-rail" aria-label="后台导航">
-        <div className="adm-rail-brand">
-          {data.settings.logoUrl ? (
-            <img
-              src={data.settings.logoUrl}
-              alt=""
-              style={{ width: 28, height: 28, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
-            />
-          ) : null}
-          <strong style={{ fontSize: "1.02rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {data.settings.siteName}
-          </strong>
-        </div>
+    <AdminShell settings={adminPageSettings} authenticatedLayout wallpaperReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+      <div className="adm-app">
+        <nav className="adm-rail" aria-label="后台导航">
+          <div className="adm-rail-brand">
+            {data.settings.logoUrl ? (
+              <img
+                src={data.settings.logoUrl}
+                alt=""
+                style={{ width: 28, height: 28, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
+              />
+            ) : null}
+            <strong style={{ fontSize: "1.02rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {data.settings.siteName}
+            </strong>
+          </div>
 
-        <button
-          type="button"
-          className="adm-nav-btn"
-          aria-current={tab === "pages" ? "page" : undefined}
-          onClick={() => {
-            setEditPageId(null);
-            setTab("pages");
-          }}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layers" size={19} /></span>
-          <span>页面</span>
-        </button>
-
-        <button
-          type="button"
-          className="adm-nav-btn"
-          aria-current={tab === "layout" ? "page" : undefined}
-          onClick={() => setTab("layout")}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layout" size={19} /></span>
-          <span>布局</span>
-        </button>
-
-        <button
-          type="button"
-          className="adm-nav-btn"
-          aria-current={tab === "visual" ? "page" : undefined}
-          onClick={() => setTab("visual")}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="palette" size={19} /></span>
-          <span>视觉</span>
-        </button>
-
-        <button
-          type="button"
-          className="adm-nav-btn"
-          aria-current={tab === "security" ? "page" : undefined}
-          onClick={() => setTab("security")}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="shield" size={19} /></span>
-          <span>风控</span>
-        </button>
-
-        <button
-          type="button"
-          className="adm-nav-btn"
-          aria-current={tab === "seo" ? "page" : undefined}
-          onClick={() => setTab("seo")}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="settings" size={19} /></span>
-          <span>设置</span>
-        </button>
-
-        <div className="adm-rail-footer">
-          <a
-            className="adm-icon-chip-btn"
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ textDecoration: "none" }}
-          >
-            <MaterialIcon name="open_in_new" size={16} />
-            <span>访问前台</span>
-          </a>
-          <button type="button" className="adm-icon-chip-btn" onClick={toggleLightDark}>
-            <MaterialIcon name={themeMode === "dark" ? "sun" : "moon"} size={16} />
-            <span>{themeMode === "dark" ? "切换浅色" : "切换深色"}</span>
-          </button>
-          <a
-            className="adm-icon-chip-btn"
-            href="/design-preview"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ textDecoration: "none" }}
-          >
-            <MaterialIcon name="sparkles" size={16} />
-            <span>组件博物馆</span>
-          </a>
           <button
             type="button"
-            className="adm-icon-chip-btn adm-icon-chip-btn--danger"
-            onClick={async () => {
-              await adminApi.logout();
-              await refreshAuth();
+            className="adm-nav-btn"
+            aria-current={tab === "dashboard" ? "page" : undefined}
+            onClick={() => setTab("dashboard")}
+          >
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="dashboard" size={19} /></span>
+            <span>总览</span>
+          </button>
+
+          <button
+            type="button"
+            className="adm-nav-btn"
+            aria-current={tab === "pages" ? "page" : undefined}
+            onClick={() => {
+              setEditPageId(null);
+              setTab("pages");
             }}
           >
-            退出登录
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layers" size={19} /></span>
+            <span>页面</span>
           </button>
-        </div>
-      </nav>
 
-      <main className="adm-content">
-        {tab === "pages" ? (
-          <PagesManager
-            pages={data.pages}
-            taxonomies={data.taxonomies}
-            starterTemplates={data.starterTemplates}
+          <button
+            type="button"
+            className="adm-nav-btn"
+            aria-current={tab === "layout" ? "page" : undefined}
+            onClick={() => setTab("layout")}
+          >
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layout" size={19} /></span>
+            <span>布局</span>
+          </button>
+
+          <button
+            type="button"
+            className="adm-nav-btn"
+            aria-current={tab === "visual" ? "page" : undefined}
+            onClick={() => setTab("visual")}
+          >
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="palette" size={19} /></span>
+            <span>视觉</span>
+          </button>
+
+          <button
+            type="button"
+            className="adm-nav-btn"
+            aria-current={tab === "security" ? "page" : undefined}
+            onClick={() => setTab("security")}
+          >
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="shield" size={19} /></span>
+            <span>风控</span>
+          </button>
+
+          <button
+            type="button"
+            className="adm-nav-btn"
+            aria-current={tab === "seo" ? "page" : undefined}
+            onClick={() => setTab("seo")}
+          >
+            <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="settings" size={19} /></span>
+            <span>设置</span>
+          </button>
+
+          <div className="adm-rail-footer">
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => openMediaPicker()}
+            >
+              <MaterialIcon name="folder" size={16} />
+              <span>媒体库</span>
+            </button>
+            <a
+              className="adm-icon-chip-btn"
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: "none" }}
+            >
+              <MaterialIcon name="open_in_new" size={16} />
+              <span>访问前台</span>
+            </a>
+            <button type="button" className="adm-icon-chip-btn" onClick={toggleLightDark}>
+              <MaterialIcon name={themeMode === "dark" ? "sun" : "moon"} size={16} />
+              <span>{themeMode === "dark" ? "切换浅色" : "切换深色"}</span>
+            </button>
+            <a
+              className="adm-icon-chip-btn"
+              href="/design-preview?preview=1"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: "none" }}
+            >
+              <MaterialIcon name="sparkles" size={16} />
+              <span>组件博物馆</span>
+            </a>
+            <button
+              type="button"
+              className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+              onClick={async () => {
+                await adminApi.logout();
+                await refreshAuth();
+              }}
+            >
+              退出登录
+            </button>
+          </div>
+        </nav>
+
+        <main className="adm-content">
+          <Suspense fallback={<ExpressiveLoadingSpinner label="正在加载工作台模块..." />}>
+            {tab === "dashboard" ? (
+              <DashboardOverview
+                data={data}
+                onOpenPage={(id) => {
+                  setEditPageId(id);
+                  setTab("pages");
+                }}
+                onNavigateTab={(nextTab) => setTab(nextTab)}
+                onOpenMedia={() => openMediaPicker()}
+              />
+            ) : null}
+
+            {tab === "pages" ? (
+              <PagesManager
+                pages={data.pages}
+                taxonomies={data.taxonomies}
+                starterTemplates={data.starterTemplates}
+                r2Enabled={data.r2Enabled}
+                designPreviewPublic={data.settings.designPreviewPublic}
+                onPreviewVisibilityChange={updatePreviewVisibility}
+                initialEditId={editPageId}
+                onOpenMediaPicker={openMediaPicker}
+                onReload={loadBootstrap}
+                onToast={showToast}
+              />
+            ) : null}
+
+            {tab === "layout" ? (
+              <LayoutStudio
+                settings={data.settings}
+                onSaved={handleSettingsSaved}
+                onToast={showToast}
+              />
+            ) : null}
+
+            {tab === "visual" ? (
+              <VisualStudio
+                settings={data.settings}
+                onSaved={handleSettingsSaved}
+                onOpenMediaPicker={openMediaPicker}
+                onToast={showToast}
+              />
+            ) : null}
+
+            {tab === "security" ? (
+              <SecurityAccessStudio
+                accessRules={data.accessRules}
+                errorPages={data.errorPages}
+                page404={page404}
+                onEdit404={() => {
+                  if (page404) {
+                    setEditPageId(page404.id);
+                    setTab("pages");
+                  }
+                }}
+                onReload={loadBootstrap}
+                onToast={showToast}
+              />
+            ) : null}
+
+            {tab === "seo" ? (
+              <SeoAndBackupStudio
+                settings={data.settings}
+                taxonomies={data.taxonomies}
+                redirects={data.redirects}
+                verificationFiles={data.verificationFiles}
+                onSettingsSaved={handleSettingsSaved}
+                onOpenMediaPicker={openMediaPicker}
+                onReload={loadBootstrap}
+                onToast={showToast}
+              />
+            ) : null}
+          </Suspense>
+        </main>
+
+        <Suspense fallback={null}>
+          <MediaLibraryModal
+            open={mediaOpen}
+            media={data.media ?? []}
             r2Enabled={data.r2Enabled}
-            initialEditId={editPageId}
-            onReload={loadBootstrap}
-            onToast={showToast}
-          />
-        ) : null}
-
-        {tab === "layout" ? (
-          <LayoutStudio
-            settings={data.settings}
-            onSaved={(next) => setData((prev) => (prev ? { ...prev, settings: next } : prev))}
-            onToast={showToast}
-          />
-        ) : null}
-
-        {tab === "visual" ? (
-          <VisualStudio
-            settings={data.settings}
-            onSaved={(next) => setData((prev) => (prev ? { ...prev, settings: next } : prev))}
-            onToast={showToast}
-          />
-        ) : null}
-
-        {tab === "security" ? (
-          <SecurityAccessStudio
-            accessRules={data.accessRules}
-            errorPages={data.errorPages}
-            page404={page404}
-            onEdit404={() => {
-              if (page404) {
-                setEditPageId(page404.id);
-                setTab("pages");
-              }
+            onClose={() => {
+              setMediaOpen(false);
+              setMediaSelectCb(undefined);
             }}
-            onReload={loadBootstrap}
+            onSelect={mediaSelectCb}
+            onChanged={loadBootstrap}
             onToast={showToast}
           />
-        ) : null}
+        </Suspense>
 
-        {tab === "seo" ? (
-          <SeoAndBackupStudio
-            settings={data.settings}
-            taxonomies={data.taxonomies}
-            redirects={data.redirects}
-            verificationFiles={data.verificationFiles}
-            onSettingsSaved={(next) => setData((prev) => (prev ? { ...prev, settings: next } : prev))}
-            onReload={loadBootstrap}
-            onToast={showToast}
-          />
+        {toast ? (
+          <div className="tp-toast" data-visible="true" role="status">
+            {toast}
+          </div>
         ) : null}
-      </main>
-
-      {toast ? (
-        <div className="tp-toast" data-visible="true" role="status">
-          {toast}
-        </div>
-      ) : null}
-    </div>
+      </div>
+    </AdminShell>
   );
 }

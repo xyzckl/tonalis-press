@@ -25,18 +25,18 @@ export const EXPRESSIVE_SHAPES: readonly ExpressiveShape[] = [
 ] as const;
 
 export const SHAPE_LABELS: Record<ExpressiveShape, string> = {
-  "soft-burst": "四叶软星 (Soft Burst)",
-  "cookie-4": "四瓣饼干 (Cookie-4)",
-  "cookie-7": "七瓣饼干 (Cookie-7)",
-  "cookie-8": "八瓣饼干 (Cookie-8)",
-  "cookie-9": "九瓣饼干 (Cookie-9)",
-  "cookie-12": "十二瓣钝角 (Cookie-12)",
-  "clover-4": "四叶草 (Clover-4)",
-  "rounded-diamond": "圆角菱形 (Diamond)",
-  squircle: "超椭圆 (Squircle)",
-  arch: "拱形 (Arch)",
-  slanted: "斜切超椭圆 (Slanted)",
-  pill: "圆胶囊 (Pill)",
+  "soft-burst": "四叶软星",
+  "cookie-4": "四瓣饼干",
+  "cookie-7": "七瓣饼干",
+  "cookie-8": "八瓣饼干",
+  "cookie-9": "九瓣饼干",
+  "cookie-12": "十二瓣钝角",
+  "clover-4": "四叶草",
+  "rounded-diamond": "圆角菱形",
+  squircle: "超椭圆",
+  arch: "拱形",
+  slanted: "斜切超椭圆",
+  pill: "圆胶囊",
 };
 
 /**

@@ -16,6 +16,7 @@ export function SeoAndBackupStudio({
   redirects,
   verificationFiles,
   onSettingsSaved,
+  onOpenMediaPicker,
   onReload,
   onToast,
 }: {
@@ -24,12 +25,15 @@ export function SeoAndBackupStudio({
   redirects: RedirectRule[];
   verificationFiles: VerificationFile[];
   onSettingsSaved: (next: SiteSettings) => void;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onReload: () => Promise<void>;
   onToast: (msg: string) => void;
 }) {
   const [draft, setDraft] = useState<SiteSettings>(() => structuredClone(settings));
   const [syncHomeHero, setSyncHomeHero] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     setDraft(structuredClone(settings));
@@ -111,7 +115,7 @@ export function SeoAndBackupStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">主域名 (https://...)</span>
+            <span className="adm-label">主域名</span>
             <input
               className="adm-input tp-mono"
               value={draft.siteUrl}
@@ -127,7 +131,7 @@ export function SeoAndBackupStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">Logo URL（支持 https:// 或 /media/...，实时预览）</span>
+            <span className="adm-label">Logo URL</span>
             <div className="adm-row">
               {draft.logoUrl.trim() ? (
                 <img
@@ -143,12 +147,21 @@ export function SeoAndBackupStudio({
                 onChange={(e) => setDraft({ ...draft, logoUrl: e.target.value })}
                 placeholder="https://example.com/logo.png"
               />
+              {onOpenMediaPicker ? (
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => onOpenMediaPicker((url) => setDraft({ ...draft, logoUrl: url }))}
+                >
+                  媒体库
+                </button>
+              ) : null}
             </div>
           </label>
         </div>
 
         <label className="adm-field">
-          <span className="adm-label">站点副标题 / 一句话简介（显示于页眉副标题、页脚与侧边栏名片）</span>
+          <span className="adm-label">站点副标题</span>
           <input
             className="adm-input"
             value={draft.siteTagline}
@@ -182,7 +195,7 @@ export function SeoAndBackupStudio({
 
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
-            <span className="adm-label">IndexNow 密钥（发布页面自动异步推送 Bing/Yandex）</span>
+            <span className="adm-label">IndexNow 密钥</span>
             <input
               className="adm-input tp-mono"
               placeholder="例如 32 位十六进制字符串"
@@ -202,7 +215,7 @@ export function SeoAndBackupStudio({
 
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
-            <span className="adm-label">结构化统计域名（可选，受严格 CSP 保护，不注入任意 HTML）</span>
+            <span className="adm-label">结构化统计域名</span>
             <input
               className="adm-input tp-mono"
               placeholder="例如 plausible.io"
@@ -211,7 +224,7 @@ export function SeoAndBackupStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">统计站点标识 (data-domain)</span>
+            <span className="adm-label">统计站点标识</span>
             <input
               className="adm-input tp-mono"
               placeholder="example.com"
@@ -281,7 +294,7 @@ export function SeoAndBackupStudio({
 
       {/* Taxonomies */}
       <div className="adm-card">
-        <h3 className="tp-card-title">分类标签（自动生成 /tags/:slug 聚合页）</h3>
+        <h3 className="tp-card-title">分类标签</h3>
         <div className="adm-row">
           <input
             className="adm-input"
@@ -400,7 +413,7 @@ export function SeoAndBackupStudio({
 
       {/* Root Webmaster Verification Files */}
       <div className="adm-card">
-        <h3 className="tp-card-title">站长根路径验证文件（零提交进 Git）</h3>
+        <h3 className="tp-card-title">站长根路径验证文件</h3>
         <div className="adm-field-grid adm-field-grid--2">
           <input
             className="adm-input tp-mono"
@@ -463,11 +476,11 @@ export function SeoAndBackupStudio({
         ))}
       </div>
 
-      {/* Full Site Export (Data Sovereignty) */}
+      {/* Full Site Export & Import Restore (Data Sovereignty) */}
       <div className="adm-card adm-card--primary">
-        <h3 className="tp-card-title">数据主权：一键导出整站备份</h3>
+        <h3 className="tp-card-title">数据主权：整站备份导出与恢复</h3>
         <p style={{ margin: 0, opacity: 0.9 }}>
-          随时导出完整站点配置、全部页面区块、标签、301 重定向、验证文件与访问控制规则，便于离线归档或无缝迁移。
+          随时导出或导入完整站点配置、全部页面区块、标签、301 重定向、验证文件与访问控制规则。
         </p>
         <div className="adm-row">
           <a className="tp-btn tp-btn--filled" href="/api/admin/export?format=json" download>
@@ -476,6 +489,50 @@ export function SeoAndBackupStudio({
           <a className="tp-btn tp-btn--tonal" href="/api/admin/export?format=markdown" download>
             导出全部页面 Markdown
           </a>
+        </div>
+
+        <div className="adm-row" style={{ marginTop: 8 }}>
+          <select
+            className="adm-select"
+            style={{ width: "auto", minWidth: 160 }}
+            value={importMode}
+            onChange={(e) => setImportMode(e.target.value as "merge" | "replace")}
+          >
+            <option value="merge">合并导入</option>
+            <option value="replace">完整覆盖恢复</option>
+          </select>
+          <label className="tp-btn tp-btn--tonal tp-btn--sm" style={{ cursor: "pointer" }}>
+            <span>{importing ? "正在恢复备份..." : "选择 JSON 备份文件导入"}</span>
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              disabled={importing}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (
+                  importMode === "replace" &&
+                  !confirm("完整覆盖恢复将替换当前站点的所有页面与规则，确认继续吗？")
+                ) {
+                  return;
+                }
+                setImporting(true);
+                try {
+                  const text = await file.text();
+                  const parsed = JSON.parse(text);
+                  const res = await adminApi.importBackup(parsed, importMode);
+                  await onReload();
+                  onToast(`备份已恢复（页面 ${res.counts.pages ?? 0} 个，标签 ${res.counts.taxonomies ?? 0} 个）`);
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : "备份导入失败");
+                } finally {
+                  setImporting(false);
+                }
+              }}
+            />
+          </label>
         </div>
       </div>
     </div>

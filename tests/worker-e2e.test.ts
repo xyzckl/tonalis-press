@@ -101,10 +101,13 @@ function createTestEnv(): AppEnv {
     async fetch(input: RequestInfo | URL): Promise<Response> {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
       if (url.pathname === "/admin.html") {
-        return new Response("<!doctype html><html><body><div id='admin-root'></div></body></html>", {
-          status: 200,
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-        });
+        return new Response(
+          "<!doctype html><html><head><title>Tonalis Press Admin</title></head><body><div id='admin-root'></div></body></html>",
+          {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          },
+        );
       }
       if (url.pathname === "/assets/public.css") {
         return new Response("/* public css */", { status: 200, headers: { "Content-Type": "text/css" } });
@@ -314,6 +317,39 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(rebrandedHomeHtml).toContain("<title>XYZCKL</title>");
     expect(rebrandedHomeHtml).toContain('<link rel="icon" href="/brand.svg" />');
 
+    const brandedAdminShell = await call("/admin");
+    const brandedAdminHtml = await brandedAdminShell.text();
+    expect(brandedAdminHtml).toContain("<title>XYZCKL · 管理后台</title>");
+    expect(brandedAdminHtml).toContain('name="tp-admin-settings"');
+    expect(brandedAdminHtml).toContain('<link rel="icon" href="/brand.svg" />');
+
+    const privatePreviewSetting = await call("/api/admin/settings", {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({ designPreviewPublic: false }),
+    });
+    expect(privatePreviewSetting.status).toBe(200);
+    const privatePreviewBootstrap = await call("/api/admin/bootstrap", {
+      headers: { Cookie: cookieHeader },
+    });
+    const privatePreviewData = (await privatePreviewBootstrap.json()) as {
+      settings: { designPreviewPublic: boolean };
+    };
+    expect(privatePreviewData.settings.designPreviewPublic).toBe(false);
+    const hiddenMuseum = await call("/design-preview");
+    expect(hiddenMuseum.status).toBe(404);
+    const unauthorizedMuseumPreview = await call("/design-preview?preview=1");
+    expect(unauthorizedMuseumPreview.status).toBe(404);
+    const adminMuseumPreview = await call("/design-preview?preview=1", {
+      headers: { Cookie: cookieHeader },
+    });
+    expect(adminMuseumPreview.status).toBe(200);
+    expect(await adminMuseumPreview.text()).toContain("tp-expressive-loader");
+    const hiddenMuseumOg = await call("/og/design-preview.svg");
+    expect(hiddenMuseumOg.status).toBe(404);
+    const privateMuseumHome = await call("/");
+    expect(await privateMuseumHome.text()).not.toMatch(/class="tp-nav-link[^"]*" href="\/design-preview"/);
+
     // 4. Create Tag + Page + Reserved Slug Guard + Revision Rollback
     const badSlugRes = await call("/api/admin/pages", {
       method: "POST",
@@ -428,6 +464,19 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
 
     const rssRes = await call("/rss.xml");
     expect(await rssRes.text()).toContain("Launch v2.0");
+
+    const unpublishRes = await call(`/api/admin/pages/${createdPage.id}`, {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({ status: "draft" }),
+    });
+    expect(unpublishRes.status).toBe(200);
+    const hiddenPublishedLink = await call("/launch-v2");
+    expect(hiddenPublishedLink.status).toBe(404);
+    const adminDraftPreview = await call("/launch-v2?preview=1", {
+      headers: { Cookie: cookieHeader },
+    });
+    expect(adminDraftPreview.status).toBe(200);
 
     // 6. 301 Redirect & Root Verification File
     await call("/api/admin/redirects", {
@@ -563,6 +612,157 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     });
     expect(exportMdRes.status).toBe(200);
     expect(await exportMdRes.text()).toContain("slug: launch-v2");
+
+    // 9. P1/P2 CMS Platform E2E: Search, Media Library, Live Preview, Stats, Scheduled & Password Gate, Backup Import
+    const protectedRes = await call("/api/admin/pages", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        slug: "secret-notes",
+        pageType: "post",
+        title: "Secret Roadmap",
+        excerpt: "Internal milestone plan",
+        status: "published",
+        pinned: true,
+        layoutOverride: "no_sidebar",
+        accessPassword: "vault-pass-2026",
+        blocks: [
+          {
+            id: "sm1",
+            type: "markdown",
+            visible: true,
+            showToc: false,
+            content: "## Secret Content\n\nUnlocked body visible.",
+          },
+        ],
+      }),
+    });
+    expect(protectedRes.status).toBe(201);
+
+    // Locked visitor sees password gate instead of content
+    const lockedPageRes = await call("/secret-notes");
+    expect(lockedPageRes.status).toBe(200);
+    const lockedHtml = await lockedPageRes.text();
+    expect(lockedHtml).toContain("受密码保护");
+    expect(lockedHtml).not.toContain("Unlocked body visible.");
+
+    // Wrong password rejected
+    const wrongUnlock = await call("/api/page-unlock/secret-notes", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "nope" }),
+    });
+    expect(wrongUnlock.status).toBe(401);
+
+    // Correct password unlocks with signed cookie
+    const okUnlock = await call("/api/page-unlock/secret-notes", {
+      method: "POST",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "vault-pass-2026" }),
+    });
+    expect(okUnlock.status).toBe(200);
+    const unlockCookie = (okUnlock.headers.get("Set-Cookie") ?? "").split(";")[0]!;
+    expect(unlockCookie).toContain("tp_unlock_");
+
+    const unlockedPageRes = await call("/secret-notes", {
+      headers: { Cookie: unlockCookie },
+    });
+    expect(unlockedPageRes.status).toBe(200);
+    expect(await unlockedPageRes.text()).toContain("Unlocked body visible.");
+
+    // Scheduled future page hidden from public but visible to admin preview
+    const futureIso = new Date(Date.now() + 86_400_000 * 7).toISOString();
+    const schedRes = await call("/api/admin/pages", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        slug: "future-post",
+        pageType: "post",
+        title: "Future Launch",
+        status: "published",
+        scheduledAt: futureIso,
+        blocks: [],
+      }),
+    });
+    expect(schedRes.status).toBe(201);
+    expect((await call("/future-post")).status).toBe(404);
+    expect((await call("/future-post?preview=1", { headers: { Cookie: cookieHeader } })).status).toBe(200);
+
+    // Public Search API finds published content & never leaks password-protected or future scheduled pages
+    const pubGuideRes = await call("/api/admin/pages", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        slug: "public-guide",
+        pageType: "post",
+        title: "Searchable Guide",
+        excerpt: "Public documentation",
+        status: "published",
+        blocks: [],
+      }),
+    });
+    expect(pubGuideRes.status).toBe(201);
+
+    const searchRes = await call("/api/search?q=Searchable");
+    expect(searchRes.status).toBe(200);
+    const searchData = (await searchRes.json()) as { hits: Array<{ href: string }> };
+    expect(searchData.hits.some((h) => h.href === "/public-guide")).toBe(true);
+
+    const secretSearchRes = await call("/api/search?q=Secret");
+    const secretSearchData = (await secretSearchRes.json()) as { hits: Array<{ href: string }> };
+    expect(secretSearchData.hits.some((h) => h.href === "/secret-notes")).toBe(false);
+
+    const futureSearchRes = await call("/api/search?q=Future");
+    const futureSearchData = (await futureSearchRes.json()) as { hits: Array<{ href: string }> };
+    expect(futureSearchData.hits.some((h) => h.href === "/future-post")).toBe(false);
+
+    // Media Library External Bookmark CRUD
+    const mediaAddRes = await call("/api/admin/media", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: "https://cdn.example.com/hero.webp", name: "Hero Banner" }),
+    });
+    expect(mediaAddRes.status).toBe(201);
+    const { asset } = (await mediaAddRes.json()) as { asset: { id: string } };
+    const mediaListRes = await call("/api/admin/media", { headers: { Cookie: cookieHeader } });
+    const mediaList = (await mediaListRes.json()) as { media: Array<{ id: string }> };
+    expect(mediaList.media.some((m) => m.id === asset.id)).toBe(true);
+    const mediaDelRes = await call(`/api/admin/media/${asset.id}`, {
+      method: "DELETE",
+      headers: adminHeaders,
+    });
+    expect(mediaDelRes.status).toBe(200);
+
+    // Live Split Preview HTML Endpoint
+    const previewRes = await call("/api/admin/preview-html", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        page: {
+          title: "Live Draft Preview",
+          slug: "live-draft",
+          blocks: [
+            { id: "p1", type: "markdown", visible: true, showToc: false, content: "Hello **Preview**" },
+          ],
+        },
+      }),
+    });
+    expect(previewRes.status).toBe(200);
+    const previewData = (await previewRes.json()) as { html: string };
+    expect(previewData.html).toContain("<strong>Preview</strong>");
+
+    // Stats API & Backup Import Restore
+    const statsRes = await call("/api/admin/stats", { headers: { Cookie: cookieHeader } });
+    expect(statsRes.status).toBe(200);
+    const importRes = await call("/api/admin/import", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ mode: "merge", bundle }),
+    });
+    expect(importRes.status).toBe(200);
+    const importData = (await importRes.json()) as { ok: boolean; counts: { pages: number } };
+    expect(importData.ok).toBe(true);
+    expect(importData.counts.pages).toBeGreaterThanOrEqual(3);
   });
 
   it("renders a safe built-in HTTP 500 page when the database is unavailable", async () => {

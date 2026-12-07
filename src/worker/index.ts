@@ -35,11 +35,13 @@ import {
   validateSlug,
   validateTagSlug,
   validateVerificationPath,
+  escapeHtml,
 } from "../shared/validation";
 import {
   checkLoginRateLimit,
   clearLoginFailures,
   deleteAccessRule,
+  deleteMediaAsset,
   deletePage,
   deleteRedirect,
   deleteTaxonomy,
@@ -52,38 +54,50 @@ import {
   getHomePage,
   getPageById,
   getPageBySlug,
+  getPagePasswordHash,
   getPublishedPagesByTagSlug,
   getSiteSettings,
+  getSiteStatsSummary,
+  importSiteBundle,
   listAccessRules,
   listErrorPages,
+  listMediaAssets,
   listPageRevisions,
   listPages,
   listRedirects,
   listTaxonomies,
   listVerificationFiles,
+  recordDailyPageView,
   recordLoginFailure,
   restorePageRevision,
   saveSiteSettings,
+  searchPublishedContent,
   upsertAccessRule,
   upsertErrorPage,
+  upsertMediaAsset,
   upsertPage,
   upsertRedirect,
   upsertTaxonomy,
   upsertVerificationFile,
 } from "./db";
 import {
+  buildPageUnlockSetCookie,
   buildSecurityHeaders,
   buildSessionClearCookie,
   buildSessionSetCookie,
+  createPageUnlockToken,
   createSessionToken,
   evaluateAccessRules,
   extractAccessContext,
+  extractPageUnlockCookie,
   extractSessionCookie,
   generateNonce,
   hashClientIp,
+  hashPagePassword,
   isWeakOrPlaceholderSecret,
   timingSafeStringEqual,
   verifyCsrfOrigin,
+  verifyPageUnlockToken,
   verifySessionToken,
   verifyTurnstileToken,
 } from "./security";
@@ -103,10 +117,12 @@ import {
   sliceSitemapPage,
   submitIndexNow,
 } from "./seo";
+import { generateThemeCssBlock } from "../shared/monet";
 import { renderDynamicOgSvg } from "./og";
 import {
   renderSsrDocument,
   renderHttpErrorHtml,
+  renderPasswordGateHtml,
   renderSiteFaviconSvg,
   renderTagArchiveHtml,
   renderUnsupportedBrowserHtml,
@@ -481,6 +497,43 @@ async function serveAdminSpa(c: AppContext): Promise<Response> {
   if (!assetRes.ok) {
     return c.text("Admin UI bundle not found. Run npm run build:client.", 500);
   }
+
+  let settings = DEFAULT_SITE_SETTINGS;
+  try {
+    settings = await getSiteSettings(c.env.DB);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "failed to load site settings for admin shell",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+
+  const siteName = settings.siteName || DEFAULT_SITE_SETTINGS.siteName;
+  const logoUrl = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
+  const faviconHref =
+    logoUrl || `/favicon.svg?v=${encodeURIComponent(settings.updatedAt || siteName)}`;
+  const adminSettingsMeta = `<meta name="tp-admin-settings" content="${escapeHtml(
+    JSON.stringify({
+      siteName,
+      logoUrl,
+      theme: settings.theme,
+      updatedAt: settings.updatedAt,
+    }),
+  )}" />`;
+  const adminTitle = `<title>${escapeHtml(`${siteName} · 管理后台`)}</title>`;
+  const adminMonetCss = `<style id="tp-monet-tokens">${generateThemeCssBlock(settings.theme)}</style>`;
+  const adminHeadExtras = [
+    adminSettingsMeta,
+    adminMonetCss,
+    `<link rel="icon"${logoUrl ? "" : ' type="image/svg+xml"'} href="${escapeHtml(faviconHref)}" />`,
+  ].join("\n  ");
+  let html = await assetRes.text();
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, adminTitle);
+  html = html.replace(/<link\b[^>]*\brel=["']icon["'][^>]*>/gi, "");
+  html = html.replace(/<\/head>/i, `  ${adminHeadExtras.replace(/\n/g, "\n  ")}\n</head>`);
+
   const secHeaders = buildSecurityHeaders({
     requestUrl: c.req.url,
     isAdmin: true,
@@ -489,10 +542,13 @@ async function serveAdminSpa(c: AppContext): Promise<Response> {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("X-Robots-Tag", "noindex, nofollow");
   headers.set("Cache-Control", "no-store");
+  headers.delete("Content-Length");
+  headers.delete("Content-Encoding");
+  headers.delete("ETag");
   for (const [k, v] of Object.entries(secHeaders)) {
     headers.set(k, v);
   }
-  return new Response(assetRes.body, { status: 200, headers });
+  return new Response(html, { status: 200, headers });
 }
 
 // =========================================================================
@@ -598,6 +654,62 @@ app.post("/api/auth/logout", (c) => {
   return c.json({ ok: true });
 });
 
+// Public Site-Wide Search (/api/search?q=...)
+app.get("/api/search", async (c) => {
+  const q = (c.req.query("q") || "").trim();
+  const hits = await searchPublishedContent(c.env.DB, q);
+  return c.json({ hits });
+});
+
+// Public Password-Protected Page Unlock (/api/page-unlock/:slug)
+app.post("/api/page-unlock/:slug", async (c) => {
+  const slug = decodeURIComponent(c.req.param("slug") || "").replace(/^\/+|\/+$/g, "");
+  const page = await getPageBySlug(c.env.DB, slug, true);
+  if (!page || page.pageType === "error_404") {
+    return c.json({ error: "Page not found" }, 404);
+  }
+  const expectedHash = await getPagePasswordHash(c.env.DB, page.id);
+  const contentType = c.req.header("Content-Type") || "";
+  const wantsJson =
+    contentType.includes("application/json") ||
+    (c.req.header("Accept") || "").includes("application/json");
+  let password = "";
+  if (contentType.includes("application/json")) {
+    try {
+      const body = (await c.req.json()) as { password?: string };
+      password = typeof body.password === "string" ? body.password : "";
+    } catch {
+      password = "";
+    }
+  } else {
+    try {
+      const form = await c.req.formData();
+      const raw = form.get("password");
+      password = typeof raw === "string" ? raw : "";
+    } catch {
+      password = "";
+    }
+  }
+
+  if (!expectedHash) {
+    return wantsJson ? c.json({ ok: true }) : c.redirect(`/${page.slug}`, 303);
+  }
+
+  const providedHash = await hashPagePassword(password, page.id);
+  const ok = await timingSafeStringEqual(providedHash, expectedHash);
+  if (!ok) {
+    if (wantsJson) {
+      return c.json({ error: "密码不正确" }, 401);
+    }
+    return c.redirect(`/${page.slug}?pw_error=1`, 303);
+  }
+
+  const secret = getSessionSecret(c.env) || expectedHash;
+  const token = await createPageUnlockToken(page.id, secret);
+  c.header("Set-Cookie", buildPageUnlockSetCookie(page.id, token, c.req.url));
+  return wantsJson ? c.json({ ok: true }) : c.redirect(`/${page.slug}`, 303);
+});
+
 // Protect all /api/admin/* endpoints
 app.use("/api/admin/*", async (c, next) => {
   const ok = await isAuthenticatedAdmin(c);
@@ -608,15 +720,18 @@ app.use("/api/admin/*", async (c, next) => {
 });
 
 app.get("/api/admin/bootstrap", async (c) => {
-  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules, errorPages] = await Promise.all([
-    getSiteSettings(c.env.DB),
-    listPages(c.env.DB),
-    listTaxonomies(c.env.DB),
-    listRedirects(c.env.DB),
-    listVerificationFiles(c.env.DB),
-    listAccessRules(c.env.DB),
-    listErrorPages(c.env.DB),
-  ]);
+  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules, errorPages, stats, media] =
+    await Promise.all([
+      getSiteSettings(c.env.DB),
+      listPages(c.env.DB),
+      listTaxonomies(c.env.DB),
+      listRedirects(c.env.DB),
+      listVerificationFiles(c.env.DB),
+      listAccessRules(c.env.DB),
+      listErrorPages(c.env.DB),
+      getSiteStatsSummary(c.env.DB),
+      listMediaAssets(c.env.DB),
+    ]);
   return c.json({
     settings,
     pages,
@@ -625,9 +740,70 @@ app.get("/api/admin/bootstrap", async (c) => {
     verificationFiles,
     accessRules,
     errorPages,
+    stats,
+    media,
     starterTemplates: createStarterTemplates(),
     r2Enabled: Boolean(c.env.MEDIA),
   });
+});
+
+app.get("/api/admin/stats", async (c) => {
+  const stats = await getSiteStatsSummary(c.env.DB);
+  return c.json({ stats });
+});
+
+app.post("/api/admin/preview-html", async (c) => {
+  const body = (await c.req.json()) as {
+    page?: Partial<PageRecord>;
+    settings?: Partial<SiteSettings>;
+  };
+  const [baseSettings, taxonomies, publishedPages, statsSummary] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listTaxonomies(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    getSiteStatsSummary(c.env.DB),
+  ]);
+  const previewSettings: SiteSettings = {
+    ...baseSettings,
+    ...(body.settings ?? {}),
+    theme: { ...baseSettings.theme, ...(body.settings?.theme ?? {}) },
+    layout: body.settings?.layout ? { ...baseSettings.layout, ...body.settings.layout } : baseSettings.layout,
+  };
+  const draftPage: PageRecord = {
+    id: body.page?.id || "preview-draft",
+    slug: body.page?.slug || "preview",
+    pageType: body.page?.pageType || "page",
+    title: body.page?.title || "实时预览",
+    excerpt: body.page?.excerpt || "",
+    coverUrl: body.page?.coverUrl || "",
+    blocks: Array.isArray(body.page?.blocks) ? (body.page.blocks as PageBlock[]) : [],
+    seoTitle: body.page?.seoTitle || "",
+    seoDescription: body.page?.seoDescription || "",
+    ogImage: body.page?.ogImage || "",
+    noindex: true,
+    status: body.page?.status || "draft",
+    sortOrder: body.page?.sortOrder ?? 0,
+    publishedAt: body.page?.publishedAt ?? null,
+    updatedAt: new Date().toISOString(),
+    layoutOverride: body.page?.layoutOverride ?? "inherit",
+    pinned: Boolean(body.page?.pinned),
+    scheduledAt: body.page?.scheduledAt ?? null,
+    passwordProtected: Boolean(body.page?.passwordProtected),
+    tags: body.page?.tags,
+  };
+  const nonce = generateNonce();
+  const html = renderSsrDocument({
+    settings: previewSettings,
+    requestUrl: c.req.url,
+    currentPath: draftPage.pageType === "home" ? "/" : `/${draftPage.slug}`,
+    cspNonce: nonce,
+    page: draftPage,
+    taxonomies,
+    publishedPages,
+    statsSummary,
+    noindex: true,
+  });
+  return c.json({ html });
 });
 
 app.put("/api/admin/error-pages/:statusCode", async (c) => {
@@ -866,6 +1042,10 @@ app.put("/api/admin/settings", async (c) => {
     siteUrl: patch.siteUrl !== undefined ? patch.siteUrl.trim().replace(/\/+$/, "") : current.siteUrl,
     logoUrl: nextLogoUrl,
     logoShape: nextLogoShape,
+    designPreviewPublic:
+      typeof patch.designPreviewPublic === "boolean"
+        ? patch.designPreviewPublic
+        : current.designPreviewPublic,
     defaultOgImage:
       patch.defaultOgImage !== undefined ? sanitizeUrl(patch.defaultOgImage, true) : current.defaultOgImage,
     theme: nextTheme,
@@ -968,7 +1148,11 @@ app.get("/api/admin/pages", async (c) => {
 });
 
 app.post("/api/admin/pages", async (c) => {
-  const body = (await c.req.json()) as Partial<PageRecord> & { tagIds?: string[] };
+  const body = (await c.req.json()) as Partial<PageRecord> & {
+    tagIds?: string[];
+    accessPassword?: string;
+    clearPassword?: boolean;
+  };
   const pageType = body.pageType || "page";
   const allowSpecial = pageType === "home" || pageType === "error_404";
   const slugCheck = validateSlug(body.slug || "", { allowSpecial });
@@ -977,9 +1161,15 @@ app.post("/api/admin/pages", async (c) => {
   }
 
   try {
+    const pageId = crypto.randomUUID();
+    const passwordHash =
+      typeof body.accessPassword === "string" && body.accessPassword.trim().length > 0
+        ? await hashPagePassword(body.accessPassword.trim(), pageId)
+        : undefined;
     const saved = await upsertPage(
       c.env.DB,
       {
+        id: pageId,
         slug: slugCheck.normalized,
         pageType,
         title: (body.title || "未命名页面").trim(),
@@ -994,6 +1184,10 @@ app.post("/api/admin/pages", async (c) => {
         sortOrder: Number.isFinite(body.sortOrder) ? Number(body.sortOrder) : 10,
         publishedAt: body.publishedAt ?? null,
         tagIds: body.tagIds,
+        layoutOverride: body.layoutOverride ?? "inherit",
+        pinned: Boolean(body.pinned),
+        scheduledAt: body.scheduledAt ?? null,
+        passwordHash,
       },
       true,
     );
@@ -1026,7 +1220,11 @@ app.put("/api/admin/pages/:id", async (c) => {
     return c.json({ error: "Page not found" }, 404);
   }
 
-  const body = (await c.req.json()) as Partial<PageRecord> & { tagIds?: string[] };
+  const body = (await c.req.json()) as Partial<PageRecord> & {
+    tagIds?: string[];
+    accessPassword?: string;
+    clearPassword?: boolean;
+  };
   const pageType = body.pageType ?? existing.pageType;
   const allowSpecial = pageType === "home" || pageType === "error_404";
   const slugCheck = validateSlug(body.slug ?? existing.slug, { allowSpecial });
@@ -1035,6 +1233,13 @@ app.put("/api/admin/pages/:id", async (c) => {
   }
 
   try {
+    let passwordHash: string | undefined;
+    let clearPassword = false;
+    if (body.clearPassword) {
+      clearPassword = true;
+    } else if (typeof body.accessPassword === "string" && body.accessPassword.trim().length > 0) {
+      passwordHash = await hashPagePassword(body.accessPassword.trim(), id);
+    }
     const saved = await upsertPage(
       c.env.DB,
       {
@@ -1053,6 +1258,11 @@ app.put("/api/admin/pages/:id", async (c) => {
         sortOrder: body.sortOrder ?? existing.sortOrder,
         publishedAt: body.publishedAt !== undefined ? body.publishedAt : existing.publishedAt,
         tagIds: body.tagIds,
+        layoutOverride: body.layoutOverride ?? existing.layoutOverride ?? "inherit",
+        pinned: body.pinned !== undefined ? Boolean(body.pinned) : Boolean(existing.pinned),
+        scheduledAt: body.scheduledAt !== undefined ? body.scheduledAt : (existing.scheduledAt ?? null),
+        passwordHash,
+        clearPassword,
       },
       true,
     );
@@ -1282,8 +1492,37 @@ app.get("/api/admin/wallpaper-proxy", async (c) => {
   }
 });
 
-// Optional R2 Media Upload
+// Media Library CRUD (R2 Upload + External Image URL Bookmarks)
+app.get("/api/admin/media", async (c) => {
+  const media = await listMediaAssets(c.env.DB);
+  return c.json({ media, r2Enabled: Boolean(c.env.MEDIA) });
+});
+
 app.post("/api/admin/media", async (c) => {
+  const contentType = c.req.header("Content-Type") || "";
+  if (contentType.includes("application/json")) {
+    const body = (await c.req.json()) as { url?: string; name?: string };
+    const safeUrl = sanitizeUrl((body.url || "").trim(), true);
+    if (!safeUrl) {
+      return c.json({ error: "请输入有效的图片地址" }, 400);
+    }
+    if (safeUrl.startsWith("http")) {
+      const check = validateExternalHttpsUrl(safeUrl);
+      if (!check.valid) {
+        return c.json({ error: check.reason || "仅允许公网 HTTPS 图片地址" }, 400);
+      }
+    }
+    const name = (body.name || safeUrl.split("/").pop() || "外部图片").trim().slice(0, 120);
+    const asset = await upsertMediaAsset(c.env.DB, {
+      url: safeUrl,
+      name,
+      mimeType: "image/*",
+      sizeBytes: 0,
+      source: "external",
+    });
+    return c.json({ url: asset.url, asset }, 201);
+  }
+
   if (!c.env.MEDIA) {
     return c.json({ error: "R2 MEDIA binding is not configured in wrangler.jsonc" }, 501);
   }
@@ -1298,12 +1537,57 @@ app.post("/api/admin/media", async (c) => {
   if (file.size > 10 * 1024 * 1024) {
     return c.json({ error: "File exceeds 10MB limit" }, 413);
   }
-  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "webp";
   const key = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
   await c.env.MEDIA.put(key, file.stream(), {
     httpMetadata: { contentType: file.type },
   });
-  return c.json({ url: `/media/${key}`, key }, 201);
+  const url = `/media/${key}`;
+  const asset = await upsertMediaAsset(c.env.DB, {
+    url,
+    name: file.name.slice(0, 120),
+    mimeType: file.type,
+    sizeBytes: file.size,
+    source: "r2",
+  });
+  return c.json({ url, key, asset }, 201);
+});
+
+app.delete("/api/admin/media/:id", async (c) => {
+  const id = c.req.param("id");
+  const deleted = await deleteMediaAsset(c.env.DB, id);
+  if (!deleted) return c.json({ error: "Media asset not found" }, 404);
+  if (deleted.source === "r2" && deleted.url.startsWith("/media/") && c.env.MEDIA) {
+    const key = deleted.url.slice("/media/".length);
+    await c.env.MEDIA.delete(key).catch(() => {});
+  }
+  return c.json({ ok: true });
+});
+
+// Full Site Backup Import & Restore (merge or replace)
+app.post("/api/admin/import", async (c) => {
+  let payload: {
+    mode?: "merge" | "replace";
+    bundle?: Parameters<typeof importSiteBundle>[1];
+  };
+  try {
+    payload = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON payload" }, 400);
+  }
+  const mode = payload.mode === "replace" ? "replace" : "merge";
+  const bundle = payload.bundle ?? (payload as unknown as Parameters<typeof importSiteBundle>[1]);
+  if (!bundle || typeof bundle !== "object" || (!bundle.settings && !Array.isArray(bundle.pages))) {
+    return c.json({ error: "无效的备份文件结构" }, 400);
+  }
+  const counts = await importSiteBundle(c.env.DB, bundle, mode);
+  const allPages = await listPages(c.env.DB);
+  const origin = new URL(c.req.url).origin;
+  await purgePageRelatedCaches(
+    origin,
+    allPages.map((p) => p.slug),
+  );
+  return c.json({ ok: true, mode, counts });
 });
 
 // Full Site Backup Export (JSON or Markdown Archive JSON)
@@ -1350,6 +1634,7 @@ app.get("/og/:name", async (c) => {
   let subtitle = settings.siteTagline;
 
   if (slug === "design-preview") {
+    if (!settings.designPreviewPublic) return c.text("Not Found", 404);
     title = "Material Design 3 Expressive";
     subtitle = "Tonalis Press Component Museum & Motion Physics";
   } else if (slug !== "home") {
@@ -1461,6 +1746,11 @@ app.get("/rss.xml", async (c) => {
 // =========================================================================
 app.get("/design-preview", async (c) => {
   const settings = await getSiteSettings(c.env.DB);
+  const wantsPreview = new URL(c.req.url).searchParams.get("preview") === "1";
+  const isAdminPreview = wantsPreview && (await isAuthenticatedAdmin(c));
+  if (!settings.designPreviewPublic && !isAdminPreview) {
+    return renderCustom404Response(c, settings);
+  }
   const nonce = generateNonce();
   const previewSettings: SiteSettings = {
     ...settings,
@@ -1663,7 +1953,60 @@ app.get("*", async (c) => {
     return renderCustom404Response(c, settings);
   }
 
-  const [nonce, taxonomies] = [generateNonce(), await listTaxonomies(c.env.DB)];
+  const customFontCssUrl =
+    settings.theme.fontMode === "custom" ? settings.theme.customFontCssUrl : undefined;
+
+  // Password-protected page verification gate
+  if (page.passwordProtected && !isAdminPreview) {
+    const expectedHash = await getPagePasswordHash(c.env.DB, page.id);
+    const unlockCookie = extractPageUnlockCookie(c.req.raw, page.id);
+    const secret = getSessionSecret(c.env) || expectedHash || "";
+    const unlocked =
+      !expectedHash ||
+      (Boolean(unlockCookie) && Boolean(secret) && (await verifyPageUnlockToken(unlockCookie!, page.id, secret)));
+
+    if (!unlocked) {
+      const nonce = generateNonce();
+      const errorMessage = url.searchParams.get("pw_error") ? "访问密码不正确，请重新输入。" : undefined;
+      const gateHtml = renderSsrDocument({
+        settings,
+        requestUrl: c.req.url,
+        currentPath: pathname === "/" ? "/" : `/${page.slug}`,
+        cspNonce: nonce,
+        customMainHtml: renderPasswordGateHtml(page, errorMessage),
+        titleOverride: `${page.title} · 访问验证`,
+        descriptionOverride: "此页面受访问密码保护",
+        noindex: true,
+        ogSlug: "home",
+      });
+      return new Response(gateHtml, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
+          "Cache-Control": "no-store",
+          ...buildSecurityHeaders({
+            requestUrl: c.req.url,
+            cspNonce: nonce,
+            analyticsDomain: settings.analyticsDomain,
+            customFontCssUrl,
+          }),
+        },
+      });
+    }
+  }
+
+  const needsStatsWidget = [
+    ...(settings.layout?.leftSidebar?.widgets ?? []),
+    ...(settings.layout?.rightSidebar?.widgets ?? []),
+  ].some((w) => w.visible && w.type === "stats");
+
+  const [taxonomies, publishedPages, statsSummary] = await Promise.all([
+    listTaxonomies(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    needsStatsWidget ? getSiteStatsSummary(c.env.DB) : Promise.resolve(null),
+  ]);
+  const nonce = generateNonce();
   const html = renderSsrDocument({
     settings,
     requestUrl: c.req.url,
@@ -1671,25 +2014,35 @@ app.get("*", async (c) => {
     cspNonce: nonce,
     page,
     taxonomies,
-    noindex: page.noindex || isAdminPreview,
+    publishedPages,
+    statsSummary,
+    noindex: page.noindex || isAdminPreview || Boolean(page.passwordProtected),
   });
 
   const secHeaders = buildSecurityHeaders({
     requestUrl: c.req.url,
     cspNonce: nonce,
     analyticsDomain: settings.analyticsDomain,
+    customFontCssUrl,
   });
 
   const response = new Response(html, {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      ...(page.noindex || isAdminPreview ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
+      ...(page.noindex || isAdminPreview || page.passwordProtected
+        ? { "X-Robots-Tag": "noindex, nofollow" }
+        : {}),
+      ...(page.passwordProtected ? { "Cache-Control": "no-store" } : {}),
       ...secHeaders,
     },
   });
 
-  if (!isAdminPreview && !url.search) {
+  if (!isAdminPreview) {
+    c.executionCtx.waitUntil(recordDailyPageView(c.env.DB, pathname));
+  }
+
+  if (!isAdminPreview && !url.search && !page.passwordProtected) {
     c.executionCtx.waitUntil(writeEdgeCache(url.origin, pathname, response, 300));
   }
 

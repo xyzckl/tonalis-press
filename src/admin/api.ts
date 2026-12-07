@@ -1,10 +1,12 @@
 import type {
   AccessRule,
   ErrorPageConfig,
+  MediaAsset,
   PageRecord,
   PageRevision,
   RedirectRule,
   SiteSettings,
+  SiteStatsSummary,
   Taxonomy,
   VerificationFile,
 } from "../shared/types";
@@ -27,6 +29,8 @@ export interface AdminBootstrapData {
   verificationFiles: VerificationFile[];
   accessRules: AccessRule[];
   errorPages: ErrorPageConfig[];
+  stats: SiteStatsSummary;
+  media: MediaAsset[];
   starterTemplates: StarterTemplate[];
   r2Enabled: boolean;
 }
@@ -67,12 +71,25 @@ export const adminApi = {
       method: "PUT",
       body: JSON.stringify(patch),
     }),
-  createPage: (payload: Partial<PageRecord> & { tagIds?: string[] }) =>
+  createPage: (
+    payload: Partial<PageRecord> & {
+      tagIds?: string[];
+      accessPassword?: string;
+      clearPassword?: boolean;
+    },
+  ) =>
     requestJson<{ page: PageRecord }>("/api/admin/pages", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  updatePage: (id: string, payload: Partial<PageRecord> & { tagIds?: string[] }) =>
+  updatePage: (
+    id: string,
+    payload: Partial<PageRecord> & {
+      tagIds?: string[];
+      accessPassword?: string;
+      clearPassword?: boolean;
+    },
+  ) =>
     requestJson<{ page: PageRecord }>(`/api/admin/pages/${id}`, {
       method: "PUT",
       body: JSON.stringify(payload),
@@ -134,12 +151,31 @@ export const adminApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  uploadMedia: async (file: File): Promise<{ url: string; key: string }> => {
+  uploadMedia: async (file: File): Promise<{ url: string; key: string; asset?: MediaAsset }> => {
     const form = new FormData();
     form.append("file", file);
-    return requestJson<{ url: string; key: string }>("/api/admin/media", {
+    return requestJson<{ url: string; key: string; asset?: MediaAsset }>("/api/admin/media", {
       method: "POST",
       body: form,
     });
   },
+  listMedia: () => requestJson<{ media: MediaAsset[]; r2Enabled: boolean }>("/api/admin/media"),
+  addExternalMedia: (url: string, name: string) =>
+    requestJson<{ url: string; asset: MediaAsset }>("/api/admin/media", {
+      method: "POST",
+      body: JSON.stringify({ url, name }),
+    }),
+  deleteMedia: (id: string) =>
+    requestJson<{ ok: boolean }>(`/api/admin/media/${id}`, { method: "DELETE" }),
+  importBackup: (bundle: unknown, mode: "merge" | "replace") =>
+    requestJson<{ ok: boolean; mode: string; counts: Record<string, number> }>("/api/admin/import", {
+      method: "POST",
+      body: JSON.stringify({ bundle, mode }),
+    }),
+  getStats: () => requestJson<{ stats: SiteStatsSummary }>("/api/admin/stats"),
+  renderPreviewHtml: (page: Partial<PageRecord>, settings?: Partial<SiteSettings>) =>
+    requestJson<{ html: string }>("/api/admin/preview-html", {
+      method: "POST",
+      body: JSON.stringify({ page, settings }),
+    }),
 };

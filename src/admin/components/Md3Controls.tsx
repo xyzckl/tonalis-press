@@ -7,7 +7,7 @@ import {
   interpolateShapePoints,
   pointsToSvgPath,
 } from "../../shared/shapes";
-import { getIconInnerMarkup, type IconName } from "../../shared/icons";
+import { getIconInnerMarkup, PICKABLE_ICON_NAMES, type IconName } from "../../shared/icons";
 import type { ExpressiveShape } from "../../shared/types";
 import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "../../client/engine/spring";
 import { triggerHaptic } from "../../client/engine/haptics";
@@ -317,6 +317,52 @@ export function ExpressiveLoadingSpinner({ label = "加载中..." }: { label?: s
         </svg>
       </div>
       <span style={{ fontSize: "0.9rem", opacity: 0.8 }}>{label}</span>
+    </div>
+  );
+}
+
+/**
+ * Visual Material Symbols Rounded SVG Icon Picker (32 built-in crisp icons).
+ */
+export function IconPicker({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange: (next: string | undefined) => void;
+}) {
+  return (
+    <div className="adm-icon-grid" role="radiogroup" aria-label="图标选择器">
+      <button
+        type="button"
+        className="adm-icon-pick-btn"
+        data-active={!value ? "true" : "false"}
+        title="使用文字徽标"
+        onClick={() => {
+          triggerHaptic("tap");
+          onChange(undefined);
+        }}
+      >
+        <span style={{ fontSize: "0.72rem", fontWeight: 700 }}>无</span>
+      </button>
+      {PICKABLE_ICON_NAMES.map((name) => {
+        const active = value === name;
+        return (
+          <button
+            key={name}
+            type="button"
+            className="adm-icon-pick-btn"
+            data-active={active ? "true" : "false"}
+            title={name}
+            onClick={() => {
+              triggerHaptic("tap");
+              onChange(name);
+            }}
+          >
+            <MaterialIcon name={name} size={18} />
+          </button>
+        );
+      })}
     </div>
   );
 }

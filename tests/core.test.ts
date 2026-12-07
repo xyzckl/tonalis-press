@@ -685,4 +685,110 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(Math.round(s2d.x.position)).toBe(50);
     expect(Math.round(s2d.y.position)).toBe(-30);
   });
+
+  it("supports TOC auto-fusion into rightSidebar, layoutOverride, posts_feed, two_column, density, and system fontMode", () => {
+    const sampleArticle: PageRecord = {
+      id: "art-1",
+      slug: "deep-dive",
+      pageType: "post",
+      title: "Architecture Deep Dive",
+      excerpt: "Notes on layout and motion",
+      coverUrl: "",
+      blocks: [
+        {
+          id: "md1",
+          type: "markdown",
+          visible: true,
+          showToc: true,
+          content: "## Section One\n\nBody text.\n\n## Section Two\n\nMore text.",
+        },
+        {
+          id: "pf1",
+          type: "posts_feed",
+          visible: true,
+          filterType: "all",
+          limit: 4,
+          columnsDesktop: 2,
+          showFilterChips: true,
+          showExcerpt: true,
+          showDate: true,
+        },
+        {
+          id: "tc1",
+          type: "two_column",
+          visible: true,
+          ratio: "2:1",
+          left: { title: "Left Slot", body: "Left **markdown**", tone: "primary" },
+          right: { title: "Right Slot", body: "Right text", tone: "secondary" },
+        },
+      ],
+      seoTitle: "",
+      seoDescription: "",
+      ogImage: "",
+      noindex: false,
+      status: "published",
+      sortOrder: 0,
+      publishedAt: "2026-12-07T00:00:00Z",
+      updatedAt: "2026-12-07T00:00:00Z",
+      layoutOverride: "right_only",
+    };
+
+    const fusedHtml = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        theme: {
+          ...DEFAULT_SITE_SETTINGS.theme,
+          density: "compact",
+          fontMode: "system",
+        },
+        layout: {
+          ...DEFAULT_SITE_SETTINGS.layout,
+          leftSidebar: { ...DEFAULT_SITE_SETTINGS.layout.leftSidebar, enabled: true },
+          rightSidebar: { ...DEFAULT_SITE_SETTINGS.layout.rightSidebar, enabled: true },
+        },
+      },
+      requestUrl: "https://demo.example/deep-dive",
+      currentPath: "/deep-dive",
+      cspNonce: "nonce789",
+      page: sampleArticle,
+      publishedPages: [sampleArticle],
+    });
+
+    // Right sidebar auto-fuses TOC & suppresses duplicate inner .tp-toc-aside
+    expect(fusedHtml).toContain('data-has-left="false"');
+    expect(fusedHtml).toContain('data-has-right="true"');
+    expect(fusedHtml).toContain("tp-widget-card--toc");
+    expect(fusedHtml).not.toContain('class="tp-toc-aside"');
+    expect(fusedHtml).toContain('data-density="compact"');
+    expect(fusedHtml).not.toContain("fonts.googleapis.com");
+    expect(fusedHtml).toContain("tp-posts-feed");
+    expect(fusedHtml).toContain("tp-two-col--2-1");
+    expect(fusedHtml).toContain('id="tp-search-modal"');
+    expect(fusedHtml).toContain('id="tp-fab-top"');
+    expect(fusedHtml).toContain('id="tp-page-preloader"');
+    expect(fusedHtml).toContain('data-expressive-loader');
+    expect(fusedHtml).toContain("<noscript><style>#tp-page-preloader{display:none!important}");
+    expect(fusedHtml).toContain('r.dataset.pageReady="false"');
+
+    // Page-level no_sidebar override disables both sidebars and restores inline TOC
+    const noSidebarHtml = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        theme: { ...DEFAULT_SITE_SETTINGS.theme, fontMode: "google" },
+        layout: {
+          ...DEFAULT_SITE_SETTINGS.layout,
+          leftSidebar: { ...DEFAULT_SITE_SETTINGS.layout.leftSidebar, enabled: true },
+          rightSidebar: { ...DEFAULT_SITE_SETTINGS.layout.rightSidebar, enabled: true },
+        },
+      },
+      requestUrl: "https://demo.example/deep-dive",
+      currentPath: "/deep-dive",
+      cspNonce: "nonce790",
+      page: { ...sampleArticle, layoutOverride: "no_sidebar" },
+    });
+    expect(noSidebarHtml).toContain('data-has-left="false"');
+    expect(noSidebarHtml).toContain('data-has-right="false"');
+    expect(noSidebarHtml).toContain('class="tp-toc-aside"');
+    expect(noSidebarHtml).toContain("fonts.googleapis.com");
+  });
 });

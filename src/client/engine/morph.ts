@@ -37,12 +37,15 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
 
     let shapeIdx = 0;
     let baseDriftDeg = 0;
-    let pulseDirection = 1;
-    let pulseAngle = 0;
-    let pulseAngleTarget = 0;
+    let pulseStepTarget = 0;
     let elapsedSinceSwitch = 0;
     let fromPoints = getShapePoints(LOADER_SEQUENCE[0]!);
     let toPoints = getShapePoints(LOADER_SEQUENCE[1]!);
+
+    const preloaderHost = loaderEl.closest<HTMLElement>(".tp-page-preloader");
+    if (preloaderHost) {
+      preloaderHost.dataset.jsMorph = "true";
+    }
 
     // Expressive Spatial Spring for shape morphing (slight elastic overshoot!)
     const morphSpring = new SpringAnimator({
@@ -55,7 +58,12 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
       },
     });
 
-    // Signature Android 16 pulsed rotational impulse on every morph step
+    // Signature Android 16 pulsed rotational impulse matching Admin ExpressiveLoadingSpinner
+    const pulseRotSpring = new SpringAnimator({
+      initial: 0,
+      config: { stiffness: 340, dampingRatio: 0.78, restDelta: 0.05, restSpeed: 0.1 },
+    });
+
     // Subtle organic breathing scale pulse synchronized with morph
     const breathSpring = new SpringAnimator({
       initial: 1,
@@ -66,16 +74,21 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
       if (globalScheduler.isReducedMotion()) {
         return;
       }
-      baseDriftDeg = (baseDriftDeg + dt * 6) % 360;
-      const pulseDelta = pulseAngleTarget - pulseAngle;
-      pulseAngle += Math.max(-dt * 8, Math.min(dt * 8, pulseDelta));
-      const totalAngle = (baseDriftDeg + pulseAngle + 360) % 360;
+      if (preloaderHost && preloaderHost.dataset.state === "hidden") {
+        unsub();
+        morphSpring.stop();
+        pulseRotSpring.stop();
+        breathSpring.stop();
+        return;
+      }
+      baseDriftDeg = (baseDriftDeg + dt * 30) % 360;
+      const totalAngle = (baseDriftDeg + pulseRotSpring.position) % 360;
       const scale = breathSpring.position;
       svg.style.transform = `rotate(${totalAngle.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
 
       elapsedSinceSwitch += dt;
-      if (elapsedSinceSwitch >= 0.92) {
-        elapsedSinceSwitch -= 0.92;
+      if (elapsedSinceSwitch >= 0.9) {
+        elapsedSinceSwitch -= 0.9;
         const currentBlended = interpolateShapePoints(
           fromPoints,
           toPoints,
@@ -89,17 +102,18 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
         morphSpring.velocity = 0.6;
         morphSpring.setTarget(1);
 
-        pulseDirection *= -1;
-        pulseAngleTarget = pulseDirection * 3;
+        pulseStepTarget += 68;
+        pulseRotSpring.setTarget(pulseStepTarget);
 
         // Quick joyful elastic breath pop
-        breathSpring.setTarget(1, 0.65);
+        breathSpring.setTarget(1, 0.55);
       }
     });
 
     cleanups.push(() => {
       unsub();
       morphSpring.stop();
+      pulseRotSpring.stop();
       breathSpring.stop();
     });
   });

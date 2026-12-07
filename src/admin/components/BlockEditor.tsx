@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import type {
   BentoGridBlock,
   BentoItem,
@@ -8,6 +8,7 @@ import type {
   ChangelogBlock,
   ChangelogItem,
   CodeCardBlock,
+  ContainerTone,
   ExpressiveShape,
   FaqBlock,
   FaqItem,
@@ -16,14 +17,18 @@ import type {
   HeroBlock,
   MarkdownBlock,
   PageBlock,
+  PostsFeedBlock,
   ReleaseCardBlock,
   SplitFeatureBlock,
+  TwoColumnBlock,
+  TwoColumnSlot,
   WidthPreset,
 } from "../../shared/types";
 import { formatLocalDateInputValue } from "../../shared/date";
 import { renderMarkdownContainerized } from "../../shared/markdown";
 import { adminApi } from "../api";
-import { ShapeSelector } from "./Md3Controls";
+import { IconPicker, MaterialIcon, ShapeSelector } from "./Md3Controls";
+import { compressImageForUpload } from "./MediaLibraryModal";
 
 const BLOCK_PRESETS: Array<{ type: BlockType; label: string; desc: string }> = [
   { type: "hero", label: "Hero 名片容器", desc: "多边形头像/Logo、主副标题与 CTA" },
@@ -36,6 +41,8 @@ const BLOCK_PRESETS: Array<{ type: BlockType; label: string; desc: string }> = [
   { type: "changelog", label: "公告与更新日志", desc: "日期节点垂直时间轴" },
   { type: "faq", label: "折叠面板 (FAQ)", desc: "可打断弹簧同步下推问答" },
   { type: "split_feature", label: "图文分栏展示卡", desc: "桌面左右分栏、移动垂直堆叠" },
+  { type: "posts_feed", label: "动态内容流", desc: "按类型、标签筛选并配置摘要与日期" },
+  { type: "two_column", label: "双栏内容容器", desc: "比例可调的双卡片 Markdown 内容" },
 ];
 
 export function createDefaultBlock(type: BlockType): PageBlock {
@@ -208,6 +215,41 @@ export function createDefaultBlock(type: BlockType): PageBlock {
         bullets: ["特点一", "特点二"],
         tone: "surface",
       };
+    case "posts_feed":
+      return {
+        id,
+        type: "posts_feed",
+        visible: true,
+        width: "wide",
+        sectionTitle: "最新动态",
+        filterType: "all",
+        limit: 6,
+        columnsDesktop: 2,
+        showFilterChips: true,
+        showExcerpt: true,
+        showDate: true,
+      };
+    case "two_column":
+      return {
+        id,
+        type: "two_column",
+        visible: true,
+        width: "wide",
+        sectionTitle: "双栏内容",
+        ratio: "1:1",
+        left: {
+          eyebrow: "左侧内容",
+          title: "第一栏标题",
+          body: "在这里编写第一栏内容。",
+          tone: "primary",
+        },
+        right: {
+          eyebrow: "右侧内容",
+          title: "第二栏标题",
+          body: "在这里编写第二栏内容。",
+          tone: "secondary",
+        },
+      };
   }
 }
 
@@ -215,11 +257,13 @@ export function BlockEditor({
   blocks,
   onChange,
   r2Enabled,
+  onOpenMediaPicker,
   onToast,
 }: {
   blocks: PageBlock[];
   onChange: (next: PageBlock[]) => void;
   r2Enabled: boolean;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onToast: (msg: string) => void;
 }) {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
@@ -230,6 +274,8 @@ export function BlockEditor({
   const [showPicker, setShowPicker] = useState(false);
   const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
   const [mdPreviewMap, setMdPreviewMap] = useState<Record<string, boolean>>({});
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -292,12 +338,25 @@ export function BlockEditor({
   ) => {
     if (!file) return;
     try {
-      const res = await adminApi.uploadMedia(file);
+      const optimized = await compressImageForUpload(file);
+      const res = await adminApi.uploadMedia(optimized);
       onUrl(res.url);
-      onToast("图片已上传至 R2");
+      onToast(
+        optimized.size < file.size
+          ? `图片已压缩并上传至 R2（${Math.round(optimized.size / 1024)} KB）`
+          : "图片已上传至 R2",
+      );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "上传失败");
     }
+  };
+
+  const reorderBlock = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= blocks.length || to >= blocks.length) return;
+    const copy = [...blocks];
+    const [moved] = copy.splice(from, 1);
+    copy.splice(to, 0, moved!);
+    onChange(copy);
   };
 
   return (
@@ -401,9 +460,38 @@ export function BlockEditor({
             key={block.id}
             className="adm-block-card"
             data-hidden={block.visible === false ? "true" : "false"}
+            data-dragging={dragIdx === idx ? "true" : "false"}
+            data-drag-over={dragOverIdx === idx && dragIdx !== idx ? "true" : "false"}
+            onDragOver={(e) => {
+              if (dragIdx === null) return;
+              e.preventDefault();
+              if (dragOverIdx !== idx) setDragOverIdx(idx);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragIdx !== null) reorderBlock(dragIdx, idx);
+              setDragIdx(null);
+              setDragOverIdx(null);
+            }}
+            onDragEnd={() => {
+              setDragIdx(null);
+              setDragOverIdx(null);
+            }}
           >
             <div className="adm-block-head">
               <div className="adm-block-head-left">
+                <span
+                  className="adm-drag-handle"
+                  draggable
+                  title="拖拽排序区块"
+                  onDragStart={(e) => {
+                    setDragIdx(idx);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(idx));
+                  }}
+                >
+                  <MaterialIcon name="drag" size={16} />
+                </span>
                 <button
                   type="button"
                   className="adm-icon-chip-btn"
@@ -480,7 +568,7 @@ export function BlockEditor({
                 {/* Common Section Fields */}
                 <div className="adm-field-grid adm-field-grid--2">
                   <label className="adm-field">
-                    <span className="adm-label">分段标题（可选）</span>
+                    <span className="adm-label">分段标题</span>
                     <input
                       className="adm-input"
                       value={block.sectionTitle ?? ""}
@@ -496,9 +584,9 @@ export function BlockEditor({
                         updateBlock(idx, { ...block, width: e.target.value as WidthPreset })
                       }
                     >
-                      <option value="narrow">窄幅阅读 (760px)</option>
-                      <option value="standard">标准居中 (960px)</option>
-                      <option value="wide">门户宽幅 (1240px)</option>
+                      <option value="narrow">窄幅阅读</option>
+                      <option value="standard">标准居中</option>
+                      <option value="wide">门户宽幅</option>
                     </select>
                   </label>
                 </div>
@@ -509,6 +597,7 @@ export function BlockEditor({
                     block={block}
                     onChange={(b) => updateBlock(idx, b)}
                     r2Enabled={r2Enabled}
+                    onOpenMediaPicker={onOpenMediaPicker}
                     onUpload={handleR2Upload}
                   />
                 ) : null}
@@ -524,6 +613,9 @@ export function BlockEditor({
                     onTogglePreview={() =>
                       setMdPreviewMap((prev) => ({ ...prev, [block.id]: !prev[block.id] }))
                     }
+                    r2Enabled={r2Enabled}
+                    onOpenMediaPicker={onOpenMediaPicker}
+                    onUpload={handleR2Upload}
                     onChange={(b) => updateBlock(idx, b)}
                   />
                 ) : null}
@@ -537,6 +629,7 @@ export function BlockEditor({
                     block={block}
                     onChange={(b) => updateBlock(idx, b)}
                     r2Enabled={r2Enabled}
+                    onOpenMediaPicker={onOpenMediaPicker}
                     onUpload={handleR2Upload}
                   />
                 ) : null}
@@ -562,8 +655,17 @@ export function BlockEditor({
                     block={block}
                     onChange={(b) => updateBlock(idx, b)}
                     r2Enabled={r2Enabled}
+                    onOpenMediaPicker={onOpenMediaPicker}
                     onUpload={handleR2Upload}
                   />
+                ) : null}
+
+                {block.type === "posts_feed" ? (
+                  <PostsFeedFields block={block} onChange={(next) => updateBlock(idx, next)} />
+                ) : null}
+
+                {block.type === "two_column" ? (
+                  <TwoColumnFields block={block} onChange={(next) => updateBlock(idx, next)} />
                 ) : null}
               </div>
             ) : null}
@@ -584,7 +686,7 @@ export function BlockEditor({
 
       {showPicker ? (
         <div className="adm-card adm-card--tonal">
-          <div className="adm-label">选择要添加的标准 MD3 容器预设（共 10 类）</div>
+          <div className="adm-label">选择要添加的标准 MD3 容器预设（共 12 类）</div>
           <div className="adm-preset-grid">
             {BLOCK_PRESETS.map((preset) => (
               <button
@@ -610,11 +712,13 @@ function HeroFields({
   block,
   onChange,
   r2Enabled,
+  onOpenMediaPicker,
   onUpload,
 }: {
   block: HeroBlock;
   onChange: (b: HeroBlock) => void;
   r2Enabled: boolean;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onUpload: (f: File | undefined, cb: (url: string) => void) => void;
 }) {
   return (
@@ -659,9 +763,19 @@ function HeroFields({
           <div className="adm-row">
             <input
               className="adm-input"
+              style={{ flex: 1 }}
               value={block.avatarUrl ?? ""}
               onChange={(e) => onChange({ ...block, avatarUrl: e.target.value })}
             />
+            {onOpenMediaPicker ? (
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => onOpenMediaPicker((url) => onChange({ ...block, avatarUrl: url }))}
+              >
+                媒体库
+              </button>
+            ) : null}
             {r2Enabled ? (
               <label className="adm-icon-chip-btn">
                 上传
@@ -692,9 +806,9 @@ function HeroFields({
               value={block.tone}
               onChange={(e) => onChange({ ...block, tone: e.target.value as HeroBlock["tone"] })}
             >
-              <option value="primary">Primary Container (主高亮)</option>
-              <option value="tertiary">Tertiary Container (点睛)</option>
-              <option value="surface">Surface Container (常规)</option>
+              <option value="primary">Primary Container</option>
+              <option value="tertiary">Tertiary Container</option>
+              <option value="surface">Surface Container</option>
             </select>
           </div>
         </label>
@@ -807,7 +921,7 @@ function BentoFields({
           </select>
         </label>
         <label className="adm-field">
-          <span className="adm-label">尾行单卡行为（严格保持顺序）</span>
+          <span className="adm-label">尾行单卡行为</span>
           <select
             className="adm-select"
             value={block.tailBehavior}
@@ -930,6 +1044,13 @@ function BentoFields({
               <option value="tertiary">Tertiary 点睛</option>
             </select>
           </div>
+          <div className="adm-field">
+            <span className="adm-label">Material 矢量图标</span>
+            <IconPicker
+              value={item.iconName}
+              onChange={(iconName) => updateItem(i, { ...item, iconName })}
+            />
+          </div>
           <ShapeSelector
             value={item.iconShape}
             onChange={(s) => updateItem(i, { ...item, iconShape: s as ExpressiveShape })}
@@ -970,14 +1091,41 @@ function MarkdownFields({
   block,
   previewOpen,
   onTogglePreview,
+  r2Enabled,
+  onOpenMediaPicker,
+  onUpload,
   onChange,
 }: {
   block: MarkdownBlock;
   previewOpen: boolean;
   onTogglePreview: () => void;
+  r2Enabled: boolean;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
+  onUpload: (f: File | undefined, cb: (url: string) => void) => void;
   onChange: (b: MarkdownBlock) => void;
 }) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const rendered = previewOpen ? renderMarkdownContainerized(block.content) : null;
+
+  const insertAroundSelection = (before: string, after = "", placeholder = "") => {
+    const el = textareaRef.current;
+    if (!el) {
+      onChange({ ...block, content: `${block.content}${before}${placeholder}${after}` });
+      return;
+    }
+    const start = el.selectionStart ?? block.content.length;
+    const end = el.selectionEnd ?? start;
+    const selected = block.content.slice(start, end) || placeholder;
+    const nextContent =
+      block.content.slice(0, start) + before + selected + after + block.content.slice(end);
+    onChange({ ...block, content: nextContent });
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const cursor = start + before.length + selected.length + after.length;
+      el.setSelectionRange(cursor, cursor);
+    });
+  };
+
   return (
     <div className="adm-list">
       <div className="adm-row adm-row--between">
@@ -987,12 +1135,35 @@ function MarkdownFields({
             checked={block.showToc}
             onChange={(e) => onChange({ ...block, showToc: e.target.checked })}
           />
-          <span>自动生成右侧黏性目录（移动端折叠）</span>
+          <span>自动生成目录导航</span>
         </label>
         <button type="button" className="adm-icon-chip-btn" onClick={onTogglePreview}>
           {previewOpen ? "返回源码编辑" : "实时容器化预览"}
         </button>
       </div>
+      {!previewOpen ? (
+        <div className="adm-md-toolbar" role="toolbar" aria-label="Markdown 格式工具栏">
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("\n## ", "", "二级标题")}>H2</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("\n### ", "", "三级标题")}>H3</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("**", "**", "加粗文本")}>粗体</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("*", "*", "斜体文本")}>斜体</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("`", "`", "code")}>行内代码</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("\n> ", "", "引用内容")}>引用</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("\n```ts\n", "\n```\n", "// code")}>代码块</button>
+          <button type="button" className="adm-icon-chip-btn" onClick={() => insertAroundSelection("[", "](https://)", "链接文字")}>链接</button>
+          {onOpenMediaPicker ? (
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() =>
+                onOpenMediaPicker((url) => insertAroundSelection(`\n![图片](${url})\n`, "", ""))
+              }
+            >
+              插入图片
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {previewOpen && rendered ? (
         <div
           className="adm-preview-box tp-prose"
@@ -1000,10 +1171,21 @@ function MarkdownFields({
         />
       ) : (
         <textarea
+          ref={textareaRef}
           className="adm-textarea tp-mono"
           style={{ minHeight: 240 }}
           value={block.content}
           onChange={(e) => onChange({ ...block, content: e.target.value })}
+          onPaste={(e) => {
+            if (!r2Enabled) return;
+            const imgItem = Array.from(e.clipboardData?.items ?? []).find((it) =>
+              it.type.startsWith("image/"),
+            );
+            const file = imgItem?.getAsFile();
+            if (!file) return;
+            e.preventDefault();
+            onUpload(file, (url) => insertAroundSelection(`\n![图片](${url})\n`, "", ""));
+          }}
         />
       )}
     </div>
@@ -1067,6 +1249,13 @@ function BookmarksFields({
             onChange={(e) => updateItem(i, { ...item, description: e.target.value })}
             placeholder="资源简介"
           />
+          <div className="adm-field">
+            <span className="adm-label">Material 矢量图标</span>
+            <IconPicker
+              value={item.iconName}
+              onChange={(iconName) => updateItem(i, { ...item, iconName })}
+            />
+          </div>
         </div>
       ))}
       <button
@@ -1098,11 +1287,13 @@ function GalleryFields({
   block,
   onChange,
   r2Enabled,
+  onOpenMediaPicker,
   onUpload,
 }: {
   block: GalleryBlock;
   onChange: (b: GalleryBlock) => void;
   r2Enabled: boolean;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onUpload: (f: File | undefined, cb: (url: string) => void) => void;
 }) {
   const updateItem = (i: number, next: GalleryItem) => {
@@ -1143,6 +1334,15 @@ function GalleryFields({
               onChange={(e) => updateItem(i, { ...item, src: e.target.value })}
               placeholder="图片 URL"
             />
+            {onOpenMediaPicker ? (
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => onOpenMediaPicker((url) => updateItem(i, { ...item, src: url }))}
+              >
+                媒体库
+              </button>
+            ) : null}
             {r2Enabled ? (
               <label className="adm-icon-chip-btn">
                 上传
@@ -1248,7 +1448,7 @@ function ReleaseFields({
         />
       </label>
       <label className="adm-field">
-        <span className="adm-label">更新要点（每行一条）</span>
+        <span className="adm-label">更新要点</span>
         <textarea
           className="adm-textarea"
           value={block.highlights.join("\n")}
@@ -1256,7 +1456,7 @@ function ReleaseFields({
         />
       </label>
       <label className="adm-field">
-        <span className="adm-label">校验值（SHA-256，支持访客一键复制）</span>
+        <span className="adm-label">校验值</span>
         <input
           className="adm-input tp-mono"
           value={block.checksum ?? ""}
@@ -1487,11 +1687,13 @@ function SplitFields({
   block,
   onChange,
   r2Enabled,
+  onOpenMediaPicker,
   onUpload,
 }: {
   block: SplitFeatureBlock;
   onChange: (b: SplitFeatureBlock) => void;
   r2Enabled: boolean;
+  onOpenMediaPicker?: (onSelect: (url: string) => void) => void;
   onUpload: (f: File | undefined, cb: (url: string) => void) => void;
 }) {
   return (
@@ -1502,9 +1704,19 @@ function SplitFields({
           <div className="adm-row">
             <input
               className="adm-input"
+              style={{ flex: 1 }}
               value={block.mediaUrl}
               onChange={(e) => onChange({ ...block, mediaUrl: e.target.value })}
             />
+            {onOpenMediaPicker ? (
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => onOpenMediaPicker((url) => onChange({ ...block, mediaUrl: url }))}
+              >
+                媒体库
+              </button>
+            ) : null}
             {r2Enabled ? (
               <label className="adm-icon-chip-btn">
                 上传
@@ -1570,6 +1782,190 @@ function SplitFields({
         value={block.mediaShape}
         onChange={(s) => onChange({ ...block, mediaShape: s as SplitFeatureBlock["mediaShape"] })}
       />
+    </div>
+  );
+}
+
+function PostsFeedFields({
+  block,
+  onChange,
+}: {
+  block: PostsFeedBlock;
+  onChange: (block: PostsFeedBlock) => void;
+}) {
+  return (
+    <div className="adm-field-grid adm-field-grid--2">
+      <label className="adm-field">
+        <span className="adm-label">内容类型</span>
+        <select
+          className="adm-select"
+          value={block.filterType}
+          onChange={(e) => onChange({ ...block, filterType: e.target.value as PostsFeedBlock["filterType"] })}
+        >
+          <option value="all">全部公开内容</option>
+          <option value="post">仅动态 / 文章</option>
+          <option value="page">仅独立页面</option>
+        </select>
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">按标签筛选（slug，可留空）</span>
+        <input
+          className="adm-input"
+          value={block.tagSlug ?? ""}
+          onChange={(e) => onChange({ ...block, tagSlug: e.target.value.trim() || undefined })}
+          placeholder="例如：updates"
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">最多显示数量</span>
+        <input
+          className="adm-input"
+          type="number"
+          min={1}
+          max={36}
+          value={block.limit}
+          onChange={(e) => onChange({ ...block, limit: Math.max(1, Math.min(36, Number(e.target.value) || 1)) })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">桌面列数</span>
+        <select
+          className="adm-select"
+          value={block.columnsDesktop}
+          onChange={(e) =>
+            onChange({ ...block, columnsDesktop: Number(e.target.value) as PostsFeedBlock["columnsDesktop"] })
+          }
+        >
+          <option value={1}>1 列</option>
+          <option value={2}>2 列</option>
+          <option value={3}>3 列</option>
+        </select>
+      </label>
+      <div className="adm-row">
+        <label className="adm-field">
+          <input
+            type="checkbox"
+            checked={block.showFilterChips}
+            onChange={(e) => onChange({ ...block, showFilterChips: e.target.checked })}
+          /> 显示筛选标签
+        </label>
+        <label className="adm-field">
+          <input
+            type="checkbox"
+            checked={block.showExcerpt}
+            onChange={(e) => onChange({ ...block, showExcerpt: e.target.checked })}
+          /> 显示摘要
+        </label>
+        <label className="adm-field">
+          <input
+            type="checkbox"
+            checked={block.showDate}
+            onChange={(e) => onChange({ ...block, showDate: e.target.checked })}
+          /> 显示日期
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function TwoColumnFields({
+  block,
+  onChange,
+}: {
+  block: TwoColumnBlock;
+  onChange: (block: TwoColumnBlock) => void;
+}) {
+  const updateSlot = (side: "left" | "right", patch: Partial<TwoColumnSlot>) => {
+    onChange({ ...block, [side]: { ...block[side], ...patch } });
+  };
+
+  return (
+    <div className="adm-list">
+      <label className="adm-field">
+        <span className="adm-label">左右栏宽度比例</span>
+        <select
+          className="adm-select"
+          value={block.ratio}
+          onChange={(e) => onChange({ ...block, ratio: e.target.value as TwoColumnBlock["ratio"] })}
+        >
+          <option value="1:1">1 : 1</option>
+          <option value="2:1">2 : 1</option>
+          <option value="1:2">1 : 2</option>
+        </select>
+      </label>
+      {(["left", "right"] as const).map((side) => {
+        const slot = block[side];
+        return (
+          <div key={side} className="adm-subitem-card">
+            <strong>{side === "left" ? "左栏" : "右栏"}</strong>
+            <div className="adm-field-grid adm-field-grid--2">
+              <label className="adm-field">
+                <span className="adm-label">眉题</span>
+                <input
+                  className="adm-input"
+                  value={slot.eyebrow ?? ""}
+                  onChange={(e) => updateSlot(side, { eyebrow: e.target.value })}
+                />
+              </label>
+              <label className="adm-field">
+                <span className="adm-label">容器色调</span>
+                <select
+                  className="adm-select"
+                  value={slot.tone}
+                  onChange={(e) => updateSlot(side, { tone: e.target.value as ContainerTone })}
+                >
+                  <option value="surface">Surface</option>
+                  <option value="primary">Primary</option>
+                  <option value="secondary">Secondary</option>
+                  <option value="tertiary">Tertiary</option>
+                  <option value="error">Error</option>
+                </select>
+              </label>
+            </div>
+            <input
+              className="adm-input"
+              value={slot.title}
+              onChange={(e) => updateSlot(side, { title: e.target.value })}
+              placeholder="标题"
+            />
+            <textarea
+              className="adm-textarea"
+              value={slot.body}
+              onChange={(e) => updateSlot(side, { body: e.target.value })}
+              placeholder="支持 Markdown 的正文"
+            />
+            <label className="adm-field">
+              <input
+                type="checkbox"
+                checked={Boolean(slot.cta)}
+                onChange={(e) =>
+                  updateSlot(side, {
+                    cta: e.target.checked
+                      ? { label: "了解更多", href: "/", style: "tonal" }
+                      : undefined,
+                  })
+                }
+              /> 显示行动按钮
+            </label>
+            {slot.cta ? (
+              <div className="adm-field-grid adm-field-grid--2">
+                <input
+                  className="adm-input"
+                  value={slot.cta.label}
+                  onChange={(e) => updateSlot(side, { cta: { ...slot.cta!, label: e.target.value } })}
+                  placeholder="按钮文案"
+                />
+                <input
+                  className="adm-input"
+                  value={slot.cta.href}
+                  onChange={(e) => updateSlot(side, { cta: { ...slot.cta!, href: e.target.value } })}
+                  placeholder="/path 或 https://..."
+                />
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

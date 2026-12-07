@@ -48,6 +48,16 @@ export type IconName =
   | "clock"
   | "arrow_up"
   | "layout"
+  | "search"
+  | "dashboard"
+  | "lock"
+  | "refresh"
+  | "upload"
+  | "pin"
+  | "drag"
+  | "folder"
+  | "columns"
+  | "chart"
   | "menu_morph";
 
 const ICON_PATHS: Record<Exclude<IconName, "menu_morph">, string> = {
@@ -94,7 +104,56 @@ const ICON_PATHS: Record<Exclude<IconName, "menu_morph">, string> = {
   layout: '<rect x="3.5" y="4" width="17" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 9h17M9.5 9v11" fill="none" stroke="currentColor" stroke-width="1.9"/>',
   tag: '<path d="M4.5 11.2V5.8A1.3 1.3 0 0 1 5.8 4.5h5.4l8.3 8.3a1.8 1.8 0 0 1 0 2.5l-4.2 4.2a1.8 1.8 0 0 1-2.5 0l-8.3-8.3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.8" cy="8.8" r="1.2" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  search: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
+  dashboard: '<rect x="3.5" y="3.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.5" y="3.5" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.5" y="11.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="3.5" y="15" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 10.5V7.8a4 4 0 1 1 8 0v2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  refresh: '<path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1L19.5 9.2M19.5 4.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  upload: '<path d="M12 15.5V5M8 9l4-4 4 4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+  pin: '<path d="m14.5 4.5 5 5-2 2-1.8-.6-3.4 3.4.5 2.4-1.6 1.6-3.1-3.1-3.6 3.6-1-1 3.6-3.6-3.1-3.1 1.6-1.6 2.4.5 3.4-3.4-.6-1.8 2-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  drag: '<circle cx="9" cy="6.5" r="1.4" fill="currentColor"/><circle cx="15" cy="6.5" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="17.5" r="1.4" fill="currentColor"/><circle cx="15" cy="17.5" r="1.4" fill="currentColor"/>',
+  folder: '<path d="M3.5 7A2 2 0 0 1 5.5 5H9.6l2 2.2h6.9A2 2 0 0 1 20.5 9.2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+  columns: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 4.5v15" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  chart: '<path d="M4.5 19.5h15M7.5 16.5v-5M12 16.5v-9M16.5 16.5v-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
 };
+
+export const PICKABLE_ICON_NAMES: Array<Exclude<IconName, "menu_morph">> = [
+  "sparkles",
+  "rocket",
+  "bolt",
+  "terminal",
+  "code",
+  "layers",
+  "grid",
+  "book",
+  "bookmark",
+  "image",
+  "palette",
+  "layout",
+  "columns",
+  "shield",
+  "globe",
+  "search",
+  "dashboard",
+  "chart",
+  "clock",
+  "history",
+  "tag",
+  "rss",
+  "sitemap",
+  "download",
+  "upload",
+  "folder",
+  "lock",
+  "pin",
+  "lightbulb",
+  "info",
+  "check_circle",
+  "settings",
+];
+
+export function isIconName(name: string): name is IconName {
+  return name === "menu_morph" || Object.prototype.hasOwnProperty.call(ICON_PATHS, name);
+}
 
 /**
  * Renders a crisp inline Material Symbols Rounded SVG icon string for SSR HTML.

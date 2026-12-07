@@ -4,13 +4,16 @@ import { MONET_VARIANTS } from "../../shared/monet";
 import { createStarterTemplates } from "../../shared/templates";
 import { applyMonetTokensSmoothly } from "../../client/engine/theme";
 import type { ExpressiveShape, MonetVariant } from "../../shared/types";
+import { sanitizeUrl } from "../../shared/validation";
 import { ShapeSelector } from "./Md3Controls";
 
 export function LoginScreen({
   authStatus,
+  siteName,
   onSuccess,
 }: {
   authStatus: AuthStatus;
+  siteName: string;
   onSuccess: () => void;
 }) {
   const [password, setPassword] = useState("");
@@ -34,7 +37,7 @@ export function LoginScreen({
   return (
     <div className="adm-auth-shell">
       <form className="adm-card adm-auth-card" onSubmit={handleSubmit}>
-        <span className="tp-eyebrow">TONALIS PRESS · ADMIN AUTH</span>
+        <span className="tp-eyebrow">{siteName.toUpperCase()} · ADMIN AUTH</span>
         <h1 className="tp-headline-title">
           {authStatus.initialized ? "管理员登录" : "首次部署鉴权"}
         </h1>
@@ -96,6 +99,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [error, setError] = useState("");
 
   const templates = createStarterTemplates();
+  const previewLogoUrl = logoUrl.trim() ? sanitizeUrl(logoUrl.trim(), true) : "";
 
   const previewTheme = (nextSeed: string, nextVariant: MonetVariant) => {
     setSeedColor(nextSeed);
@@ -148,7 +152,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 />
               </label>
               <label className="adm-field">
-                <span className="adm-label">主域名（用于 Canonical & Sitemap）</span>
+                <span className="adm-label">主域名</span>
                 <input
                   className="adm-input"
                   value={siteUrl}
@@ -166,7 +170,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               />
             </label>
             <label className="adm-field">
-              <span className="adm-label">Logo 图片 URL（可选，留空自动使用站名首字母）</span>
+              <span className="adm-label">Logo 图片 URL</span>
               <input
                 className="adm-input"
                 value={logoUrl}
@@ -174,13 +178,24 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 placeholder="https://..."
               />
             </label>
+            <div className="adm-setup-brand-preview" aria-live="polite">
+              {previewLogoUrl ? (
+                <img src={previewLogoUrl} alt="" />
+              ) : (
+                <span className="adm-site-brand-monogram" aria-hidden="true">
+                  {Array.from(siteName.trim() || "TP").slice(0, 2).join("").toUpperCase()}
+                </span>
+              )}
+              <strong>{siteName.trim() || "站点名称"}</strong>
+              <span>管理后台</span>
+            </div>
             <div className="adm-field">
               <span className="adm-label">Logo 钝角多边形外框</span>
               <ShapeSelector value={logoShape} onChange={(v) => setLogoShape(v as ExpressiveShape)} />
             </div>
             <div className="adm-field-grid adm-field-grid--2">
               <label className="adm-field">
-                <span className="adm-label">初始种子色（Monet HCT）</span>
+                <span className="adm-label">初始种子色</span>
                 <div className="adm-row">
                   <input
                     type="color"

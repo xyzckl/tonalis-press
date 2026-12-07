@@ -27,6 +27,9 @@ const WIDGET_TYPES: Array<{ type: SidebarWidgetType; label: string; desc: string
   { type: "links", label: "精选链接", desc: "自定义外链或站内快捷入口" },
   { type: "tags", label: "分类标签云", desc: "自动展示已创建的分类标签" },
   { type: "markdown", label: "自定义 Markdown", desc: "自由图文或说明挂件" },
+  { type: "recent_posts", label: "最新内容", desc: "自动列出最近发布的页面与动态" },
+  { type: "toc", label: "文章目录", desc: "根据当前文章标题生成导航目录" },
+  { type: "stats", label: "站点统计", desc: "公开内容、标签与近 30 日访问数据" },
 ];
 
 function createWidget(type: SidebarWidgetType): SidebarWidget {
@@ -59,6 +62,12 @@ function createWidget(type: SidebarWidgetType): SidebarWidget {
       return { id, type, visible: true, title: "分类标签", tone: "surface" };
     case "markdown":
       return { id, type, visible: true, title: "侧栏说明", tone: "surface", content: "支持 **Markdown** 语法。" };
+    case "recent_posts":
+      return { id, type, visible: true, title: "最新内容", tone: "surface" };
+    case "toc":
+      return { id, type, visible: true, title: "目录导航", tone: "surface" };
+    case "stats":
+      return { id, type, visible: true, title: "站点统计", tone: "secondary" };
   }
 }
 
@@ -114,14 +123,15 @@ function SidebarEditorCard({
                 value={sidebar.mobileMode}
                 onChange={(e) => onChange({ ...sidebar, mobileMode: e.target.value as SidebarMobileMode })}
               >
-                <option value="collapse">可折叠抽屉（点击弹簧展开，推荐）</option>
+                <option value="collapse">可折叠抽屉</option>
                 <option value="above">作为独立容器置于主内容上方</option>
                 <option value="below">作为独立容器置于主内容下方</option>
-                <option value="hidden">仅宽屏显示（移动端隐藏）</option>
+                <option value="strip">横向滑动条</option>
+                <option value="hidden">仅宽屏显示</option>
               </select>
             </label>
             <label className="adm-field">
-              <span className="adm-label">侧栏折叠标题（移动端抽屉显示）</span>
+              <span className="adm-label">侧栏折叠标题</span>
               <input
                 className="adm-input"
                 value={sidebar.title}
@@ -147,7 +157,7 @@ function SidebarEditorCard({
               <Md3Switch
                 checked={sidebar.sticky}
                 onChange={(v) => onChange({ ...sidebar, sticky: v })}
-                label="桌面滚动黏性跟随 (Sticky)"
+                label="桌面滚动黏性跟随"
               />
             </div>
           </div>
@@ -254,7 +264,7 @@ function SidebarEditorCard({
 
                 {widget.type === "announcement" ? (
                   <label className="adm-field">
-                    <span className="adm-label">公告角标（可选）</span>
+                    <span className="adm-label">公告角标</span>
                     <input
                       className="adm-input"
                       value={widget.badge ?? ""}
@@ -419,8 +429,8 @@ export function LayoutStudio({
         {(
           [
             { id: "sidebars", label: "主体舒适区 & 双侧边栏" },
-            { id: "header", label: "页眉设计器 (Header)" },
-            { id: "footer", label: "页脚设计器 (Footer)" },
+            { id: "header", label: "页眉设计器" },
+            { id: "footer", label: "页脚设计器" },
           ] as const
         ).map((t) => (
           <button
@@ -450,13 +460,13 @@ export function LayoutStudio({
                     setLayout({ ...layout, noSidebarPreset: preset, contentMaxWidth: suggestedWidth });
                   }}
                 >
-                  <option value="editorial">编辑阅读舒适区 (780px · 长文极佳)</option>
-                  <option value="balanced">均衡门户舒适区 (940px · 推荐默认)</option>
-                  <option value="showcase">宽幅作品陈列区 (1120px · 多列画廊)</option>
+                  <option value="editorial">编辑阅读舒适区</option>
+                  <option value="balanced">均衡门户舒适区</option>
+                  <option value="showcase">宽幅作品陈列区</option>
                 </select>
               </label>
               <label className="adm-field">
-                <span className="adm-label">主体最大舒适宽度：{layout.contentMaxWidth}px（横屏绝不盲目拉满）</span>
+                <span className="adm-label">主体最大舒适宽度：{layout.contentMaxWidth}px</span>
                 <input
                   type="range"
                   className="adm-range"
@@ -474,13 +484,13 @@ export function LayoutStudio({
           </div>
 
           <SidebarEditorCard
-            label="左侧边栏 (Left Sidebar)"
+            label="左侧边栏"
             sidebar={layout.leftSidebar}
             onChange={(next) => setLayout({ ...layout, leftSidebar: next })}
           />
 
           <SidebarEditorCard
-            label="右侧边栏 (Right Sidebar)"
+            label="右侧边栏"
             sidebar={layout.rightSidebar}
             onChange={(next) => setLayout({ ...layout, rightSidebar: next })}
           />
@@ -490,7 +500,7 @@ export function LayoutStudio({
       {subTab === "header" ? (
         <>
           <div className="adm-card">
-            <strong>页眉结构与显示样式 (Header Designer)</strong>
+            <strong>页眉结构与显示样式</strong>
             <div className="adm-field-grid adm-field-grid--2">
               <label className="adm-field">
                 <span className="adm-label">页眉视觉形态</span>
@@ -504,9 +514,9 @@ export function LayoutStudio({
                     })
                   }
                 >
-                  <option value="floating">悬浮圆角胶囊 (Floating Pill · MD3 默认)</option>
-                  <option value="contained">柔和圆角对齐主体 (Contained)</option>
-                  <option value="full">贴顶通栏导航条 (Full Width Bar)</option>
+                  <option value="floating">悬浮圆角胶囊</option>
+                  <option value="contained">柔和圆角对齐主体</option>
+                  <option value="full">贴顶通栏导航条</option>
                 </select>
               </label>
               <label className="adm-field">
@@ -521,10 +531,10 @@ export function LayoutStudio({
                     })
                   }
                 >
-                  <option value="compact">紧凑 (780px)</option>
-                  <option value="comfort">舒适 (960px)</option>
-                  <option value="wide">宽幅 (1240px)</option>
-                  <option value="full">通栏 (100%)</option>
+                  <option value="compact">紧凑</option>
+                  <option value="comfort">舒适</option>
+                  <option value="wide">宽幅</option>
+                  <option value="full">通栏</option>
                 </select>
               </label>
             </div>
@@ -532,7 +542,7 @@ export function LayoutStudio({
             <Md3Switch
               checked={layout.header.sticky}
               onChange={(v) => setLayout({ ...layout, header: { ...layout.header, sticky: v } })}
-              label="页眉吸顶跟随滚动 (Sticky)"
+              label="页眉吸顶跟随滚动"
             />
             <Md3Switch
               checked={layout.header.showLogo}
@@ -550,6 +560,11 @@ export function LayoutStudio({
               label="在站点名称下方显示副标题"
             />
             <Md3Switch
+              checked={layout.header.showSearch !== false}
+              onChange={(v) => setLayout({ ...layout, header: { ...layout.header, showSearch: v } })}
+              label="显示站内搜索按钮"
+            />
+            <Md3Switch
               checked={layout.header.showThemeToggle}
               onChange={(v) => setLayout({ ...layout, header: { ...layout.header, showThemeToggle: v } })}
               label="显示日/夜模式切换按钮"
@@ -557,7 +572,7 @@ export function LayoutStudio({
 
             <div className="adm-field-grid adm-field-grid--2">
               <label className="adm-field">
-                <span className="adm-label">页眉右侧主按钮文案（可选，留空隐藏）</span>
+                <span className="adm-label">页眉右侧主按钮文案</span>
                 <input
                   className="adm-input"
                   placeholder="例如：联系我 / 下载"
@@ -583,7 +598,7 @@ export function LayoutStudio({
 
           <div className="adm-card">
             <div className="adm-row adm-row--between">
-              <strong>顶栏导航菜单（可排序 / 显隐）</strong>
+              <strong>顶栏导航菜单</strong>
               <button
                 type="button"
                 className="adm-icon-chip-btn"
@@ -649,7 +664,7 @@ export function LayoutStudio({
 
       {subTab === "footer" ? (
         <div className="adm-card">
-          <strong>页脚结构、多列分组与底部工具栏 (Footer Designer)</strong>
+          <strong>页脚结构与底部工具栏</strong>
           <div className="adm-field-grid adm-field-grid--2">
             <label className="adm-field">
               <span className="adm-label">页脚布局形态</span>
@@ -663,9 +678,9 @@ export function LayoutStudio({
                   })
                 }
               >
-                <option value="simple">简约单行 (Simple)</option>
-                <option value="columns">多列导航分组 (Columns)</option>
-                <option value="editorial">品牌专栏 + 多列分组 (Editorial)</option>
+                <option value="simple">简约单行</option>
+                <option value="columns">多列导航分组</option>
+                <option value="editorial">品牌专栏</option>
               </select>
             </label>
             <label className="adm-field">
@@ -680,10 +695,10 @@ export function LayoutStudio({
                   })
                 }
               >
-                <option value="compact">紧凑 (780px)</option>
-                <option value="comfort">舒适 (960px)</option>
-                <option value="wide">宽幅 (1240px)</option>
-                <option value="full">通栏 (100%)</option>
+                <option value="compact">紧凑</option>
+                <option value="comfort">舒适</option>
+                <option value="wide">宽幅</option>
+                <option value="full">通栏</option>
               </select>
             </label>
           </div>
@@ -704,7 +719,7 @@ export function LayoutStudio({
               />
             </label>
             <label className="adm-field">
-              <span className="adm-label">附加说明（可选，如备案号 / 协议声明）</span>
+              <span className="adm-label">附加说明</span>
               <input
                 className="adm-input"
                 placeholder="例如：Apache-2.0 Open Source"
@@ -724,7 +739,7 @@ export function LayoutStudio({
             onChange={(v) =>
               setLayout({ ...layout, footer: { ...layout.footer, showBrandSummary: v } })
             }
-            label="显示品牌名称与副标题简介（Editorial 模式）"
+            label="显示品牌名称与副标题简介"
           />
           <Md3Switch
             checked={layout.footer.showRss}

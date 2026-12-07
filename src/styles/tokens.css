@@ -62,6 +62,27 @@
   --tp-glass-blur: 18px;
 }
 
+/* Typography & Spacing Density Modes (P2) */
+html[data-density="compact"] {
+  --tp-type-display: clamp(1.72rem, 1.24rem + 2.05vw, 2.95rem);
+  --tp-type-headline: clamp(1.22rem, 1.02rem + 0.78vw, 1.72rem);
+  --tp-type-title: clamp(1rem, 0.94rem + 0.28vw, 1.18rem);
+  --tp-type-body: clamp(0.9rem, 0.88rem + 0.1vw, 0.96rem);
+  --tp-pad-card: 17px;
+  --tp-space-section: clamp(16px, 2vw, 26px);
+  --tp-gap-grid: clamp(10px, 1.2vw, 14px);
+}
+
+html[data-density="relaxed"] {
+  --tp-type-display: clamp(2.15rem, 1.5rem + 2.65vw, 3.75rem);
+  --tp-type-headline: clamp(1.44rem, 1.16rem + 1.02vw, 2.1rem);
+  --tp-type-title: clamp(1.12rem, 1.04rem + 0.36vw, 1.34rem);
+  --tp-type-body: clamp(1rem, 0.96rem + 0.16vw, 1.08rem);
+  --tp-pad-card: 28px;
+  --tp-space-section: clamp(28px, 3.4vw, 48px);
+  --tp-gap-grid: clamp(16px, 1.9vw, 22px);
+}
+
 *,
 *::before,
 *::after {

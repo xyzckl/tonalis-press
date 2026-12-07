@@ -19,18 +19,23 @@ import { mountExpressiveLoaders, mountHeroPolygons, mountIconTrays } from "../en
 import { mountRipples } from "../engine/ripple";
 import { mountLightbox, mountStaggeredEntrance } from "../engine/transitions";
 import { hydrateWallpaperMonet, mountThemeToggle } from "../engine/theme";
+import { coordinatePagePreloader } from "../engine/preloader";
 import {
   mountAccordions,
   mountAnnouncementMotion,
   mountCardHoverLift,
   mountCopyButtons,
   mountDesktopNavIndicator,
+  mountFloatingBackToTop,
   mountIconButtonMotion,
   mountMd3Sliders,
   mountMd3Switches,
+  mountMediaSkeletons,
   mountMobileNav,
+  mountPostsFeedFilters,
   mountPressMorph,
   mountReadingProgress,
+  mountSearchModal,
   mountSegmentedControls,
   mountSpringPhaseLab,
   mountSurfaceSheen,
@@ -60,7 +65,17 @@ function bootPublicRuntime(): void {
   });
 
   mountThemeToggle(theme);
-  hydrateWallpaperMonet(theme);
+  mountExpressiveLoaders(document);
+
+  let resolveWallpaper!: () => void;
+  const wallpaperReady = new Promise<void>((resolve) => {
+    resolveWallpaper = resolve;
+  });
+  hydrateWallpaperMonet(theme, {
+    onSettled: resolveWallpaper,
+    immediateMonet: true,
+  });
+
   bindHapticTriggers(document);
   mountRipples(document);
   mountPressMorph(document);
@@ -73,18 +88,27 @@ function bootPublicRuntime(): void {
   mountMd3Sliders(document);
   mountSegmentedControls(document);
   mountIconButtonMotion(document);
-  mountTimelineMotion(document);
-  mountAnnouncementMotion(document);
   mountTocScrollspy(document);
   mountReadingProgress();
   mountTopbarScrollState();
+  mountFloatingBackToTop();
+  mountSearchModal();
+  mountMediaSkeletons(document);
+  mountPostsFeedFilters(document);
   mountCopyButtons(document);
-  mountExpressiveLoaders(document);
   mountHeroPolygons(document);
   mountIconTrays(document);
   mountSpringPhaseLab(document);
   mountLightbox();
-  mountStaggeredEntrance(document);
+
+  coordinatePagePreloader({
+    wallpaperReady,
+    onRevealed: () => {
+      mountStaggeredEntrance(document);
+      mountTimelineMotion(document);
+      mountAnnouncementMotion(document);
+    },
+  });
 }
 
 if (document.readyState === "loading") {

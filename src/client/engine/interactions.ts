@@ -120,11 +120,48 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
       },
     });
 
-    const down = () => {
+    let pendingTouchTimer: number | null = null;
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    const triggerDown = () => {
       radiusSpring.setTarget(pressedRadius);
       scaleSpring.setTarget(isPill ? 0.965 : 0.986);
     };
+
+    const clearPendingTouch = () => {
+      if (pendingTouchTimer !== null) {
+        window.clearTimeout(pendingTouchTimer);
+        pendingTouchTimer = null;
+      }
+      window.removeEventListener("pointermove", onTouchMove);
+    };
+
+    const onTouchMove = (me: PointerEvent) => {
+      if (Math.hypot(me.clientX - touchStartX, me.clientY - touchStartY) > 8) {
+        clearPendingTouch();
+        up();
+      }
+    };
+
+    const down = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (ev.pointerType !== "touch") {
+        triggerDown();
+        return;
+      }
+      clearPendingTouch();
+      touchStartX = ev.clientX;
+      touchStartY = ev.clientY;
+      window.addEventListener("pointermove", onTouchMove, { passive: true });
+      pendingTouchTimer = window.setTimeout(() => {
+        pendingTouchTimer = null;
+        triggerDown();
+      }, 55);
+    };
+
     const up = () => {
+      clearPendingTouch();
       radiusSpring.setTarget(baseRadius);
       scaleSpring.setTarget(1);
     };
@@ -135,6 +172,7 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
     el.addEventListener("pointerleave", up, { passive: true });
 
     cleanups.push(() => {
+      clearPendingTouch();
       radiusSpring.stop();
       scaleSpring.stop();
       el.removeEventListener("pointerdown", down);
@@ -1390,4 +1428,205 @@ export function mountCopyButtons(root: ParentNode = document): () => void {
 
   root.addEventListener("click", onClick);
   return () => root.removeEventListener("click", onClick);
+}
+
+/**
+ * Floating Back-to-Top MD3 Expressive FAB.
+ */
+export function mountFloatingBackToTop(): () => void {
+  const fab = document.querySelector<HTMLButtonElement>("[data-floating-top]");
+  if (!fab) return () => {};
+
+  const update = () => {
+    const threshold = Math.max(360, window.innerHeight * 0.85);
+    fab.dataset.visible = window.scrollY > threshold ? "true" : "false";
+  };
+
+  const onClick = () => {
+    window.scrollTo({ top: 0, behavior: globalScheduler.isReducedMotion() ? "auto" : "smooth" });
+  };
+
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+  fab.addEventListener("click", onClick);
+  return () => {
+    window.removeEventListener("scroll", update);
+    fab.removeEventListener("click", onClick);
+  };
+}
+
+/**
+ * Site-Wide Command Palette Search Modal (Ctrl/Cmd + K & Header Search Button).
+ */
+export function mountSearchModal(): () => void {
+  const modal = document.getElementById("tp-search-modal");
+  const input = document.getElementById("tp-search-input") as HTMLInputElement | null;
+  const resultsEl = document.getElementById("tp-search-results");
+  const closeBtn = document.getElementById("tp-search-close");
+  if (!modal || !input || !resultsEl) return () => {};
+
+  let open = false;
+  let selectedIdx = 0;
+  let debounceTimer: number | null = null;
+  let currentHits: Array<{ type: string; title: string; subtitle: string; href: string; badge?: string }> = [];
+
+  const renderHits = () => {
+    if (currentHits.length === 0) {
+      resultsEl.innerHTML = `<p class="tp-search-empty">${input.value.trim() ? "未找到匹配的内容" : "输入关键词以检索全站内容"}</p>`;
+      return;
+    }
+    selectedIdx = Math.max(0, Math.min(selectedIdx, currentHits.length - 1));
+    resultsEl.innerHTML = currentHits
+      .map((hit, idx) => {
+        const badge = hit.badge ? `<span class="tp-chip tp-chip--secondary">${escapeSearchText(hit.badge)}</span>` : "";
+        return `<a class="tp-search-hit" role="option" data-selected="${idx === selectedIdx}" href="${escapeSearchText(hit.href)}"><span class="tp-search-hit-body"><span class="tp-search-hit-title">${escapeSearchText(hit.title)}</span>${hit.subtitle ? `<span class="tp-search-hit-sub">${escapeSearchText(hit.subtitle)}</span>` : ""}</span>${badge}</a>`;
+      })
+      .join("");
+  };
+
+  const escapeSearchText = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const runSearch = async (query: string) => {
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        hits?: Array<{ type: string; title: string; subtitle: string; href: string; badge?: string }>;
+      };
+      currentHits = Array.isArray(data.hits) ? data.hits : [];
+      selectedIdx = 0;
+      renderHits();
+    } catch {
+      // ignore offline error
+    }
+  };
+
+  const setOpen = (next: boolean) => {
+    open = next;
+    modal.dataset.open = String(open);
+    modal.setAttribute("aria-hidden", String(!open));
+    if (open) {
+      window.requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
+      void runSearch(input.value.trim());
+    }
+  };
+
+  const openTriggers = Array.from(document.querySelectorAll<HTMLElement>("[data-search-open]"));
+  const onTriggerClick = () => setOpen(true);
+  openTriggers.forEach((btn) => btn.addEventListener("click", onTriggerClick));
+
+  const onCloseClick = () => setOpen(false);
+  closeBtn?.addEventListener("click", onCloseClick);
+
+  const onBackdropClick = (ev: MouseEvent) => {
+    if (ev.target === modal) setOpen(false);
+  };
+  modal.addEventListener("click", onBackdropClick);
+
+  const onInput = () => {
+    if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      void runSearch(input.value.trim());
+    }, 150);
+  };
+  input.addEventListener("input", onInput);
+
+  const onKeyDown = (ev: KeyboardEvent) => {
+    const isMetaK = (ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k";
+    if (isMetaK) {
+      ev.preventDefault();
+      setOpen(!open);
+      return;
+    }
+    if (!open) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      setOpen(false);
+    } else if (ev.key === "ArrowDown" && currentHits.length > 0) {
+      ev.preventDefault();
+      selectedIdx = (selectedIdx + 1) % currentHits.length;
+      renderHits();
+    } else if (ev.key === "ArrowUp" && currentHits.length > 0) {
+      ev.preventDefault();
+      selectedIdx = (selectedIdx - 1 + currentHits.length) % currentHits.length;
+      renderHits();
+    } else if (ev.key === "Enter" && currentHits[selectedIdx]) {
+      ev.preventDefault();
+      window.location.href = currentHits[selectedIdx]!.href;
+    }
+  };
+  window.addEventListener("keydown", onKeyDown);
+
+  return () => {
+    openTriggers.forEach((btn) => btn.removeEventListener("click", onTriggerClick));
+    closeBtn?.removeEventListener("click", onCloseClick);
+    modal.removeEventListener("click", onBackdropClick);
+    input.removeEventListener("input", onInput);
+    window.removeEventListener("keydown", onKeyDown);
+    if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+  };
+}
+
+/**
+ * Media Loading Shimmer Skeletons (clears smoothly on image decode).
+ */
+export function mountMediaSkeletons(root: ParentNode = document): () => void {
+  const stages = Array.from(root.querySelectorAll<HTMLElement>(".tp-media-stage"));
+  const cleanups: Array<() => void> = [];
+  for (const stage of stages) {
+    const img = stage.querySelector<HTMLImageElement>("img");
+    if (!img) continue;
+    if (img.complete && img.naturalWidth > 0) {
+      stage.dataset.imgLoading = "false";
+      continue;
+    }
+    stage.dataset.imgLoading = "true";
+    const done = () => {
+      stage.dataset.imgLoading = "false";
+    };
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+    cleanups.push(() => {
+      img.removeEventListener("load", done);
+      img.removeEventListener("error", done);
+    });
+  }
+  return () => cleanups.forEach((fn) => fn());
+}
+
+/**
+ * Dynamic Posts Feed Frontend Tag Filter Chips.
+ */
+export function mountPostsFeedFilters(root: ParentNode = document): () => void {
+  const feeds = Array.from(root.querySelectorAll<HTMLElement>("[data-posts-feed]"));
+  const cleanups: Array<() => void> = [];
+
+  for (const feed of feeds) {
+    const buttons = Array.from(feed.querySelectorAll<HTMLButtonElement>("[data-feed-filter]"));
+    const cards = Array.from(feed.querySelectorAll<HTMLElement>("[data-feed-card]"));
+    if (buttons.length === 0) continue;
+
+    const onClick = (ev: Event) => {
+      const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-feed-filter]");
+      if (!btn || !feed.contains(btn)) return;
+      const targetTag = btn.dataset.feedFilter || "all";
+      buttons.forEach((b) => {
+        b.dataset.active = String(b === btn);
+      });
+      cards.forEach((card) => {
+        const tags = (card.dataset.feedTags || "").split(",").filter(Boolean);
+        const match = targetTag === "all" || tags.includes(targetTag);
+        card.dataset.feedHidden = match ? "false" : "true";
+      });
+    };
+
+    feed.addEventListener("click", onClick);
+    cleanups.push(() => feed.removeEventListener("click", onClick));
+  }
+
+  return () => cleanups.forEach((fn) => fn());
 }

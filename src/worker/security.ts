@@ -189,6 +189,83 @@ export function buildSessionClearCookie(requestUrl: string): string {
   return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secureFlag}`;
 }
 
+const PAGE_UNLOCK_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
+function pageUnlockCookieName(pageId: string): string {
+  return `tp_unlock_${pageId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24)}`;
+}
+
+export async function hashPagePassword(password: string, pageId: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`tp-page-pw:${pageId}:${password}`),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function createPageUnlockToken(pageId: string, secret: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { sub: "page_unlock", pid: pageId, exp: now + PAGE_UNLOCK_TTL_SECONDS };
+  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await importHmacKey(secret);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  return `${payloadB64}.${toBase64Url(new Uint8Array(sigBuf))}`;
+}
+
+export async function verifyPageUnlockToken(
+  token: string,
+  pageId: string,
+  secret: string,
+): Promise<boolean> {
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  const sigBytes = fromBase64Url(parts[1]);
+  if (!sigBytes) return false;
+  const key = await importHmacKey(secret);
+  const ok = await crypto.subtle.verify(
+    "HMAC",
+    key,
+    sigBytes,
+    new TextEncoder().encode(parts[0]),
+  );
+  if (!ok) return false;
+  const payloadBytes = fromBase64Url(parts[0]);
+  if (!payloadBytes) return false;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as {
+      sub?: string;
+      pid?: string;
+      exp?: number;
+    };
+    const now = Math.floor(Date.now() / 1000);
+    return parsed.sub === "page_unlock" && parsed.pid === pageId && typeof parsed.exp === "number" && parsed.exp > now;
+  } catch {
+    return false;
+  }
+}
+
+export function extractPageUnlockCookie(request: Request, pageId: string): string | null {
+  const cookieHeader = request.headers.get("Cookie");
+  if (!cookieHeader) return null;
+  const target = pageUnlockCookieName(pageId);
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === target) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+export function buildPageUnlockSetCookie(pageId: string, token: string, requestUrl: string): string {
+  const isHttps = requestUrl.startsWith("https://");
+  const secureFlag = isHttps ? "; Secure" : "";
+  return `${pageUnlockCookieName(pageId)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PAGE_UNLOCK_TTL_SECONDS}${secureFlag}`;
+}
+
 /**
  * CSRF protection: validates Origin or Referer matches request origin on write operations.
  */
@@ -325,6 +402,7 @@ export function buildSecurityHeaders(options: {
   cspNonce?: string;
   isAdmin?: boolean;
   analyticsDomain?: string;
+  customFontCssUrl?: string;
 }): Record<string, string> {
   const isHttps = options.requestUrl.startsWith("https://");
   const scriptSrc = options.isAdmin
@@ -341,17 +419,25 @@ export function buildSecurityHeaders(options: {
     }
   }
 
+  let extraFontOrigin = "";
+  if (options.customFontCssUrl) {
+    const check = validateExternalHttpsUrl(options.customFontCssUrl);
+    if (check.valid && check.url) {
+      extraFontOrigin = ` ${check.url.origin}`;
+    }
+  }
+
   const csp = [
     `default-src 'self'`,
     `script-src ${scriptSrc}${extraScriptHost}`,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
-    `font-src 'self' https://fonts.gstatic.com data:`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com${extraFontOrigin}`,
+    `font-src 'self' https://fonts.gstatic.com data:${extraFontOrigin}`,
     `img-src 'self' https: data: blob:`,
     `connect-src 'self' https:`,
-    `frame-src ${options.isAdmin ? "https://challenges.cloudflare.com" : "'none'"}`,
+    `frame-src ${options.isAdmin ? "'self' https://challenges.cloudflare.com" : "'none'"}`,
     `object-src 'none'`,
     `base-uri 'self'`,
-    `frame-ancestors 'none'`,
+    `frame-ancestors ${options.isAdmin ? "'self'" : "'none'"}`,
   ].join("; ");
 
   const headers: Record<string, string> = {

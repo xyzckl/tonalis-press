@@ -21,6 +21,50 @@ import { triggerHaptic } from "./haptics";
 import { renderIconSvg } from "../../shared/icons";
 
 const STORAGE_KEY = "tp_theme_override";
+const WP_SESSION_ID_KEY = "tp_wp_session_id";
+const WP_SESSION_SEED_KEY = "tp_wp_session_seed";
+const WP_CACHE_NAME = "tp-wallpaper-session-v1";
+
+function getOrCreateWallpaperSessionId(): string {
+  try {
+    let id = sessionStorage.getItem(WP_SESSION_ID_KEY);
+    if (!id) {
+      id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem(WP_SESSION_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
+
+function applyAdaptiveContrastGuard(rgba: Uint8ClampedArray, theme: ThemeConfig): void {
+  if (theme.adaptiveContrastGuard === false) return;
+  let lumSum = 0;
+  let samples = 0;
+  for (let i = 0; i < rgba.length; i += 16) {
+    const a = rgba[i + 3] ?? 255;
+    if (a < 128) continue;
+    const r = (rgba[i] ?? 0) / 255;
+    const g = (rgba[i + 1] ?? 0) / 255;
+    const b = (rgba[i + 2] ?? 0) / 255;
+    lumSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    samples++;
+  }
+  if (samples === 0) return;
+  const avgLum = lumSum / samples;
+  const isDark = getActiveTheme() === "dark";
+  const baseSurfaceOp = Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9;
+  const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
+
+  // Protect WCAG AA text contrast against extreme bright-in-dark or dark-in-light wallpapers
+  if (isDark && avgLum > 0.62) {
+    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.92).toFixed(2));
+    document.documentElement.style.setProperty("--tp-wallpaper-brightness", Math.min(baseBrightness, 0.72).toFixed(2));
+  } else if (!isDark && avgLum < 0.32) {
+    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.92).toFixed(2));
+  }
+}
 
 let currentSeed = "#4f639a";
 let currentVariant: MonetVariant = "expressive";
@@ -256,25 +300,57 @@ export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
  * In `random_api` mode, every visitor fetches their own unique random wallpaper and
  * extracts a personalized Monet palette directly in their browser.
  */
-export function hydrateWallpaperMonet(theme: ThemeConfig): void {
+export interface WallpaperHydrateOptions {
+  onSettled?: () => void;
+  immediateMonet?: boolean;
+}
+
+export function hydrateWallpaperMonet(
+  theme: ThemeConfig,
+  options?: WallpaperHydrateOptions,
+): (() => void) | void {
   const img = document.getElementById("tp-wallpaper-img") as HTMLImageElement | null;
+  let settled = false;
+  const markSettled = () => {
+    if (settled) return;
+    settled = true;
+    options?.onSettled?.();
+  };
+
   if (!img || theme.wallpaperMode === "solid" || !theme.wallpaperUrl) {
+    markSettled();
     return;
   }
 
   const isRandom = theme.wallpaperMode === "random_api" || img.dataset.wallpaperMode === "random_api";
+  const persistSession = isRandom && theme.randomWallpaperPersistence !== "per_load";
   const directSrc = img.dataset.directSrc || theme.wallpaperUrl.trim();
   const proxySrc = img.dataset.proxySrc || "/api/wallpaper";
-  const visitNonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const visitNonce = persistSession
+    ? getOrCreateWallpaperSessionId()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const cacheKey = `${location.origin}/__tp_wp_session__/${encodeURIComponent(visitNonce)}/${encodeURIComponent(directSrc)}`;
   let fellBackToDirect = false;
   let extracted = false;
+  let objectUrlToRevoke: string | null = null;
+
+  // Apply cached session seed immediately to prevent intra-site color flash
+  if (persistSession && theme.dynamicExtractEnabled !== false) {
+    try {
+      const cachedSeed = sessionStorage.getItem(`${WP_SESSION_SEED_KEY}:${visitNonce}`);
+      if (cachedSeed && /^#[0-9a-f]{6}$/i.test(cachedSeed) && cachedSeed.toLowerCase() !== currentSeed.toLowerCase()) {
+        applyMonetTokensSmoothly(cachedSeed, currentVariant, currentContrast, true);
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   const extractAndApplyMonet = () => {
     if (extracted) return;
-    // Random wallpaper ALWAYS extracts per-visitor palette unless explicitly disabled;
-    // static wallpaper extracts when dynamicExtractEnabled is true.
     const shouldExtract = isRandom ? theme.dynamicExtractEnabled !== false : Boolean(theme.dynamicExtractEnabled);
-    if (!shouldExtract) return;
+    const shouldGuardContrast = theme.adaptiveContrastGuard !== false;
+    if (!shouldExtract && !shouldGuardContrast) return;
 
     try {
       const canvas = document.createElement("canvas");
@@ -287,28 +363,61 @@ export function hydrateWallpaperMonet(theme: ThemeConfig): void {
 
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const candidates = extractCandidateSeedsFromRgba(imageData.data, 4, theme.seedColor);
-      const bestSeed = candidates[0];
       extracted = true;
-      if (bestSeed && bestSeed.toLowerCase() !== currentSeed.toLowerCase()) {
-        applyMonetTokensSmoothly(bestSeed, currentVariant, currentContrast, false);
+
+      if (shouldGuardContrast) {
+        applyAdaptiveContrastGuard(imageData.data, theme);
+      }
+
+      if (shouldExtract) {
+        const candidates = extractCandidateSeedsFromRgba(imageData.data, 4, theme.seedColor);
+        const bestSeed = candidates[0];
+        if (bestSeed) {
+          if (persistSession) {
+            try {
+              sessionStorage.setItem(`${WP_SESSION_SEED_KEY}:${visitNonce}`, bestSeed);
+            } catch {
+              // ignore
+            }
+          }
+          if (bestSeed.toLowerCase() !== currentSeed.toLowerCase()) {
+            applyMonetTokensSmoothly(
+              bestSeed,
+              currentVariant,
+              currentContrast,
+              Boolean(options?.immediateMonet),
+            );
+          }
+        }
       }
     } catch {
-      // Cross-origin canvas taint fallback (only possible if proxy failed and direct URL lacked CORS):
-      // wallpaper still displays cleanly while retaining SSR Monet fallback tokens.
+      // Cross-origin canvas taint fallback: wallpaper still displays cleanly.
     }
   };
 
   const handleLoaded = () => {
-    if (img.naturalWidth <= 0) return;
-    img.dataset.loaded = "true";
-    extractAndApplyMonet();
+    if (img.naturalWidth <= 0) {
+      markSettled();
+      return;
+    }
+    const finalize = () => {
+      img.dataset.loaded = "true";
+      extractAndApplyMonet();
+      markSettled();
+    };
+    if (typeof img.decode === "function") {
+      img.decode().then(finalize, finalize);
+    } else {
+      finalize();
+    }
   };
 
   const handleError = () => {
-    if (fellBackToDirect || !directSrc) return;
+    if (fellBackToDirect || !directSrc) {
+      markSettled();
+      return;
+    }
     fellBackToDirect = true;
-    // Remove crossorigin if any, and load direct wallpaper URL so image ALWAYS displays
     img.removeAttribute("crossorigin");
     if (isRandom) {
       const sep = directSrc.includes("?") ? "&" : "?";
@@ -318,14 +427,45 @@ export function hydrateWallpaperMonet(theme: ThemeConfig): void {
     }
   };
 
+  const cleanup = () => {
+    img.removeEventListener("load", handleLoaded);
+    img.removeEventListener("error", handleError);
+    if (objectUrlToRevoke) {
+      URL.revokeObjectURL(objectUrlToRevoke);
+      objectUrlToRevoke = null;
+    }
+  };
+
   img.addEventListener("load", handleLoaded);
   img.addEventListener("error", handleError);
 
   if (isRandom) {
-    // Trigger per-visitor unique random image fetch via same-origin proxy (Canvas-safe!)
     const sep = proxySrc.includes("?") ? "&" : "?";
-    img.src = `${proxySrc}${sep}r=${visitNonce}`;
-    return;
+    const fetchUrl = `${proxySrc}${sep}r=${visitNonce}`;
+
+    if (persistSession && typeof window !== "undefined" && "caches" in window) {
+      void (async () => {
+        try {
+          const cache = await caches.open(WP_CACHE_NAME);
+          let cachedRes = await cache.match(cacheKey);
+          if (!cachedRes) {
+            const fresh = await fetch(fetchUrl);
+            if (!fresh.ok) throw new Error("proxy fetch failed");
+            await cache.put(cacheKey, fresh.clone());
+            cachedRes = fresh;
+          }
+          const blob = await cachedRes.blob();
+          objectUrlToRevoke = URL.createObjectURL(blob);
+          img.src = objectUrlToRevoke;
+        } catch {
+          img.src = fetchUrl;
+        }
+      })();
+      return cleanup;
+    }
+
+    img.src = fetchUrl;
+    return cleanup;
   }
 
   // Static wallpaper: check if already finished loading or failed before JS hydrated
@@ -336,6 +476,7 @@ export function hydrateWallpaperMonet(theme: ThemeConfig): void {
       handleError();
     }
   }
+  return cleanup;
 }
 
 export function getCurrentMonetState(): { seed: string; variant: MonetVariant; contrast: number } {

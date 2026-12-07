@@ -14,6 +14,7 @@ import type {
   SidebarConfig,
   SidebarWidget,
   SiteSettings,
+  SiteStatsSummary,
   Taxonomy,
 } from "../shared/types";
 import { DEFAULT_LAYOUT_CONFIG, DEFAULT_SITE_SETTINGS } from "../shared/types";
@@ -24,8 +25,8 @@ import {
   getShapePath,
   renderExpressiveClipDefsSvg,
 } from "../shared/shapes";
-import { renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
-import { renderMarkdownContainerized } from "../shared/markdown";
+import { extractBlocksToc, renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
+import { renderMarkdownContainerized, type TocEntry } from "../shared/markdown";
 import { renderIconSvg } from "../shared/icons";
 import { escapeHtml, sanitizeUrl, validateExternalHttpsUrl } from "../shared/validation";
 import { resolveSiteOrigin } from "./seo";
@@ -37,6 +38,8 @@ export interface SsrRenderOptions {
   cspNonce: string;
   page?: PageRecord;
   taxonomies?: Taxonomy[];
+  publishedPages?: readonly PageRecord[];
+  statsSummary?: SiteStatsSummary | null;
   customMainHtml?: string;
   titleOverride?: string;
   descriptionOverride?: string;
@@ -124,10 +127,17 @@ function buildJsonLd(
   return `<script type="application/ld+json">${safeJsonScript({ "@context": "https://schema.org", "@graph": graph })}</script>`;
 }
 
+function visibleNavItems(settings: SiteSettings): SiteSettings["navItems"] {
+  return settings.navItems.filter((item) => {
+    if (item.visible === false) return false;
+    return settings.designPreviewPublic || sanitizeUrl(item.href, true) !== "/design-preview";
+  });
+}
+
 function renderTopbar(settings: SiteSettings, currentPath: string): string {
   const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
   const header = layout.header ?? DEFAULT_LAYOUT_CONFIG.header;
-  const visibleNav = settings.navItems.filter((n) => n.visible !== false);
+  const visibleNav = visibleNavItems(settings);
   const logoSafe = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
   const logoShape = settings.logoShape || "cookie-8";
   const logoShapePath = getShapePath(logoShape);
@@ -187,6 +197,9 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
     desktopLinks ? `<nav class="tp-nav-desktop" aria-label="主导航">${desktopLinks}</nav>` : "",
     `<div class="tp-topbar-actions">`,
     ctaHtml,
+    header.showSearch !== false
+      ? `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-search-open data-haptic="tap" aria-label="站内搜索" title="站内搜索 (Ctrl/⌘K)">${renderIconSvg("search", 20)}</button>`
+      : "",
     header.showThemeToggle
       ? `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-theme-toggle aria-label="切换明暗模式" title="切换明暗模式"><span class="tp-theme-icon-slot" data-theme-icon aria-hidden="true">${renderIconSvg("moon", 20)}</span></button>`
       : "",
@@ -204,14 +217,79 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
   ].join("");
 }
 
+interface SidebarRenderData {
+  taxonomies: readonly Taxonomy[];
+  publishedPages: readonly PageRecord[];
+  articleToc: readonly TocEntry[];
+  statsSummary?: SiteStatsSummary | null;
+}
+
+function renderTocWidgetCard(toc: readonly TocEntry[], title = "目录导航", tone = "surface"): string {
+  if (toc.length === 0) return "";
+  const tocLinks = toc
+    .map(
+      (h) =>
+        `<li class="tp-toc-item tp-toc-level-${h.level}"><a class="tp-toc-link" href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`,
+    )
+    .join("");
+  return [
+    `<div class="tp-widget-card tp-widget-card--toc tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+    `<p class="tp-toc-title">${renderIconSvg("book", 14)}<span>${escapeHtml(title)}</span></p>`,
+    `<ul class="tp-toc-list">${tocLinks}</ul>`,
+    `</div>`,
+  ].join("");
+}
+
 function renderSidebarWidget(
   widget: SidebarWidget,
   settings: SiteSettings,
   currentPath: string,
-  taxonomies: readonly Taxonomy[],
+  data: SidebarRenderData,
 ): string {
   if (!widget.visible) return "";
   const tone = widget.tone ?? "surface";
+  const { taxonomies, publishedPages, articleToc, statsSummary } = data;
+
+  if (widget.type === "toc") {
+    return renderTocWidgetCard(articleToc, widget.title || "目录导航", tone);
+  }
+
+  if (widget.type === "recent_posts") {
+    const items = publishedPages
+      .filter((p) => p.pageType !== "error_404" && p.pageType !== "home")
+      .slice(0, 6);
+    if (items.length === 0) return "";
+    const linksHtml = items
+      .map((p) => {
+        const href = `/${p.slug}`;
+        const active = href === currentPath;
+        return `<a class="tp-widget-link tp-press-morph tp-ripple-host" href="${escapeHtml(href)}"${active ? ' aria-current="page"' : ""} data-haptic="tap"><span>${escapeHtml(p.title)}</span><span class="tp-bento-arrow" aria-hidden="true">${renderIconSvg("arrow_forward", 15)}</span></a>`;
+      })
+      .join("");
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+      `<div class="tp-widget-links">${linksHtml}</div>`,
+      `</div>`,
+    ].join("");
+  }
+
+  if (widget.type === "stats") {
+    const publishedCount = publishedPages.filter((p) => p.pageType !== "error_404").length;
+    const views30 = statsSummary?.totalViews30d ?? 0;
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+      `<div class="tp-widget-stats-grid">`,
+      `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${publishedCount}</span><span class="tp-widget-stat-label">公开内容</span></div>`,
+      `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${taxonomies.length}</span><span class="tp-widget-stat-label">分类标签</span></div>`,
+      views30 > 0
+        ? `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${views30}</span><span class="tp-widget-stat-label">近 30 日访问</span></div>`
+        : "",
+      `</div>`,
+      `</div>`,
+    ].join("");
+  }
 
   if (widget.type === "profile") {
     const logoSafe = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
@@ -250,7 +328,7 @@ function renderSidebarWidget(
   }
 
   if (widget.type === "nav") {
-    const navItems = settings.navItems.filter((n) => n.visible !== false);
+    const navItems = visibleNavItems(settings);
     if (navItems.length === 0) return "";
     const linksHtml = navItems
       .map((item) => {
@@ -319,17 +397,30 @@ function renderSidebar(
   sidebar: SidebarConfig,
   settings: SiteSettings,
   currentPath: string,
-  taxonomies: readonly Taxonomy[],
+  data: SidebarRenderData,
+  forceEnabled: boolean | null,
+  autoInjectToc: boolean,
 ): string {
-  if (!sidebar.enabled) return "";
-  const cardsHtml = sidebar.widgets
-    .map((w) => renderSidebarWidget(w, settings, currentPath, taxonomies))
+  const isEnabled = forceEnabled === null ? sidebar.enabled : forceEnabled;
+  if (!isEnabled) return "";
+
+  const hasExplicitToc = sidebar.widgets.some((w) => w.visible && w.type === "toc");
+  const injectedTocHtml =
+    autoInjectToc && !hasExplicitToc && data.articleToc.length > 0
+      ? renderTocWidgetCard(data.articleToc, "目录导航", "surface")
+      : "";
+
+  const cardsHtml = [
+    injectedTocHtml,
+    ...sidebar.widgets.map((w) => renderSidebarWidget(w, settings, currentPath, data)),
+  ]
     .filter(Boolean)
     .join("");
   if (!cardsHtml) return "";
 
   const label = sidebar.title || (side === "left" ? "左侧边栏" : "右侧边栏");
   const isCollapse = sidebar.mobileMode === "collapse";
+  const isStrip = sidebar.mobileMode === "strip";
   const asideCls = [
     "tp-sidebar",
     `tp-sidebar--${side}`,
@@ -351,6 +442,15 @@ function renderSidebar(
       `<div class="tp-accordion-content"><div class="tp-sidebar-stack">${cardsHtml}</div></div>`,
       `</div>`,
       `</div>`,
+      `<div class="tp-sidebar-desktop-stack tp-sidebar-stack">${cardsHtml}</div>`,
+      `</aside>`,
+    ].join("");
+  }
+
+  if (isStrip) {
+    return [
+      `<aside class="${asideCls}" aria-label="${escapeHtml(label)}">`,
+      `<div class="tp-sidebar-mobile-strip">${cardsHtml}</div>`,
       `<div class="tp-sidebar-desktop-stack tp-sidebar-stack">${cardsHtml}</div>`,
       `</aside>`,
     ].join("");
@@ -538,11 +638,65 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     }
   }
 
+  const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
+  const taxonomies = options.taxonomies ?? [];
+  const publishedPages = options.publishedPages ?? [];
+  const articleToc = page && !options.customMainHtml ? extractBlocksToc(page.blocks) : [];
+
+  const override = page?.layoutOverride ?? "inherit";
+  const forceLeft =
+    override === "no_sidebar" || override === "right_only"
+      ? false
+      : override === "left_only" || override === "dual"
+        ? true
+        : null;
+  const forceRight =
+    override === "no_sidebar" || override === "left_only"
+      ? false
+      : override === "right_only" || override === "dual"
+        ? true
+        : null;
+
+  const sidebarData: SidebarRenderData = {
+    taxonomies,
+    publishedPages,
+    articleToc,
+    statsSummary: options.statsSummary,
+  };
+
+  const leftSidebarHtml = renderSidebar(
+    "left",
+    layout.leftSidebar,
+    settings,
+    currentPath,
+    sidebarData,
+    forceLeft,
+    false,
+  );
+  const rightSidebarHtml = renderSidebar(
+    "right",
+    layout.rightSidebar,
+    settings,
+    currentPath,
+    sidebarData,
+    forceRight,
+    true,
+  );
+  const hasLeft = Boolean(leftSidebarHtml);
+  const hasRight = Boolean(rightSidebarHtml);
+
   const mainContent = options.customMainHtml
     ? options.customMainHtml
     : [
         options.includeDesignPreviewLab ? renderDesignPreviewLabHtml() : "",
-        page ? renderPageBlocks(page.blocks) : "",
+        page
+          ? renderPageBlocks(page.blocks, {
+              publishedPages,
+              taxonomies,
+              suppressInlineToc: hasRight,
+              suppressMobileToc: hasRight && layout.rightSidebar.mobileMode !== "hidden",
+            })
+          : "",
         page?.tags && page.tags.length > 0
           ? `<section class="tp-section tp-section--standard"><div class="tp-card tp-tone--surface"><div class="tp-hero-actions">${page.tags
               .map(
@@ -553,16 +707,18 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
           : "",
       ].join("\n");
 
-  const antiFoucScript = `(function(){try{var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;}catch(e){}})();`;
+  const antiFoucScript = `(function(){try{var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;r.dataset.pageReady="false";window.setTimeout(function(){if(r.dataset.pageReady!=="true"){r.dataset.pageReady="true";var p=document.getElementById("tp-page-preloader");if(p)p.dataset.state="hidden";}},8000);}catch(e){}})();`;
+  const criticalPreloaderCss = `html[data-page-ready="false"] .tp-page-shell{opacity:0}#tp-page-preloader{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background-color:var(--md-sys-color-surface);color:var(--md-sys-color-on-surface)}#tp-page-preloader[data-state="hidden"]{display:none}#tp-page-preloader .tp-expressive-loader{width:68px;height:68px;display:grid;place-items:center}#tp-page-preloader .tp-loader-svg{width:100%;height:100%;fill:var(--md-sys-color-primary)}`;
+  const preloaderHtml = [
+    `<div id="tp-page-preloader" class="tp-page-preloader" role="status" aria-live="polite" aria-busy="true" aria-label="页面加载中">`,
+    `<div class="tp-expressive-loader" data-expressive-loader>`,
+    `<svg class="tp-loader-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path class="tp-loader-path" d="${getShapePath("soft-burst")}" /></svg>`,
+    `</div>`,
+    `<p class="tp-page-preloader-label">正在加载 ${escapeHtml(settings.siteName || "Tonalis Press")}...</p>`,
+    `</div>`,
+  ].join("");
   const hasWallpaper =
     settings.theme.wallpaperMode !== "solid" && Boolean(sanitizeUrl(settings.theme.wallpaperUrl?.trim() || "", true));
-
-  const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
-  const taxonomies = options.taxonomies ?? [];
-  const leftSidebarHtml = renderSidebar("left", layout.leftSidebar, settings, currentPath, taxonomies);
-  const rightSidebarHtml = renderSidebar("right", layout.rightSidebar, settings, currentPath, taxonomies);
-  const hasLeft = Boolean(leftSidebarHtml);
-  const hasRight = Boolean(rightSidebarHtml);
 
   const presetComfortWidth =
     layout.noSidebarPreset === "editorial"
@@ -579,8 +735,43 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   const leftW = Math.max(210, Math.min(310, Number(layout.leftSidebar.widthPx) || 252));
   const rightW = Math.max(210, Math.min(310, Number(layout.rightSidebar.widthPx) || 264));
 
+  const fontMode = settings.theme.fontMode ?? "system";
+  let fontHeadLinks = "";
+  if (fontMode === "google") {
+    fontHeadLinks = [
+      `<link rel="preconnect" href="https://fonts.googleapis.com" />`,
+      `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />`,
+      `<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />`,
+    ].join("\n  ");
+  } else if (fontMode === "custom" && settings.theme.customFontCssUrl) {
+    const check = validateExternalHttpsUrl(settings.theme.customFontCssUrl);
+    if (check.valid && check.url) {
+      fontHeadLinks = `<link rel="stylesheet" href="${escapeHtml(check.url.toString())}" />`;
+    }
+  }
+  const density = settings.theme.density ?? "standard";
+  const showSearch = layout.header.showSearch !== false;
+
+  const searchModalHtml = showSearch
+    ? [
+        `<div id="tp-search-modal" class="tp-search-modal" data-open="false" aria-hidden="true" role="dialog" aria-modal="true" aria-label="站内搜索">`,
+        `<div class="tp-search-dialog tp-glass-surface">`,
+        `<div class="tp-search-input-row">`,
+        `<span class="tp-search-icon" aria-hidden="true">${renderIconSvg("search", 20)}</span>`,
+        `<input id="tp-search-input" class="tp-search-input" type="search" placeholder="搜索页面、文章或标签..." autocomplete="off" spellcheck="false" />`,
+        `<kbd class="tp-search-kbd tp-mono">ESC</kbd>`,
+        `<button id="tp-search-close" type="button" class="tp-icon-btn tp-icon-btn--sm tp-press-morph tp-ripple-host" aria-label="关闭搜索">${renderIconSvg("close", 18)}</button>`,
+        `</div>`,
+        `<div id="tp-search-results" class="tp-search-results" role="listbox" aria-label="搜索结果"><p class="tp-search-empty">输入关键词以检索全站内容</p></div>`,
+        `</div>`,
+        `</div>`,
+      ].join("")
+    : "";
+
+  const floatingTopHtml = `<button id="tp-fab-top" type="button" class="tp-fab-top tp-press-morph tp-ripple-host" data-floating-top data-visible="false" data-haptic="tap" aria-label="返回顶部" title="返回顶部">${renderIconSvg("arrow_up", 20)}</button>`;
+
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-density="${escapeHtml(density)}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -601,15 +792,15 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
   <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.siteName)} RSS" href="/rss.xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
-  <style id="tp-monet-tokens">${monetCss}</style>
+  ${fontHeadLinks}
+  <style id="tp-monet-tokens">${monetCss}${criticalPreloaderCss}</style>
+  <noscript><style>#tp-page-preloader{display:none!important}.tp-page-shell{opacity:1!important;transform:none!important}</style></noscript>
   <link rel="stylesheet" href="/assets/public.css" />
   ${jsonLd}
   ${analyticsTag}
 </head>
 <body data-wallpaper-active="${hasWallpaper ? "true" : "false"}">
+  ${preloaderHtml}
   ${renderExpressiveClipDefsSvg()}
   ${renderWallpaperLayer(settings)}
   <div class="tp-page-shell">
@@ -623,6 +814,8 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     </div>
     ${renderFooter(settings)}
   </div>
+  ${floatingTopHtml}
+  ${searchModalHtml}
   <div id="tp-lightbox" class="tp-lightbox" data-open="false" aria-hidden="true" role="dialog" aria-modal="true" aria-label="图片放大预览">
     <div class="tp-lightbox-frame">
       <div class="tp-lightbox-stage">
@@ -727,6 +920,23 @@ export function renderUnsupportedBrowserHtml(
   ].join("");
 }
 
+export function renderPasswordGateHtml(page: PageRecord, errorMessage?: string): string {
+  return [
+    `<section class="tp-section tp-section--narrow">`,
+    `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface tp-password-gate" data-stagger-item>`,
+    `<span class="tp-chip tp-chip--tertiary">${renderIconSvg("lock", 15)}<span>受密码保护</span></span>`,
+    `<h1 class="tp-display-title">${escapeHtml(page.title)}</h1>`,
+    `<p class="tp-hero-subtitle">请输入访问密码以解锁此页面内容。</p>`,
+    errorMessage ? `<p class="tp-password-gate-error">${escapeHtml(errorMessage)}</p>` : "",
+    `<form class="tp-password-gate-form" method="post" action="/api/page-unlock/${encodeURIComponent(page.slug)}">`,
+    `<input class="tp-password-gate-input" type="password" name="password" placeholder="输入访问密码" required autocomplete="off" />`,
+    `<button type="submit" class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" data-haptic="tap">${renderIconSvg("lock", 16)}<span>解锁页面</span></button>`,
+    `</form>`,
+    `</div>`,
+    `</section>`,
+  ].join("");
+}
+
 export function renderTagArchiveHtml(taxonomy: Taxonomy, pages: readonly PageRecord[]): string {
   const cards = pages
     .map((p, idx) => {
@@ -739,7 +949,7 @@ export function renderTagArchiveHtml(taxonomy: Taxonomy, pages: readonly PageRec
         `<h2 class="tp-card-title">${escapeHtml(p.title)}</h2>`,
         p.excerpt ? `<p class="tp-card-desc">${escapeHtml(p.excerpt)}</p>` : "",
         `</div>`,
-        `<div class="tp-bento-footer"><span class="tp-bento-arrow" aria-hidden="true">→</span></div>`,
+        `<div class="tp-bento-footer"><span class="tp-bento-arrow" aria-hidden="true">${renderIconSvg("arrow_forward", 16)}</span></div>`,
         `</div>`,
         `</a>`,
       ].join("");

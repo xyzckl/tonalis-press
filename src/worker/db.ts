@@ -10,15 +10,19 @@ import {
   type ConfigurableErrorStatus,
   type ErrorPageConfig,
   type LayoutConfig,
+  type MediaAsset,
   type NavItem,
   type PageBlock,
+  type PageLayoutOverride,
   type PageRecord,
   type PageRevision,
   type PageStatus,
   type PageType,
   type RedirectRule,
+  type SearchHit,
   type SiteExportBundle,
   type SiteSettings,
+  type SiteStatsSummary,
   type Taxonomy,
   type ThemeConfig,
   type VerificationFile,
@@ -40,6 +44,7 @@ interface SiteSettingsRow {
   analytics_domain: string;
   analytics_site_id: string;
   theme_json: string;
+  design_preview_public: number;
   initialized: number;
   updated_at: string;
 }
@@ -118,6 +123,24 @@ interface ErrorPageRow {
   updated_at: string;
 }
 
+interface PageMetaRow {
+  page_id: string;
+  layout_override: PageLayoutOverride;
+  pinned: number;
+  scheduled_at: string | null;
+  password_hash: string;
+}
+
+interface MediaLibraryRow {
+  id: string;
+  url: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  source: "r2" | "external";
+  created_at: string;
+}
+
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -187,6 +210,7 @@ function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
     analyticsSiteId: row.analytics_site_id ?? "",
     theme,
     layout,
+    designPreviewPublic: row.design_preview_public === 1,
     initialized: row.initialized === 1,
     updatedAt: row.updated_at,
   };
@@ -243,8 +267,8 @@ export async function saveSiteSettings(db: D1Database, settings: SiteSettings): 
         id, site_name, site_tagline, site_url, logo_url, logo_shape,
         default_seo_title, default_seo_description, default_og_image,
         nav_items_json, footer_text, indexnow_key, analytics_domain,
-        analytics_site_id, theme_json, initialized, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        analytics_site_id, theme_json, design_preview_public, initialized, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         site_name = excluded.site_name,
         site_tagline = excluded.site_tagline,
@@ -260,6 +284,7 @@ export async function saveSiteSettings(db: D1Database, settings: SiteSettings): 
         analytics_domain = excluded.analytics_domain,
         analytics_site_id = excluded.analytics_site_id,
         theme_json = excluded.theme_json,
+        design_preview_public = excluded.design_preview_public,
         initialized = excluded.initialized,
         updated_at = excluded.updated_at`,
     )
@@ -279,6 +304,7 @@ export async function saveSiteSettings(db: D1Database, settings: SiteSettings): 
       next.analyticsDomain,
       next.analyticsSiteId,
       JSON.stringify({ ...next.theme, __layout: mergeLayoutConfig(next.layout) }),
+      next.designPreviewPublic ? 1 : 0,
       next.initialized ? 1 : 0,
       next.updatedAt,
     )
@@ -307,6 +333,59 @@ export async function getTagsForPage(db: D1Database, pageId: string): Promise<Ta
   }));
 }
 
+async function getPageMetaMap(db: D1Database, pageIds?: string[]): Promise<Map<string, PageMetaRow>> {
+  const map = new Map<string, PageMetaRow>();
+  try {
+    const res =
+      pageIds && pageIds.length === 1
+        ? await db
+            .prepare("SELECT page_id, layout_override, pinned, scheduled_at, password_hash FROM page_meta WHERE page_id = ? LIMIT 1")
+            .bind(pageIds[0])
+            .all<PageMetaRow>()
+        : await db
+            .prepare("SELECT page_id, layout_override, pinned, scheduled_at, password_hash FROM page_meta")
+            .all<PageMetaRow>();
+    for (const r of res.results ?? []) {
+      map.set(r.page_id, r);
+    }
+  } catch {
+    // Graceful fallback if migration 0004 has not been applied yet
+  }
+  return map;
+}
+
+export async function getPagePasswordHash(db: D1Database, pageId: string): Promise<string> {
+  try {
+    const row = await db
+      .prepare("SELECT password_hash FROM page_meta WHERE page_id = ? LIMIT 1")
+      .bind(pageId)
+      .first<{ password_hash: string }>();
+    return row?.password_hash ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function attachPageMeta(page: PageRecord, meta?: PageMetaRow): PageRecord {
+  if (!meta) return page;
+  return {
+    ...page,
+    layoutOverride: meta.layout_override || "inherit",
+    pinned: meta.pinned === 1,
+    scheduledAt: meta.scheduled_at || null,
+    passwordProtected: Boolean(meta.password_hash),
+  };
+}
+
+export function isPagePubliclyLive(page: PageRecord, nowMs = Date.now()): boolean {
+  if (page.status !== "published") return false;
+  if (page.scheduledAt) {
+    const schedMs = Date.parse(page.scheduledAt);
+    if (!Number.isNaN(schedMs) && schedMs > nowMs) return false;
+  }
+  return true;
+}
+
 export async function listPages(
   db: D1Database,
   options: { publishedOnly?: boolean; include404?: boolean } = {},
@@ -324,21 +403,37 @@ export async function listPages(
   }
   sql += " ORDER BY CASE page_type WHEN 'home' THEN 0 WHEN 'error_404' THEN 9 ELSE 1 END, sort_order ASC, updated_at DESC";
 
-  const res = await db.prepare(sql).all<PageRow>();
+  const [res, metaMap] = await Promise.all([db.prepare(sql).all<PageRow>(), getPageMetaMap(db)]);
   const rows = res.results ?? [];
   const pages: PageRecord[] = [];
+  const nowMs = Date.now();
   for (const row of rows) {
     const tags = await getTagsForPage(db, row.id);
-    pages.push(mapPageRow(row, tags));
+    const mapped = attachPageMeta(mapPageRow(row, tags), metaMap.get(row.id));
+    if (options.publishedOnly && !isPagePubliclyLive(mapped, nowMs)) {
+      continue;
+    }
+    pages.push(mapped);
   }
+  // Respect pinned pages (except home/404)
+  pages.sort((a, b) => {
+    const rank = (p: PageRecord) => (p.pageType === "home" ? 0 : p.pageType === "error_404" ? 9 : p.pinned ? 1 : 2);
+    const d = rank(a) - rank(b);
+    if (d !== 0) return d;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return (b.publishedAt || b.updatedAt).localeCompare(a.publishedAt || a.updatedAt);
+  });
   return pages;
 }
 
 export async function getPageById(db: D1Database, id: string): Promise<PageRecord | null> {
-  const row = await db.prepare("SELECT * FROM pages WHERE id = ? LIMIT 1").bind(id).first<PageRow>();
+  const [row, metaMap] = await Promise.all([
+    db.prepare("SELECT * FROM pages WHERE id = ? LIMIT 1").bind(id).first<PageRow>(),
+    getPageMetaMap(db, [id]),
+  ]);
   if (!row) return null;
   const tags = await getTagsForPage(db, row.id);
-  return mapPageRow(row, tags);
+  return attachPageMeta(mapPageRow(row, tags), metaMap.get(row.id));
 }
 
 export async function getPageBySlug(
@@ -351,8 +446,12 @@ export async function getPageBySlug(
     : "SELECT * FROM pages WHERE slug = ? LIMIT 1";
   const row = await db.prepare(sql).bind(slug).first<PageRow>();
   if (!row) return null;
-  const tags = await getTagsForPage(db, row.id);
-  return mapPageRow(row, tags);
+  const [tags, metaMap] = await Promise.all([getTagsForPage(db, row.id), getPageMetaMap(db, [row.id])]);
+  const mapped = attachPageMeta(mapPageRow(row, tags), metaMap.get(row.id));
+  if (publishedOnly && !isPagePubliclyLive(mapped)) {
+    return null;
+  }
+  return mapped;
 }
 
 export async function getHomePage(db: D1Database, publishedOnly = true): Promise<PageRecord | null> {
@@ -361,8 +460,8 @@ export async function getHomePage(db: D1Database, publishedOnly = true): Promise
     : "SELECT * FROM pages WHERE page_type = 'home' LIMIT 1";
   const row = await db.prepare(sql).first<PageRow>();
   if (!row) return null;
-  const tags = await getTagsForPage(db, row.id);
-  return mapPageRow(row, tags);
+  const [tags, metaMap] = await Promise.all([getTagsForPage(db, row.id), getPageMetaMap(db, [row.id])]);
+  return attachPageMeta(mapPageRow(row, tags), metaMap.get(row.id));
 }
 
 export async function getCustom404Page(db: D1Database): Promise<PageRecord | null> {
@@ -375,7 +474,12 @@ export async function getCustom404Page(db: D1Database): Promise<PageRecord | nul
 
 export async function upsertPage(
   db: D1Database,
-  input: Omit<PageRecord, "id" | "updatedAt"> & { id?: string; tagIds?: string[] },
+  input: Omit<PageRecord, "id" | "updatedAt"> & {
+    id?: string;
+    tagIds?: string[];
+    passwordHash?: string;
+    clearPassword?: boolean;
+  },
   createRevision = true,
 ): Promise<PageRecord> {
   const id = input.id || crypto.randomUUID();
@@ -432,6 +536,44 @@ export async function upsertPage(
         .prepare("INSERT OR IGNORE INTO page_taxonomies (page_id, taxonomy_id) VALUES (?, ?)")
         .bind(id, taxId)
         .run();
+    }
+  }
+
+  if (
+    input.layoutOverride !== undefined ||
+    input.pinned !== undefined ||
+    input.scheduledAt !== undefined ||
+    input.passwordHash !== undefined ||
+    input.clearPassword === true
+  ) {
+    try {
+      const existingMeta = (await getPageMetaMap(db, [id])).get(id);
+      const nextLayoutOverride: PageLayoutOverride =
+        input.layoutOverride ?? existingMeta?.layout_override ?? "inherit";
+      const nextPinned = input.pinned !== undefined ? (input.pinned ? 1 : 0) : (existingMeta?.pinned ?? 0);
+      const nextScheduledAt =
+        input.scheduledAt !== undefined ? input.scheduledAt || null : (existingMeta?.scheduled_at ?? null);
+      const nextPasswordHash = input.clearPassword
+        ? ""
+        : input.passwordHash !== undefined
+          ? input.passwordHash
+          : (existingMeta?.password_hash ?? "");
+
+      await db
+        .prepare(
+          `INSERT INTO page_meta (page_id, layout_override, pinned, scheduled_at, password_hash, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(page_id) DO UPDATE SET
+             layout_override = excluded.layout_override,
+             pinned = excluded.pinned,
+             scheduled_at = excluded.scheduled_at,
+             password_hash = excluded.password_hash,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(id, nextLayoutOverride, nextPinned, nextScheduledAt, nextPasswordHash, now)
+        .run();
+    } catch {
+      // Graceful no-op if migration 0004 not applied yet
     }
   }
 
@@ -901,4 +1043,288 @@ export async function exportSiteBundle(db: D1Database): Promise<SiteExportBundle
     accessRules,
     errorPages,
   };
+}
+
+export async function importSiteBundle(
+  db: D1Database,
+  bundle: Partial<SiteExportBundle>,
+  mode: "merge" | "replace" = "merge",
+): Promise<{ pages: number; taxonomies: number; redirects: number }> {
+  if (mode === "replace") {
+    await db.prepare("DELETE FROM page_taxonomies").run();
+    await db.prepare("DELETE FROM page_revisions").run();
+    await db.prepare("DELETE FROM pages").run();
+    await db.prepare("DELETE FROM taxonomies").run();
+    await db.prepare("DELETE FROM redirects").run();
+    await db.prepare("DELETE FROM verification_files").run();
+    await db.prepare("DELETE FROM access_rules").run();
+  }
+
+  if (bundle.settings) {
+    const current = await getSiteSettings(db);
+    await saveSiteSettings(db, {
+      ...current,
+      ...bundle.settings,
+      id: "default",
+      initialized: true,
+      theme: { ...current.theme, ...(bundle.settings.theme ?? {}) },
+      layout: mergeLayoutConfig(bundle.settings.layout ?? current.layout),
+    });
+  }
+
+  let taxCount = 0;
+  for (const t of bundle.taxonomies ?? []) {
+    if (!t?.slug || !t?.name) continue;
+    await upsertTaxonomy(db, { id: t.id, slug: t.slug, name: t.name, description: t.description ?? "" });
+    taxCount++;
+  }
+
+  let pageCount = 0;
+  for (const p of bundle.pages ?? []) {
+    if (!p?.slug || !p?.title) continue;
+    await upsertPage(
+      db,
+      {
+        id: p.id,
+        slug: p.slug,
+        pageType: p.pageType || "page",
+        title: p.title,
+        excerpt: p.excerpt ?? "",
+        coverUrl: p.coverUrl ?? "",
+        blocks: Array.isArray(p.blocks) ? p.blocks : [],
+        seoTitle: p.seoTitle ?? "",
+        seoDescription: p.seoDescription ?? "",
+        ogImage: p.ogImage ?? "",
+        noindex: Boolean(p.noindex),
+        status: p.status || "draft",
+        sortOrder: Number(p.sortOrder) || 0,
+        publishedAt: p.publishedAt ?? null,
+        tagIds: Array.isArray(p.tags) ? p.tags.map((t) => t.id) : undefined,
+        layoutOverride: p.layoutOverride,
+        pinned: p.pinned,
+        scheduledAt: p.scheduledAt,
+      },
+      false,
+    );
+    pageCount++;
+  }
+
+  let redCount = 0;
+  for (const r of bundle.redirects ?? []) {
+    if (!r?.fromPath || !r?.toPath) continue;
+    await upsertRedirect(db, {
+      id: r.id,
+      fromPath: r.fromPath,
+      toPath: r.toPath,
+      statusCode: r.statusCode === 302 ? 302 : 301,
+      enabled: r.enabled !== false,
+    });
+    redCount++;
+  }
+
+  for (const vf of bundle.verificationFiles ?? []) {
+    if (!vf?.path) continue;
+    await upsertVerificationFile(db, {
+      id: vf.id,
+      path: vf.path,
+      content: vf.content ?? "",
+      contentType: vf.contentType || "text/plain; charset=utf-8",
+      enabled: vf.enabled !== false,
+    });
+  }
+
+  for (const ar of bundle.accessRules ?? []) {
+    if (!ar?.name || !ar?.pattern) continue;
+    await upsertAccessRule(db, {
+      id: ar.id,
+      name: ar.name,
+      enabled: ar.enabled !== false,
+      matchTarget: ar.matchTarget || "user_agent",
+      matchMode: ar.matchMode || "contains",
+      pattern: ar.pattern,
+      action: ar.action || "custom_404",
+      actionValue: ar.actionValue ?? "",
+      priority: Number(ar.priority) || 100,
+    });
+  }
+
+  for (const ep of bundle.errorPages ?? []) {
+    if (ep?.statusCode === 403 || ep?.statusCode === 410 || ep?.statusCode === 500) {
+      await upsertErrorPage(db, {
+        statusCode: ep.statusCode,
+        title: ep.title,
+        description: ep.description,
+        actionLabel: ep.actionLabel,
+        actionHref: ep.actionHref,
+      });
+    }
+  }
+
+  return { pages: pageCount, taxonomies: taxCount, redirects: redCount };
+}
+
+export async function listMediaAssets(db: D1Database): Promise<MediaAsset[]> {
+  try {
+    const res = await db
+      .prepare("SELECT * FROM media_library ORDER BY created_at DESC LIMIT 200")
+      .all<MediaLibraryRow>();
+    return (res.results ?? []).map((r) => ({
+      id: r.id,
+      url: r.url,
+      name: r.name,
+      mimeType: r.mime_type,
+      sizeBytes: r.size_bytes,
+      source: r.source,
+      createdAt: r.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertMediaAsset(
+  db: D1Database,
+  input: Omit<MediaAsset, "id" | "createdAt"> & { id?: string },
+): Promise<MediaAsset> {
+  const id = input.id || crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO media_library (id, url, name, mime_type, size_bytes, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(url) DO UPDATE SET
+           name = excluded.name,
+           mime_type = excluded.mime_type,
+           size_bytes = excluded.size_bytes`,
+      )
+      .bind(id, input.url, input.name, input.mimeType, input.sizeBytes, input.source, createdAt)
+      .run();
+  } catch {
+    // Graceful no-op if migration 0004 not applied
+  }
+  return { ...input, id, createdAt };
+}
+
+export async function deleteMediaAsset(db: D1Database, id: string): Promise<MediaAsset | null> {
+  try {
+    const row = await db
+      .prepare("SELECT * FROM media_library WHERE id = ? LIMIT 1")
+      .bind(id)
+      .first<MediaLibraryRow>();
+    if (!row) return null;
+    await db.prepare("DELETE FROM media_library WHERE id = ?").bind(id).run();
+    return {
+      id: row.id,
+      url: row.url,
+      name: row.name,
+      mimeType: row.mime_type,
+      sizeBytes: row.size_bytes,
+      source: row.source,
+      createdAt: row.created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function recordDailyPageView(db: D1Database, pathname: string): Promise<void> {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const cleanPath = pathname.slice(0, 120) || "/";
+    await db
+      .prepare(
+        `INSERT INTO daily_stats (day, path, views) VALUES (?, ?, 1)
+         ON CONFLICT(day, path) DO UPDATE SET views = views + 1`,
+      )
+      .bind(day, cleanPath)
+      .run();
+  } catch {
+    // Never break public SSR if stats table isn't migrated yet
+  }
+}
+
+export async function getSiteStatsSummary(db: D1Database): Promise<SiteStatsSummary> {
+  try {
+    const now = new Date();
+    const d7 = new Date(now.getTime() - 6 * 86400_000).toISOString().slice(0, 10);
+    const d30 = new Date(now.getTime() - 29 * 86400_000).toISOString().slice(0, 10);
+
+    const [dailyRes, topRes] = await Promise.all([
+      db
+        .prepare("SELECT day, SUM(views) as views FROM daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC")
+        .bind(d30)
+        .all<{ day: string; views: number }>(),
+      db
+        .prepare(
+          "SELECT path, SUM(views) as views FROM daily_stats WHERE day >= ? GROUP BY path ORDER BY views DESC LIMIT 8",
+        )
+        .bind(d30)
+        .all<{ path: string; views: number }>(),
+    ]);
+
+    const daily = (dailyRes.results ?? []).map((r) => ({ day: r.day, views: Number(r.views) || 0 }));
+    const totalViews30d = daily.reduce((sum, r) => sum + r.views, 0);
+    const totalViews7d = daily.filter((r) => r.day >= d7).reduce((sum, r) => sum + r.views, 0);
+    const topPaths = (topRes.results ?? []).map((r) => ({ path: r.path, views: Number(r.views) || 0 }));
+    return { totalViews7d, totalViews30d, daily: daily.slice(-14), topPaths };
+  } catch {
+    return { totalViews7d: 0, totalViews30d: 0, daily: [], topPaths: [] };
+  }
+}
+
+export async function searchPublishedContent(db: D1Database, rawQuery: string): Promise<SearchHit[]> {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q || q.length > 100) return [];
+
+  const [pages, taxonomies] = await Promise.all([
+    listPages(db, { publishedOnly: true, include404: false }),
+    listTaxonomies(db),
+  ]);
+
+  const hits: Array<{ score: number; hit: SearchHit }> = [];
+
+  for (const t of taxonomies) {
+    const hay = `${t.name} ${t.slug} ${t.description}`.toLowerCase();
+    if (hay.includes(q)) {
+      hits.push({
+        score: t.name.toLowerCase().startsWith(q) ? 95 : 70,
+        hit: {
+          type: "tag",
+          title: `# ${t.name}`,
+          subtitle: t.description || `查看分类「${t.name}」下的全部内容`,
+          href: `/tags/${t.slug}`,
+          badge: "标签",
+        },
+      });
+    }
+  }
+
+  for (const p of pages) {
+    if (p.passwordProtected) continue;
+    const titleLow = p.title.toLowerCase();
+    const excerptLow = (p.excerpt || p.seoDescription || "").toLowerCase();
+    const blocksLow = JSON.stringify(p.blocks).toLowerCase();
+    let score = 0;
+    if (titleLow.includes(q)) score += titleLow.startsWith(q) ? 100 : 80;
+    if (excerptLow.includes(q)) score += 40;
+    if (p.slug.toLowerCase().includes(q)) score += 30;
+    if (blocksLow.includes(q)) score += 20;
+
+    if (score > 0) {
+      hits.push({
+        score,
+        hit: {
+          type: "page",
+          title: p.title,
+          subtitle: p.excerpt || p.seoDescription || (p.pageType === "home" ? "站点首页" : `/${p.slug}`),
+          href: p.pageType === "home" || p.slug === "home" ? "/" : `/${p.slug}`,
+          badge: p.pageType === "post" ? "文章" : p.pageType === "home" ? "首页" : "页面",
+        },
+      });
+    }
+  }
+
+  hits.sort((a, b) => b.score - a.score);
+  return hits.slice(0, 12).map((h) => h.hit);
 }

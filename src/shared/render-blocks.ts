@@ -17,13 +17,35 @@ import type {
   HeroBlock,
   MarkdownBlock,
   PageBlock,
+  PageRecord,
+  PostsFeedBlock,
   ReleaseCardBlock,
   SplitFeatureBlock,
+  Taxonomy,
+  TwoColumnBlock,
+  TwoColumnSlot,
 } from "./types";
 import { EXPRESSIVE_SHAPES, SHAPE_LABELS, getNeighborShape, getShapeCssPolygon, getShapePath } from "./shapes";
-import { highlightCodeSafe, renderMarkdownContainerized, renderNumberedCodeLines } from "./markdown";
-import { renderIconSvg, type IconName } from "./icons";
+import { highlightCodeSafe, renderMarkdownContainerized, renderNumberedCodeLines, type TocEntry } from "./markdown";
+import { isIconName, renderIconSvg, type IconName } from "./icons";
 import { escapeHtml, extractDomain, sanitizeUrl } from "./validation";
+
+export interface RenderBlocksContext {
+  publishedPages?: readonly PageRecord[];
+  taxonomies?: readonly Taxonomy[];
+  suppressInlineToc?: boolean;
+  suppressMobileToc?: boolean;
+}
+
+export function extractBlocksToc(blocks: readonly PageBlock[]): TocEntry[] {
+  const entries: TocEntry[] = [];
+  for (const block of blocks) {
+    if (block.visible === false || block.type !== "markdown" || !block.showToc) continue;
+    const { toc } = renderMarkdownContainerized(block.content);
+    entries.push(...toc);
+  }
+  return entries;
+}
 
 function renderPolygonBadgeSvg(
   shape: ExpressiveShape,
@@ -45,7 +67,10 @@ function renderPolygonBadgeSvg(
  * Maps common symbolic iconText shorthand ("✦", "⌘", "⚙", etc.) to crisp Material Symbols Rounded SVG,
  * while preserving short text monograms ("TP", "v1", "M3") verbatim.
  */
-function renderBentoIconGlyph(iconText?: string): string {
+function renderBentoIconGlyph(iconName?: string, iconText?: string): string {
+  if (iconName && isIconName(iconName)) {
+    return renderIconSvg(iconName, 24, "tp-icon-tray-svg");
+  }
   const map: Record<string, IconName> = {
     "✦": "sparkles",
     "⌘": "terminal",
@@ -150,7 +175,7 @@ function renderBentoGridBlock(block: BentoGridBlock): string {
 
       const iconInner = item.iconUrl
         ? `<img class="tp-icon-tray-img" src="${escapeHtml(sanitizeUrl(item.iconUrl, true))}" alt="" loading="lazy" />`
-        : renderBentoIconGlyph(item.iconText);
+        : renderBentoIconGlyph(item.iconName, item.iconText);
 
       return [
         `<${tag} class="tp-bento-card tp-tone--${item.tone} ${spanClass} tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" data-bento-card data-vt-card="${vtName}" style="view-transition-name:${vtName}"${hrefAttr}${relAttr}>`,
@@ -182,9 +207,11 @@ function renderBentoGridBlock(block: BentoGridBlock): string {
   return `<div class="tp-bento-grid tp-cols-${cols} ${tailClass}">${cards}</div>`;
 }
 
-function renderMarkdownBlock(block: MarkdownBlock): string {
+function renderMarkdownBlock(block: MarkdownBlock, ctx?: RenderBlocksContext): string {
   const { html, toc, wordCount, readingMinutes } = renderMarkdownContainerized(block.content);
   const hasToc = block.showToc && toc.length > 0;
+  const showDesktopToc = hasToc && !ctx?.suppressInlineToc;
+  const showMobileToc = hasToc && !ctx?.suppressMobileToc;
 
   const tocLinks = toc
     .map(
@@ -198,7 +225,7 @@ function renderMarkdownBlock(block: MarkdownBlock): string {
       ? `<div class="tp-article-meta"><span class="tp-chip tp-chip--secondary">${renderIconSvg("clock", 14)}<span>约 ${readingMinutes} 分钟阅读</span></span><span class="tp-chip tp-chip--surface tp-mono">${wordCount} 字</span></div>`
       : "";
 
-  const mobileToc = hasToc
+  const mobileToc = showMobileToc
     ? [
         `<div class="tp-toc-mobile" data-accordion-item>`,
         `<button type="button" class="tp-toc-mobile-trigger tp-press-morph tp-ripple-host" data-accordion-trigger data-haptic="tap" aria-expanded="false">`,
@@ -212,12 +239,12 @@ function renderMarkdownBlock(block: MarkdownBlock): string {
       ].join("")
     : "";
 
-  const desktopToc = hasToc
+  const desktopToc = showDesktopToc
     ? `<aside class="tp-toc-aside" aria-label="文章目录"><div class="tp-toc-card"><p class="tp-toc-title">${renderIconSvg("book", 14)}<span>目录导航</span></p><ul class="tp-toc-list">${tocLinks}</ul></div></aside>`
     : "";
 
   return [
-    `<div class="tp-article-shell ${hasToc ? "tp-article-shell--with-toc" : ""}">`,
+    `<div class="tp-article-shell ${showDesktopToc ? "tp-article-shell--with-toc" : ""}">`,
     `<article class="tp-card tp-card--markdown tp-tone--surface tp-glass-surface" data-stagger-item>`,
     metaBar,
     mobileToc,
@@ -240,7 +267,9 @@ function renderBookmarksBlock(block: BookmarksBlock): string {
       const iconSafe = item.iconUrl ? sanitizeUrl(item.iconUrl, true) : "";
       const iconEl = iconSafe
         ? `<img class="tp-bookmark-favicon" src="${escapeHtml(iconSafe)}" alt="" loading="lazy" />`
-        : `<span class="tp-bookmark-monogram">${escapeHtml((item.iconText || item.title.slice(0, 2)).toUpperCase())}</span>`;
+        : item.iconName && isIconName(item.iconName)
+          ? renderIconSvg(item.iconName, 20, "tp-bookmark-icon-svg")
+          : `<span class="tp-bookmark-monogram">${escapeHtml((item.iconText || item.title.slice(0, 2)).toUpperCase())}</span>`;
 
       return [
         `<a class="tp-bookmark-card tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" href="${escapeHtml(safeUrl || "#")}" target="_blank" rel="noopener noreferrer">`,
@@ -448,7 +477,112 @@ function renderSplitFeatureBlock(block: SplitFeatureBlock): string {
   ].join("");
 }
 
-export function renderBlock(block: PageBlock): string {
+function renderPostsFeedBlock(block: PostsFeedBlock, ctx?: RenderBlocksContext): string {
+  const sourcePages = (ctx?.publishedPages ?? []).filter((p) => {
+    if (p.pageType === "error_404" || p.pageType === "home") return false;
+    if (block.filterType === "post" && p.pageType !== "post") return false;
+    if (block.filterType === "page" && p.pageType !== "page") return false;
+    if (block.tagSlug) {
+      return Boolean(p.tags?.some((t) => t.slug === block.tagSlug));
+    }
+    return true;
+  });
+
+  const sorted = [...sourcePages].sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    return (b.publishedAt || b.updatedAt).localeCompare(a.publishedAt || a.updatedAt);
+  });
+
+  const limit = Math.max(1, Math.min(36, Number(block.limit) || 6));
+  const items = sorted.slice(0, limit);
+  const cols = block.columnsDesktop === 1 || block.columnsDesktop === 2 ? block.columnsDesktop : 3;
+
+  if (items.length === 0) {
+    return `<div class="tp-card tp-tone--surface tp-glass-surface"><p class="tp-card-desc">暂无已发布的匹配内容。</p></div>`;
+  }
+
+  const tagMap = new Map<string, string>();
+  for (const item of items) {
+    for (const tag of item.tags ?? []) {
+      tagMap.set(tag.slug, tag.name);
+    }
+  }
+
+  const filterBar =
+    block.showFilterChips && tagMap.size > 0
+      ? [
+          `<div class="tp-feed-filters" role="group" aria-label="按标签筛选">`,
+          `<button type="button" class="tp-feed-filter-chip tp-press-morph tp-ripple-host" data-feed-filter="all" data-active="true" data-haptic="tap">全部 (${items.length})</button>`,
+          ...[...tagMap.entries()].map(
+            ([slug, name]) =>
+              `<button type="button" class="tp-feed-filter-chip tp-press-morph tp-ripple-host" data-feed-filter="${escapeHtml(slug)}" data-active="false" data-haptic="tap"># ${escapeHtml(name)}</button>`,
+          ),
+          `</div>`,
+        ].join("")
+      : "";
+
+  const cards = items
+    .map((p, idx) => {
+      const href = `/${p.slug}`;
+      const tagSlugs = (p.tags ?? []).map((t) => t.slug).join(",");
+      const dateStr = (p.publishedAt || p.updatedAt).slice(0, 10);
+      const coverSafe = p.coverUrl ? sanitizeUrl(p.coverUrl, true) : "";
+      const metaChips = [
+        p.pinned ? `<span class="tp-chip tp-chip--primary">${renderIconSvg("pin", 13)}<span>置顶</span></span>` : "",
+        p.passwordProtected ? `<span class="tp-chip tp-chip--tertiary">${renderIconSvg("lock", 13)}<span>加密</span></span>` : "",
+        block.showDate ? `<span class="tp-chip tp-chip--secondary tp-mono">${escapeHtml(dateStr)}</span>` : "",
+      ]
+        .filter(Boolean)
+        .join("");
+
+      const tagPills = (p.tags ?? [])
+        .slice(0, 3)
+        .map((t) => `<span class="tp-feed-tag tp-mono">#${escapeHtml(t.name)}</span>`)
+        .join("");
+
+      return [
+        `<a class="tp-feed-card tp-bento-card tp-tone--surface tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-feed-card data-feed-tags="${escapeHtml(tagSlugs)}" data-haptic="tap" href="${escapeHtml(href)}">`,
+        coverSafe
+          ? `<div class="tp-feed-cover tp-media-stage"><img class="tp-feed-cover-img" src="${escapeHtml(coverSafe)}" alt="${escapeHtml(p.title)}" loading="lazy" decoding="async" /></div>`
+          : "",
+        `<div class="tp-bento-card-inner">`,
+        metaChips ? `<div class="tp-feed-meta">${metaChips}</div>` : "",
+        `<div class="tp-bento-body">`,
+        `<h3 class="tp-card-title">${escapeHtml(p.title)}</h3>`,
+        block.showExcerpt && p.excerpt ? `<p class="tp-card-desc">${escapeHtml(p.excerpt)}</p>` : "",
+        `</div>`,
+        `<div class="tp-bento-footer">`,
+        `<div class="tp-feed-tags">${tagPills}</div>`,
+        `<span class="tp-bento-arrow" data-arrow-dir="internal" aria-hidden="true">${renderIconSvg("arrow_forward", 16)}</span>`,
+        `</div>`,
+        `</div>`,
+        `</a>`,
+      ].join("");
+    })
+    .join("");
+
+  return `<div class="tp-posts-feed" data-posts-feed>${filterBar}<div class="tp-bento-grid tp-cols-${cols}">${cards}</div></div>`;
+}
+
+function renderTwoColumnSlot(slot: TwoColumnSlot, idx: number): string {
+  const md = renderMarkdownContainerized(slot.body || "");
+  return [
+    `<div class="tp-card tp-two-col-card tp-tone--${slot.tone || "surface"} tp-glass-surface" data-stagger-item data-stagger-index="${idx}">`,
+    slot.eyebrow ? `<span class="tp-eyebrow"><span class="tp-eyebrow-dot" aria-hidden="true"></span>${escapeHtml(slot.eyebrow)}</span>` : "",
+    slot.title ? `<h3 class="tp-headline-title">${escapeHtml(slot.title)}</h3>` : "",
+    slot.body ? `<div class="tp-prose tp-prose--compact">${md.html}</div>` : "",
+    slot.cta ? `<div class="tp-split-cta">${renderActionButton(slot.cta, "arrow_forward")}</div>` : "",
+    `</div>`,
+  ].join("");
+}
+
+function renderTwoColumnBlock(block: TwoColumnBlock): string {
+  const ratioKey = block.ratio === "2:1" ? "2-1" : block.ratio === "1:2" ? "1-2" : "1-1";
+  return `<div class="tp-two-col-grid tp-two-col--${ratioKey}">${renderTwoColumnSlot(block.left, 0)}${renderTwoColumnSlot(block.right, 1)}</div>`;
+}
+
+export function renderBlock(block: PageBlock, ctx?: RenderBlocksContext): string {
   if (block.visible === false) return "";
 
   let inner = "";
@@ -460,7 +594,7 @@ export function renderBlock(block: PageBlock): string {
       inner = renderBentoGridBlock(block);
       break;
     case "markdown":
-      inner = renderMarkdownBlock(block);
+      inner = renderMarkdownBlock(block, ctx);
       break;
     case "bookmarks":
       inner = renderBookmarksBlock(block);
@@ -483,6 +617,12 @@ export function renderBlock(block: PageBlock): string {
     case "split_feature":
       inner = renderSplitFeatureBlock(block);
       break;
+    case "posts_feed":
+      inner = renderPostsFeedBlock(block, ctx);
+      break;
+    case "two_column":
+      inner = renderTwoColumnBlock(block);
+      break;
   }
 
   if (!inner) return "";
@@ -492,8 +632,11 @@ export function renderBlock(block: PageBlock): string {
   return `<section id="${escapeHtml(safeId)}" class="tp-section tp-section--${width}" data-block-type="${block.type}">${renderSectionHeader(block)}${inner}</section>`;
 }
 
-export function renderPageBlocks(blocks: readonly PageBlock[]): string {
-  return blocks.map(renderBlock).filter(Boolean).join("\n");
+export function renderPageBlocks(blocks: readonly PageBlock[], ctx?: RenderBlocksContext): string {
+  return blocks
+    .map((b) => renderBlock(b, ctx))
+    .filter(Boolean)
+    .join("\n");
 }
 
 /**
@@ -515,7 +658,7 @@ export function renderDesignPreviewLabHtml(): string {
   return [
     `<section class="tp-section tp-section--wide" id="museum-lab">`,
     `<header class="tp-section-head">`,
-    `<h2 class="tp-section-title">0. Expressive 动效物理实验室（仅 /design-preview 可见）</h2>`,
+    `<h2 class="tp-section-title">0. Expressive 动效物理实验室</h2>`,
     `<p class="tp-section-sub">体验 Android 16 脉冲形变加载器、12 款钝角多边形库、可打断双弹簧对比轨道与 HCT 感知空间实时取色</p>`,
     `</header>`,
     `<div class="tp-lab-grid">`,
@@ -532,7 +675,7 @@ export function renderDesignPreviewLabHtml(): string {
     `</div>`,
     `<div class="tp-spring-lab-box">`,
     `<div class="tp-spring-lab-head">`,
-    `<strong>可打断双弹簧对比（点击轨道任意处连续打断）</strong>`,
+    `<strong>可打断双弹簧对比</strong>`,
     `<span class="tp-spring-lab-legend"><span class="tp-legend-dot tp-legend-dot--spatial"></span>Spatial 轻过冲 <span class="tp-legend-dot tp-legend-dot--effects"></span>Effects 临界 1.0</span>`,
     `</div>`,
     `<div class="tp-spring-lab-track" data-spring-lab-track data-haptic="tap" role="button" tabindex="0" aria-label="点击触发可打断弹簧测试">`,
@@ -550,11 +693,11 @@ export function renderDesignPreviewLabHtml(): string {
     `<p class="tp-card-desc">快速连续点击 Switch、分段滑块或色块，体验按压胀大、速度拉伸与 HCT 色彩空间无灰段平滑过渡。</p>`,
     `<div class="tp-lab-controls-stack">`,
     `<label class="tp-switch-row">`,
-    `<span>MD3 Expressive Switch（支持点击或左右拖动）</span>`,
+    `<span>MD3 Expressive Switch</span>`,
     `<button type="button" role="switch" aria-checked="true" class="tp-md3-switch" data-md3-switch data-haptic="switch"><span class="tp-md3-switch-track"><span class="tp-md3-switch-thumb"><span class="tp-md3-switch-icon" aria-hidden="true">${renderIconSvg("check", 14)}</span></span></span></button>`,
     `</label>`,
     `<div class="tp-slider-row" data-md3-slider data-value="64">`,
-    `<div class="tp-slider-head"><span>MD3 连续物理滑块（支持手指拖动与轻点跳转）</span><span class="tp-chip tp-chip--secondary tp-mono" data-md3-slider-val>64%</span></div>`,
+    `<div class="tp-slider-head"><span>MD3 连续物理滑块</span><span class="tp-chip tp-chip--secondary tp-mono" data-md3-slider-val>64%</span></div>`,
     `<div class="tp-md3-slider-track" data-md3-slider-track role="slider" tabindex="0" aria-label="MD3 连续物理滑块" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64">`,
     `<div class="tp-md3-slider-fill" data-md3-slider-fill></div>`,
     `<span class="tp-md3-slider-thumb" data-md3-slider-thumb></span>`,

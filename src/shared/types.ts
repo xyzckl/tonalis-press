@@ -32,15 +32,22 @@ export type WidthPreset = "narrow" | "standard" | "wide";
 export type ContainerWidthMode = "compact" | "comfort" | "wide" | "full";
 export type HeaderStyle = "floating" | "contained" | "full";
 export type FooterStyle = "simple" | "columns" | "editorial";
-export type SidebarMobileMode = "collapse" | "above" | "below" | "hidden";
+export type SidebarMobileMode = "collapse" | "above" | "below" | "strip" | "hidden";
 export type NoSidebarPreset = "editorial" | "balanced" | "showcase";
+export type PageLayoutOverride = "inherit" | "no_sidebar" | "left_only" | "right_only" | "dual";
+export type TypographyDensity = "compact" | "standard" | "relaxed";
+export type FontSourceMode = "system" | "google" | "custom";
+export type RandomWallpaperPersistence = "session" | "per_load";
 export type SidebarWidgetType =
   | "profile"
   | "announcement"
   | "nav"
   | "links"
   | "tags"
-  | "markdown";
+  | "markdown"
+  | "recent_posts"
+  | "toc"
+  | "stats";
 
 export interface SidebarLinkItem {
   label: string;
@@ -76,6 +83,7 @@ export interface HeaderConfig {
   showSiteName: boolean;
   showTagline: boolean;
   showThemeToggle: boolean;
+  showSearch?: boolean;
   ctaLabel: string;
   ctaHref: string;
   ctaExternal?: boolean;
@@ -108,10 +116,20 @@ export interface LayoutConfig {
   rightSidebar: SidebarConfig;
 }
 
+export interface ThemePresetSlot {
+  id: string;
+  name: string;
+  savedAt: string;
+  theme: Omit<ThemeConfig, "presets">;
+  layout?: LayoutConfig;
+}
+
 export interface ThemeConfig {
   wallpaperMode: WallpaperMode;
   wallpaperUrl: string;
+  randomWallpaperPersistence?: RandomWallpaperPersistence;
   dynamicExtractEnabled: boolean;
+  adaptiveContrastGuard?: boolean;
   seedColor: string;
   candidateSeeds: string[];
   variant: MonetVariant;
@@ -121,9 +139,13 @@ export interface ThemeConfig {
   wallpaperOpacity: number;
   surfaceOpacity: number;
   glassBlurPx: number;
+  density?: TypographyDensity;
+  fontMode?: FontSourceMode;
+  customFontCssUrl?: string;
   maxFps: MaxFpsSetting;
   hapticsEnabled: boolean;
   iosHapticsEnabled: boolean;
+  presets?: ThemePresetSlot[];
 }
 
 export interface NavItem {
@@ -151,6 +173,7 @@ export interface SiteSettings {
   analyticsSiteId: string;
   theme: ThemeConfig;
   layout: LayoutConfig;
+  designPreviewPublic: boolean;
   initialized: boolean;
   updatedAt: string;
 }
@@ -174,7 +197,9 @@ export type BlockType =
   | "code_card"
   | "changelog"
   | "faq"
-  | "split_feature";
+  | "split_feature"
+  | "posts_feed"
+  | "two_column";
 
 export interface CtaAction {
   label: string;
@@ -203,6 +228,7 @@ export interface BentoItem {
   description: string;
   href: string;
   external?: boolean;
+  iconName?: string;
   iconText?: string;
   iconUrl?: string;
   iconShape: ExpressiveShape;
@@ -231,6 +257,7 @@ export interface BookmarkItem {
   url: string;
   domain?: string;
   description: string;
+  iconName?: string;
   iconUrl?: string;
   iconText?: string;
   badge?: string;
@@ -323,6 +350,32 @@ export interface SplitFeatureBlock extends BaseBlock {
   tone: "surface" | "primary" | "secondary" | "tertiary";
 }
 
+export interface PostsFeedBlock extends BaseBlock {
+  type: "posts_feed";
+  filterType: "all" | "post" | "page";
+  tagSlug?: string;
+  limit: number;
+  columnsDesktop: 1 | 2 | 3;
+  showFilterChips: boolean;
+  showExcerpt: boolean;
+  showDate: boolean;
+}
+
+export interface TwoColumnSlot {
+  title: string;
+  eyebrow?: string;
+  body: string;
+  tone: ContainerTone;
+  cta?: CtaAction;
+}
+
+export interface TwoColumnBlock extends BaseBlock {
+  type: "two_column";
+  ratio: "1:1" | "2:1" | "1:2";
+  left: TwoColumnSlot;
+  right: TwoColumnSlot;
+}
+
 export type PageBlock =
   | HeroBlock
   | BentoGridBlock
@@ -333,7 +386,9 @@ export type PageBlock =
   | CodeCardBlock
   | ChangelogBlock
   | FaqBlock
-  | SplitFeatureBlock;
+  | SplitFeatureBlock
+  | PostsFeedBlock
+  | TwoColumnBlock;
 
 export type PageType = "home" | "page" | "post" | "error_404";
 export type PageStatus = "draft" | "published" | "archived";
@@ -355,6 +410,40 @@ export interface PageRecord {
   publishedAt: string | null;
   updatedAt: string;
   tags?: Taxonomy[];
+  layoutOverride?: PageLayoutOverride;
+  pinned?: boolean;
+  scheduledAt?: string | null;
+  passwordProtected?: boolean;
+}
+
+export interface MediaAsset {
+  id: string;
+  url: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  source: "r2" | "external";
+  createdAt: string;
+}
+
+export interface DailyStatRow {
+  day: string;
+  views: number;
+}
+
+export interface SiteStatsSummary {
+  totalViews7d: number;
+  totalViews30d: number;
+  daily: DailyStatRow[];
+  topPaths: Array<{ path: string; views: number }>;
+}
+
+export interface SearchHit {
+  type: "page" | "tag";
+  title: string;
+  subtitle: string;
+  href: string;
+  badge?: string;
 }
 
 export interface PageRevision {
@@ -460,7 +549,9 @@ export interface SiteExportBundle {
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   wallpaperMode: "solid",
   wallpaperUrl: "",
+  randomWallpaperPersistence: "session",
   dynamicExtractEnabled: true,
+  adaptiveContrastGuard: true,
   seedColor: "#4f639a",
   candidateSeeds: ["#4f639a", "#3d6657", "#7d5260", "#6750a4"],
   variant: "expressive",
@@ -470,9 +561,13 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   wallpaperOpacity: 1,
   surfaceOpacity: 0.9,
   glassBlurPx: 18,
+  density: "standard",
+  fontMode: "system",
+  customFontCssUrl: "",
   maxFps: "unlimited",
   hapticsEnabled: true,
   iosHapticsEnabled: true,
+  presets: [],
 };
 
 export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
@@ -486,6 +581,7 @@ export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
     showSiteName: true,
     showTagline: false,
     showThemeToggle: true,
+    showSearch: true,
     ctaLabel: "",
     ctaHref: "",
     ctaExternal: false,
@@ -569,6 +665,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   analyticsSiteId: "",
   theme: DEFAULT_THEME_CONFIG,
   layout: DEFAULT_LAYOUT_CONFIG,
+  designPreviewPublic: true,
   initialized: false,
   updatedAt: new Date(0).toISOString(),
 };

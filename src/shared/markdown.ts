@@ -18,6 +18,8 @@ export interface TocHeading {
   level: 2 | 3;
 }
 
+export type TocEntry = TocHeading;
+
 export interface RenderedMarkdown {
   html: string;
   toc: TocHeading[];

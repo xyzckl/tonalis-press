@@ -457,6 +457,54 @@
   display: none;
 }
 
+.tp-sidebar-mobile-strip {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.tp-sidebar-mobile-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tp-sidebar-mobile-strip > .tp-widget-card {
+  flex: 0 0 min(280px, 78vw);
+  scroll-snap-align: start;
+}
+
+.tp-widget-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+}
+
+.tp-widget-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px;
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.42);
+}
+
+.tp-widget-stat-val {
+  font-size: 1.12rem;
+  font-weight: 780;
+  line-height: 1.2;
+  color: var(--md-sys-color-primary);
+}
+
+.tp-widget-stat-label {
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
 .tp-sidebar-mobile-drawer {
   border-radius: var(--tp-radius-md);
   background-color: var(--md-sys-color-surface-container-low);
@@ -598,8 +646,11 @@
   line-height: 1.6;
 }
 
-/* Desktop Flanking Sidebars (>= 1100px) */
-@media (min-width: 1100px) {
+/* Progressive Desktop Flanking Sidebars:
+ * - >= 960px & < 1280px: 2-column anti-squish (single sidebar flanks main; dual sidebar keeps right flanking + left degrades cleanly)
+ * - >= 1280px: Full 3-column workspace (left + main + right)
+ */
+@media (min-width: 960px) {
   .tp-workspace {
     display: grid;
     align-items: start;
@@ -618,11 +669,18 @@
     grid-template-columns: minmax(0, var(--tp-main-max, 900px)) minmax(210px, var(--tp-right-w, 264px));
   }
 
+  /* 960px–1279px anti-squish 2-column for dual-sidebar pages: right flanks main, left sits cleanly above/below in grid row */
   .tp-workspace[data-has-left="true"][data-has-right="true"] {
-    grid-template-columns:
-      minmax(210px, var(--tp-left-w, 252px))
-      minmax(0, var(--tp-main-max, 820px))
-      minmax(210px, var(--tp-right-w, 264px));
+    grid-template-columns: minmax(0, var(--tp-main-max, 840px)) minmax(210px, var(--tp-right-w, 264px));
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left {
+    grid-column: 1 / -1;
+    max-width: calc(var(--tp-main-max, 840px) + var(--tp-right-w, 264px) + 24px);
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left.tp-sidebar--mobile-hidden {
+    display: none;
   }
 
   .tp-main,
@@ -631,43 +689,178 @@
     order: 0;
   }
 
-  .tp-sidebar {
+  .tp-workspace[data-has-left="true"][data-has-right="false"] > .tp-sidebar--left,
+  .tp-workspace[data-has-right="true"] > .tp-sidebar--right {
     max-width: none;
     margin-inline: 0;
     order: 0 !important;
     display: block !important;
   }
 
-  .tp-sidebar--sticky {
+  .tp-workspace[data-has-left="true"][data-has-right="false"] > .tp-sidebar--left.tp-sidebar--sticky,
+  .tp-workspace[data-has-right="true"] > .tp-sidebar--right.tp-sidebar--sticky {
     position: sticky;
     top: calc(86px + env(safe-area-inset-top));
   }
 
-  .tp-sidebar-mobile-drawer {
+  .tp-workspace[data-has-left="true"][data-has-right="false"] > .tp-sidebar--left .tp-sidebar-mobile-drawer,
+  .tp-workspace[data-has-left="true"][data-has-right="false"] > .tp-sidebar--left .tp-sidebar-mobile-strip,
+  .tp-workspace[data-has-right="true"] > .tp-sidebar--right .tp-sidebar-mobile-drawer,
+  .tp-workspace[data-has-right="true"] > .tp-sidebar--right .tp-sidebar-mobile-strip {
     display: none;
   }
 
-  .tp-sidebar-desktop-stack {
+  .tp-workspace[data-has-left="true"][data-has-right="false"] > .tp-sidebar--left .tp-sidebar-desktop-stack,
+  .tp-workspace[data-has-right="true"] > .tp-sidebar--right .tp-sidebar-desktop-stack {
     display: flex;
   }
 }
 
-@media (min-width: 1100px) and (max-width: 1399px) {
+@media (min-width: 1280px) {
   .tp-workspace[data-has-left="true"][data-has-right="true"] {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns:
+      minmax(210px, var(--tp-left-w, 252px))
+      minmax(0, var(--tp-main-max, 840px))
+      minmax(210px, var(--tp-right-w, 264px));
   }
 
-  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar-mobile-drawer {
-    display: block;
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left {
+    grid-column: auto;
+    max-width: none;
+    margin-inline: 0;
+    order: 0 !important;
+    display: block !important;
   }
 
-  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar-desktop-stack {
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left.tp-sidebar--sticky {
+    position: sticky;
+    top: calc(86px + env(safe-area-inset-top));
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left .tp-sidebar-mobile-drawer,
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left .tp-sidebar-mobile-strip {
     display: none;
   }
 
-  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar--sticky {
-    position: static;
+  .tp-workspace[data-has-left="true"][data-has-right="true"] > .tp-sidebar--left .tp-sidebar-desktop-stack {
+    display: flex;
+  }
+}
+
+/* Floating Back-to-Top MD3 Expressive FAB */
+.tp-fab-top {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 45;
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  --tp-state-rgb: var(--md-sys-color-on-primary-container-rgb);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 18px, 0) scale(0.84);
+  transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.tp-fab-top[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(var(--tp-press-scale, 1));
+}
+
+/* ==========================================================================
+ * Universal Expressive Page Preloader (Matches Admin ExpressiveLoadingSpinner)
+ * Waits for wallpaper, Monet extraction, fonts, and external images before reveal.
+ * Fully unmounted (display: none) once revealed for Safari 26 Liquid Glass compliance.
+ * ========================================================================== */
+@keyframes tp-preloader-fallback-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tp-page-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  will-change: opacity, transform;
+}
+
+.tp-page-preloader::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      62% 52% at 18% 16%,
+      rgba(var(--md-sys-color-primary-container-rgb), 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      52% 46% at 84% 82%,
+      rgba(var(--md-sys-color-tertiary-container-rgb), 0.36),
+      transparent 72%
+    );
+}
+
+.tp-page-preloader > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tp-page-preloader[data-state="hidden"] {
+  display: none;
+  pointer-events: none;
+}
+
+.tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
+  animation: tp-preloader-fallback-spin 4.2s linear infinite;
+}
+
+.tp-page-preloader-label {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 550;
+  color: var(--md-sys-color-on-surface-variant);
+  letter-spacing: 0.01em;
+}
+
+html[data-page-ready="false"] .tp-page-shell {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+
+html[data-page-ready="true"] .tp-page-shell {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.34s cubic-bezier(0.2, 0, 0, 1), transform 0.38s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
+    animation: none;
+  }
+  html[data-page-ready="true"] .tp-page-shell {
+    transition: none;
   }
 }
 
