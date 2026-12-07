@@ -1,0 +1,418 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  extractCandidateSeedsFromRgba,
+  generateMd3Tokens,
+  generateThemeCssBlock,
+} from "../src/shared/monet";
+import {
+  EXPRESSIVE_SHAPES,
+  getShapeClipPath,
+  getShapePath,
+  getShapePoints,
+  interpolateShapePoints,
+  pointsToSvgPath,
+} from "../src/shared/shapes";
+import {
+  sanitizeUrl,
+  validateExternalHttpsUrl,
+  validateSlug,
+  validateVerificationPath,
+} from "../src/shared/validation";
+import { renderMarkdownContainerized } from "../src/shared/markdown";
+import { SPRING_PRESETS, SpringAnimator } from "../src/client/engine/spring";
+import {
+  createSessionToken,
+  evaluateAccessRules,
+  timingSafeStringEqual,
+  verifyCsrfOrigin,
+  verifySessionToken,
+} from "../src/worker/security";
+import {
+  collectSitemapEntries,
+  renderRobotsTxt,
+  renderRssXml,
+  renderSitemapIndexXml,
+  renderSitemapXml,
+  shouldUseSitemapIndex,
+} from "../src/worker/seo";
+import { renderDynamicOgSvg } from "../src/worker/og";
+import {
+  DEFAULT_SITE_SETTINGS,
+  DEFAULT_THEME_CONFIG,
+  type AccessRule,
+  type PageRecord,
+} from "../src/shared/types";
+
+describe("Monet Official HCT Dynamic Color Engine", () => {
+  it("computes continuous 360-degree distinct MD3 token palettes without fixed palette snapping", () => {
+    const a = generateMd3Tokens("#2b6cb0", "expressive", false, 0);
+    const b = generateMd3Tokens("#2e7d32", "expressive", false, 0);
+    const c = generateMd3Tokens("#b84a27", "fidelity", true, 0.5);
+
+    expect(Object.keys(a).length).toBeGreaterThanOrEqual(55);
+    expect(a["--md-sys-color-primary"]).not.toBe(b["--md-sys-color-primary"]);
+    expect(a["--md-sys-color-surface"]).not.toBe(c["--md-sys-color-surface"]);
+    expect(a["--md-sys-color-surface-container-low"]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(a["--md-sys-color-surface-rgb"]).toMatch(/^\d+, \d+, \d+$/);
+  });
+
+  it("quantizes real RGBA pixels via QuantizerCelebi + Score.score into distinct candidate seeds", () => {
+    // 16x16 image split into vibrant teal, warm coral, and royal indigo blocks
+    const rgba = new Uint8ClampedArray(16 * 16 * 4);
+    for (let i = 0; i < 16 * 16; i++) {
+      const base = i * 4;
+      if (i < 90) {
+        rgba[base] = 24;
+        rgba[base + 1] = 158;
+        rgba[base + 2] = 132;
+      } else if (i < 180) {
+        rgba[base] = 216;
+        rgba[base + 1] = 88;
+        rgba[base + 2] = 64;
+      } else {
+        rgba[base] = 74;
+        rgba[base + 1] = 92;
+        rgba[base + 2] = 205;
+      }
+      rgba[base + 3] = 255;
+    }
+
+    const candidates = extractCandidateSeedsFromRgba(rgba, 4);
+    expect(candidates.length).toBeGreaterThanOrEqual(2);
+    for (const hex of candidates) {
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("generates SSR theme CSS block with both light and dark Monet token sets", () => {
+    const css = generateThemeCssBlock(DEFAULT_THEME_CONFIG);
+    expect(css).toContain(':root[data-theme="light"]');
+    expect(css).toContain(':root[data-theme="dark"]');
+    expect(css).toContain("--md-sys-color-primary:");
+    expect(css).toContain("--tp-wallpaper-brightness:");
+  });
+});
+
+describe("Expressive SVG Polygon Library", () => {
+  it("generates valid closed cubic Bezier paths & unit clipPaths for all 7 shapes", () => {
+    for (const shape of EXPRESSIVE_SHAPES) {
+      const path = getShapePath(shape);
+      const clip = getShapeClipPath(shape);
+      expect(path.startsWith("M ")).toBe(true);
+      expect(path.endsWith(" Z")).toBe(true);
+      expect(clip.startsWith("M ")).toBe(true);
+      expect(clip.endsWith(" Z")).toBe(true);
+      expect(path).not.toContain("NaN");
+    }
+  });
+
+  it("smoothly interpolates between any two polygon shapes mid-flight", () => {
+    const a = getShapePoints("soft-burst");
+    const b = getShapePoints("cookie-12");
+    const mid = interpolateShapePoints(a, b, 0.37);
+    expect(mid.length).toBe(a.length);
+    const d = pointsToSvgPath(mid, 1);
+    expect(d).not.toContain("NaN");
+  });
+});
+
+describe("Continuous Interruptible Dual-Spring Physics Engine", () => {
+  it("preserves instantaneous velocity on mid-flight reversal without jumping or zeroing velocity", () => {
+    const spring = new SpringAnimator({
+      initial: 0,
+      config: SPRING_PRESETS.spatialDefault,
+      respectReducedMotion: false,
+    });
+    spring.target = 100;
+
+    // Advance 6 frames (~100ms) so spring is moving fast toward 100
+    for (let i = 0; i < 6; i++) {
+      spring.step(1 / 60);
+    }
+    const midPos = spring.position;
+    const midVel = spring.velocity;
+    expect(midPos).toBeGreaterThan(10);
+    expect(midPos).toBeLessThan(100);
+    expect(midVel).toBeGreaterThan(0);
+
+    // Reverse target back to 0 mid-flight — must NOT reset position or zero velocity!
+    spring.target = 0;
+    expect(spring.position).toBe(midPos);
+    expect(spring.velocity).toBe(midVel);
+
+    // Next step continues forward slightly by inertia before decelerating and turning back
+    spring.step(1 / 120);
+    expect(spring.velocity).toBeLessThan(midVel);
+
+    // Settles cleanly at 0
+    for (let i = 0; i < 120; i++) {
+      if (spring.step(1 / 60)) break;
+    }
+    expect(spring.position).toBe(0);
+    expect(spring.velocity).toBe(0);
+  });
+
+  it("enforces zero overshoot on critically damped Effects Spring (dampingRatio = 1.0)", () => {
+    const spring = new SpringAnimator({
+      initial: 0,
+      config: SPRING_PRESETS.effectsDefault,
+      respectReducedMotion: false,
+    });
+    spring.target = 1;
+    let maxVal = 0;
+    for (let i = 0; i < 120; i++) {
+      const done = spring.step(1 / 60);
+      if (spring.position > maxVal) maxVal = spring.position;
+      if (done) break;
+    }
+    expect(maxVal).toBeLessThanOrEqual(1.0005);
+    expect(spring.position).toBe(1);
+  });
+});
+
+describe("Security, Validation, XSS, SSRF & Access Rules", () => {
+  it("enforces slug allowlist and blocks reserved system routes", () => {
+    expect(validateSlug("my-release").valid).toBe(true);
+    expect(validateSlug("projects/tonalis-v2").valid).toBe(true);
+    expect(validateSlug("admin").valid).toBe(false);
+    expect(validateSlug("admin/settings").valid).toBe(false);
+    expect(validateSlug("api/v1").valid).toBe(false);
+    expect(validateSlug("sitemap.xml").valid).toBe(false);
+    expect(validateSlug("robots.txt").valid).toBe(false);
+    expect(validateSlug("rss.xml").valid).toBe(false);
+    expect(validateSlug("setup").valid).toBe(false);
+    expect(validateSlug("bad slug!").valid).toBe(false);
+    expect(validateSlug("home", { allowSpecial: true }).valid).toBe(true);
+  });
+
+  it("blocks SSRF targets including private IPs, metadata IPs, loopback, http, and numeric IP obfuscation", () => {
+    expect(validateExternalHttpsUrl("https://images.unsplash.com/photo.jpg").valid).toBe(true);
+    expect(validateExternalHttpsUrl("http://example.com/a.png").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://localhost/secret").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://127.0.0.1/test").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://169.254.169.254/latest/meta-data").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://10.0.0.5/internal").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://192.168.1.1/router").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://[::1]/local").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://2130706433/").valid).toBe(false);
+    expect(validateExternalHttpsUrl("https://service.internal/api").valid).toBe(false);
+  });
+
+  it("sanitizes dangerous URLs and Markdown XSS payloads while auto-containerizing valid elements", () => {
+    expect(sanitizeUrl("javascript:alert(1)")).toBe("");
+    expect(sanitizeUrl("data:text/html,<script>alert(1)</script>")).toBe("");
+    expect(sanitizeUrl("//evil.com/phish")).toBe("");
+    expect(sanitizeUrl("/valid-path")).toBe("/valid-path");
+
+    const md = [
+      "## Safe Section",
+      "",
+      '<script>alert("xss")</script>',
+      '<img src=x onerror="alert(1)">',
+      "",
+      "[Click me](javascript:alert(1))",
+      "",
+      "![Demo](/og/home.svg)",
+      "",
+      "[MD3](https://m3.material.io)",
+      "",
+      "> [!WARNING] Stay safe",
+    ].join("\n");
+
+    const { html, toc } = renderMarkdownContainerized(md);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("onerror=");
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("tp-md-media");
+    expect(html).toContain("tp-md-link-card");
+    expect(html).toContain("tp-md-callout--warning");
+    expect(toc).toHaveLength(1);
+    expect(toc[0]?.text).toBe("Safe Section");
+  });
+
+  it("verifies constant-time passwords, HMAC-SHA256 sessions, and CSRF origins", async () => {
+    expect(await timingSafeStringEqual("s3cr3t!", "s3cr3t!")).toBe(true);
+    expect(await timingSafeStringEqual("s3cr3t!", "wrong")).toBe(false);
+
+    const token = await createSessionToken("super-secret-signing-key");
+    expect(await verifySessionToken(token, "super-secret-signing-key")).toBe(true);
+    expect(await verifySessionToken(`${token}tampered`, "super-secret-signing-key")).toBe(false);
+    expect(await verifySessionToken(token, "other-key")).toBe(false);
+
+    const okReq = new Request("https://site.example/api/admin/pages", {
+      method: "POST",
+      headers: { Origin: "https://site.example" },
+    });
+    const badReq = new Request("https://site.example/api/admin/pages", {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(verifyCsrfOrigin(okReq)).toBe(true);
+    expect(verifyCsrfOrigin(badReq)).toBe(false);
+    expect(validateVerificationPath("/BingSiteAuth.xml")).toBe(true);
+    expect(validateVerificationPath("/admin")).toBe(false);
+  });
+
+  it("evaluates dynamic Edge Access Control rules in priority order", () => {
+    const rules: AccessRule[] = [
+      {
+        id: "r2",
+        name: "Block Country",
+        enabled: true,
+        matchTarget: "country",
+        matchMode: "equals",
+        pattern: "XX",
+        action: "status_403",
+        actionValue: "",
+        priority: 20,
+        updatedAt: "",
+      },
+      {
+        id: "r1",
+        name: "Block Scraper UA",
+        enabled: true,
+        matchTarget: "user_agent",
+        matchMode: "regex",
+        pattern: "BadScraper|EvilBot",
+        action: "custom_404",
+        actionValue: "",
+        priority: 10,
+        updatedAt: "",
+      },
+    ];
+
+    const matched = evaluateAccessRules(rules, {
+      userAgent: "Mozilla/5.0 EvilBot/1.0",
+      clientHints: "",
+      country: "XX",
+      asn: "12345",
+    });
+    expect(matched?.id).toBe("r1");
+    expect(matched?.action).toBe("custom_404");
+
+    const clean = evaluateAccessRules(rules, {
+      userAgent: "Mozilla/5.0 Chrome/130",
+      clientHints: "",
+      country: "US",
+      asn: "13335",
+    });
+    expect(clean).toBeNull();
+  });
+});
+
+describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
+  it("generates compliant sitemap.xml, sitemap-index.xml, robots.txt, rss.xml, and dynamic SVG OG card", () => {
+    const pages: PageRecord[] = [
+      {
+        id: "p1",
+        slug: "home",
+        pageType: "home",
+        title: "Home",
+        excerpt: "Welcome",
+        coverUrl: "",
+        blocks: [],
+        seoTitle: "",
+        seoDescription: "",
+        ogImage: "",
+        noindex: false,
+        status: "published",
+        sortOrder: 0,
+        publishedAt: "2026-12-07T00:00:00Z",
+        updatedAt: "2026-12-07T00:00:00Z",
+      },
+      {
+        id: "p2",
+        slug: "draft-post",
+        pageType: "post",
+        title: "Draft",
+        excerpt: "",
+        coverUrl: "",
+        blocks: [],
+        seoTitle: "",
+        seoDescription: "",
+        ogImage: "",
+        noindex: false,
+        status: "draft",
+        sortOrder: 1,
+        publishedAt: null,
+        updatedAt: "2026-12-07T00:00:00Z",
+      },
+      {
+        id: "p3",
+        slug: "error-404",
+        pageType: "error_404",
+        title: "404",
+        excerpt: "",
+        coverUrl: "",
+        blocks: [],
+        seoTitle: "",
+        seoDescription: "",
+        ogImage: "",
+        noindex: true,
+        status: "published",
+        sortOrder: 99,
+        publishedAt: null,
+        updatedAt: "2026-12-07T00:00:00Z",
+      },
+    ];
+
+    const entries = collectSitemapEntries("https://demo.example", pages, []);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.loc).toBe("https://demo.example/");
+
+    const sitemapXml = renderSitemapXml(entries);
+    expect(sitemapXml).toContain("<loc>https://demo.example/</loc>");
+    expect(sitemapXml).not.toContain("draft-post");
+    expect(sitemapXml).not.toContain("error-404");
+
+    expect(shouldUseSitemapIndex(1001)).toBe(true);
+    const indexXml = renderSitemapIndexXml("https://demo.example", 2500);
+    expect(indexXml).toContain("sitemap-3.xml");
+
+    const robotsInit = renderRobotsTxt("https://demo.example", true);
+    expect(robotsInit).toContain("Disallow: /admin");
+    expect(robotsInit).toContain("Sitemap: https://demo.example/sitemap.xml");
+    expect(renderRobotsTxt("https://demo.example", false)).toContain("Disallow: /");
+
+    const rss = renderRssXml("https://demo.example", DEFAULT_SITE_SETTINGS, pages);
+    expect(rss).toContain("<rss version=\"2.0\"");
+    expect(rss).toContain("<title>Home</title>");
+
+    const ogSvg = renderDynamicOgSvg({
+      title: "Tonalis Press",
+      subtitle: "Material Design 3 Expressive",
+      siteName: "Tonalis Press",
+      settings: DEFAULT_SITE_SETTINGS,
+    });
+    expect(ogSvg).toContain("<svg");
+    expect(ogSvg).toContain("width=\"1200\" height=\"630\"");
+  });
+
+  it("enforces zero hardcoded #hex colors, zero dense/masonry, and Safari 26 wallpaper compliance in CSS", () => {
+    const cssFiles = [
+      "src/styles/tokens.css",
+      "src/styles/layout.css",
+      "src/styles/containers.css",
+      "src/admin/admin.css",
+    ];
+    for (const rel of cssFiles) {
+      const content = readFileSync(resolve(process.cwd(), rel), "utf8");
+      // Strip CSS comments before checking
+      const noComments = content.replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(noComments).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(noComments).not.toMatch(/grid-auto-flow\s*:\s*dense/i);
+      expect(noComments).not.toMatch(/column-count\s*:/i);
+    }
+
+    const layoutCss = readFileSync(resolve(process.cwd(), "src/styles/layout.css"), "utf8");
+    expect(layoutCss).toContain("height: calc(100lvh + 180px)");
+    expect(layoutCss).toContain("top: -60px");
+    expect(layoutCss).toContain("bottom: auto");
+
+    const wranglerConfig = readFileSync(resolve(process.cwd(), "wrangler.jsonc"), "utf8");
+    expect(wranglerConfig).toContain('"name": "tonalis-press"');
+    expect(wranglerConfig).toContain("00000000-0000-0000-0000-000000000000");
+  });
+});

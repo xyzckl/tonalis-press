@@ -1,0 +1,23 @@
+# Dependencies & workspace-local caches
+node_modules/
+.cache/
+.npmrc
+.wrangler/
+dist/
+build/
+
+# Environment & local secrets (never commit!)
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Generated types & build artifacts
+worker-configuration.d.ts
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

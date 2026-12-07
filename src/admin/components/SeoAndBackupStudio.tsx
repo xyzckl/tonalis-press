@@ -1,0 +1,449 @@
+import React, { useState } from "react";
+import type {
+  ExpressiveShape,
+  NavItem,
+  RedirectRule,
+  SiteSettings,
+  Taxonomy,
+  VerificationFile,
+} from "../../shared/types";
+import { adminApi } from "../api";
+import { ShapeSelector } from "./Md3Controls";
+
+export function SeoAndBackupStudio({
+  settings,
+  taxonomies,
+  redirects,
+  verificationFiles,
+  onSettingsSaved,
+  onReload,
+  onToast,
+}: {
+  settings: SiteSettings;
+  taxonomies: Taxonomy[];
+  redirects: RedirectRule[];
+  verificationFiles: VerificationFile[];
+  onSettingsSaved: (next: SiteSettings) => void;
+  onReload: () => Promise<void>;
+  onToast: (msg: string) => void;
+}) {
+  const [draft, setDraft] = useState<SiteSettings>(() => structuredClone(settings));
+  const [saving, setSaving] = useState(false);
+
+  // Taxonomy form
+  const [taxName, setTaxName] = useState("");
+  const [taxSlug, setTaxSlug] = useState("");
+
+  // Redirect form
+  const [redFrom, setRedFrom] = useState("");
+  const [redTo, setRedTo] = useState("");
+  const [redCode, setRedCode] = useState<301 | 302>(301);
+
+  // Verification file form
+  const [verPath, setVerPath] = useState("");
+  const [verContent, setVerContent] = useState("");
+  const [verType, setVerType] = useState("text/plain; charset=utf-8");
+
+  const handleSaveSite = async () => {
+    setSaving(true);
+    try {
+      const res = await adminApi.saveSettings({
+        siteName: draft.siteName,
+        siteTagline: draft.siteTagline,
+        siteUrl: draft.siteUrl,
+        logoUrl: draft.logoUrl,
+        logoShape: draft.logoShape,
+        defaultSeoTitle: draft.defaultSeoTitle,
+        defaultSeoDescription: draft.defaultSeoDescription,
+        defaultOgImage: draft.defaultOgImage,
+        navItems: draft.navItems,
+        footerText: draft.footerText,
+        indexNowKey: draft.indexNowKey,
+        analyticsDomain: draft.analyticsDomain,
+        analyticsSiteId: draft.analyticsSiteId,
+      });
+      onSettingsSaved(res.settings);
+      onToast("站点信息、导航与 SEO 配置已保存");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateNav = (idx: number, next: NavItem) => {
+    const items = [...draft.navItems];
+    items[idx] = next;
+    setDraft({ ...draft, navItems: items });
+  };
+
+  return (
+    <div className="adm-container">
+      <div className="adm-topbar">
+        <h2 className="adm-topbar-title">站点配置、SEO、重定向与数据主权备份</h2>
+        <button
+          type="button"
+          className="tp-btn tp-btn--filled tp-btn--sm"
+          disabled={saving}
+          onClick={handleSaveSite}
+        >
+          {saving ? "保存中..." : "保存站点配置"}
+        </button>
+      </div>
+
+      {/* Site Identity & SEO */}
+      <div className="adm-card">
+        <h3 className="tp-card-title">站点身份、全局 SEO 与 IndexNow</h3>
+        <div className="adm-field-grid adm-field-grid--2">
+          <label className="adm-field">
+            <span className="adm-label">站点名称</span>
+            <input
+              className="adm-input"
+              value={draft.siteName}
+              onChange={(e) => setDraft({ ...draft, siteName: e.target.value })}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">主域名 (https://...)</span>
+            <input
+              className="adm-input tp-mono"
+              value={draft.siteUrl}
+              onChange={(e) => setDraft({ ...draft, siteUrl: e.target.value })}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">默认 SEO 标题</span>
+            <input
+              className="adm-input"
+              value={draft.defaultSeoTitle}
+              onChange={(e) => setDraft({ ...draft, defaultSeoTitle: e.target.value })}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">Logo URL（可选）</span>
+            <input
+              className="adm-input"
+              value={draft.logoUrl}
+              onChange={(e) => setDraft({ ...draft, logoUrl: e.target.value })}
+            />
+          </label>
+        </div>
+
+        <label className="adm-field">
+          <span className="adm-label">默认 SEO 描述</span>
+          <input
+            className="adm-input"
+            value={draft.defaultSeoDescription}
+            onChange={(e) => setDraft({ ...draft, defaultSeoDescription: e.target.value })}
+          />
+        </label>
+
+        <div className="adm-field">
+          <span className="adm-label">顶栏 Logo 钝角形状</span>
+          <ShapeSelector
+            value={draft.logoShape}
+            onChange={(s) => setDraft({ ...draft, logoShape: s as ExpressiveShape })}
+          />
+        </div>
+
+        <div className="adm-field-grid adm-field-grid--2">
+          <label className="adm-field">
+            <span className="adm-label">IndexNow 密钥（发布页面自动异步推送 Bing/Yandex）</span>
+            <input
+              className="adm-input tp-mono"
+              placeholder="例如 32 位十六进制字符串"
+              value={draft.indexNowKey}
+              onChange={(e) => setDraft({ ...draft, indexNowKey: e.target.value })}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">页脚声明</span>
+            <input
+              className="adm-input"
+              value={draft.footerText}
+              onChange={(e) => setDraft({ ...draft, footerText: e.target.value })}
+            />
+          </label>
+        </div>
+
+        <div className="adm-field-grid adm-field-grid--2">
+          <label className="adm-field">
+            <span className="adm-label">结构化统计域名（可选，受严格 CSP 保护，不注入任意 HTML）</span>
+            <input
+              className="adm-input tp-mono"
+              placeholder="例如 plausible.io"
+              value={draft.analyticsDomain}
+              onChange={(e) => setDraft({ ...draft, analyticsDomain: e.target.value })}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-label">统计站点标识 (data-domain)</span>
+            <input
+              className="adm-input tp-mono"
+              placeholder="example.com"
+              value={draft.analyticsSiteId}
+              onChange={(e) => setDraft({ ...draft, analyticsSiteId: e.target.value })}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Navigation Menu Editor */}
+      <div className="adm-card">
+        <div className="adm-row adm-row--between">
+          <h3 className="tp-card-title">顶栏导航菜单</h3>
+          <button
+            type="button"
+            className="adm-icon-chip-btn"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                navItems: [
+                  ...draft.navItems,
+                  { id: crypto.randomUUID(), label: "新入口", href: "/", visible: true },
+                ],
+              })
+            }
+          >
+            + 添加导航项
+          </button>
+        </div>
+        {draft.navItems.map((item, idx) => (
+          <div key={item.id} className="adm-row">
+            <input
+              className="adm-input"
+              style={{ flex: "1 1 130px" }}
+              value={item.label}
+              onChange={(e) => updateNav(idx, { ...item, label: e.target.value })}
+            />
+            <input
+              className="adm-input tp-mono"
+              style={{ flex: "2 1 170px" }}
+              value={item.href}
+              onChange={(e) => updateNav(idx, { ...item, href: e.target.value })}
+            />
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => updateNav(idx, { ...item, visible: !item.visible })}
+            >
+              {item.visible ? "显示" : "隐藏"}
+            </button>
+            <button
+              type="button"
+              className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  navItems: draft.navItems.filter((_, i) => i !== idx),
+                })
+              }
+            >
+              删
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Taxonomies */}
+      <div className="adm-card">
+        <h3 className="tp-card-title">分类标签（自动生成 /tags/:slug 聚合页）</h3>
+        <div className="adm-row">
+          <input
+            className="adm-input"
+            style={{ flex: 1 }}
+            placeholder="标签名称（如：开源项目）"
+            value={taxName}
+            onChange={(e) => setTaxName(e.target.value)}
+          />
+          <input
+            className="adm-input tp-mono"
+            style={{ flex: 1 }}
+            placeholder="路径 slug（如：open-source）"
+            value={taxSlug}
+            onChange={(e) => setTaxSlug(e.target.value)}
+          />
+          <button
+            type="button"
+            className="tp-btn tp-btn--tonal tp-btn--sm"
+            onClick={async () => {
+              try {
+                await adminApi.saveTaxonomy({ name: taxName, slug: taxSlug });
+                setTaxName("");
+                setTaxSlug("");
+                await onReload();
+                onToast("标签已添加");
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : "添加失败");
+              }
+            }}
+          >
+            添加标签
+          </button>
+        </div>
+        <div className="adm-row">
+          {taxonomies.map((t) => (
+            <span key={t.id} className="tp-chip tp-chip--secondary">
+              #{t.name} ({t.slug})
+              <button
+                type="button"
+                style={{ border: 0, background: "transparent", cursor: "pointer", marginLeft: 4 }}
+                onClick={async () => {
+                  await adminApi.deleteTaxonomy(t.id);
+                  await onReload();
+                }}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* 301 Redirects */}
+      <div className="adm-card">
+        <h3 className="tp-card-title">旧路径 301 / 302 重定向管理</h3>
+        <div className="adm-row">
+          <input
+            className="adm-input tp-mono"
+            style={{ flex: 1 }}
+            placeholder="旧路径 (如 /old-blog)"
+            value={redFrom}
+            onChange={(e) => setRedFrom(e.target.value)}
+          />
+          <input
+            className="adm-input tp-mono"
+            style={{ flex: 1 }}
+            placeholder="目标路径或 URL (如 /new-page)"
+            value={redTo}
+            onChange={(e) => setRedTo(e.target.value)}
+          />
+          <select
+            className="adm-select"
+            style={{ width: 96 }}
+            value={redCode}
+            onChange={(e) => setRedCode(Number(e.target.value) as 301 | 302)}
+          >
+            <option value={301}>301</option>
+            <option value={302}>302</option>
+          </select>
+          <button
+            type="button"
+            className="tp-btn tp-btn--tonal tp-btn--sm"
+            onClick={async () => {
+              try {
+                await adminApi.saveRedirect({ fromPath: redFrom, toPath: redTo, statusCode: redCode });
+                setRedFrom("");
+                setRedTo("");
+                await onReload();
+                onToast("重定向规则已保存");
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : "保存失败");
+              }
+            }}
+          >
+            添加
+          </button>
+        </div>
+        {redirects.map((r) => (
+          <div key={r.id} className="adm-row adm-row--between adm-subitem-card">
+            <span className="tp-mono" style={{ fontSize: "0.84rem" }}>
+              [{r.statusCode}] {r.fromPath} → {r.toPath}
+            </span>
+            <button
+              type="button"
+              className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+              onClick={async () => {
+                await adminApi.deleteRedirect(r.id);
+                await onReload();
+              }}
+            >
+              删
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Root Webmaster Verification Files */}
+      <div className="adm-card">
+        <h3 className="tp-card-title">站长根路径验证文件（零提交进 Git）</h3>
+        <div className="adm-field-grid adm-field-grid--2">
+          <input
+            className="adm-input tp-mono"
+            placeholder="路径（如 /BingSiteAuth.xml 或 /google123.html）"
+            value={verPath}
+            onChange={(e) => setVerPath(e.target.value)}
+          />
+          <input
+            className="adm-input tp-mono"
+            placeholder="Content-Type"
+            value={verType}
+            onChange={(e) => setVerType(e.target.value)}
+          />
+        </div>
+        <textarea
+          className="adm-textarea tp-mono"
+          style={{ minHeight: 74 }}
+          placeholder="验证文件内容"
+          value={verContent}
+          onChange={(e) => setVerContent(e.target.value)}
+        />
+        <button
+          type="button"
+          className="tp-btn tp-btn--tonal tp-btn--sm"
+          style={{ alignSelf: "flex-start" }}
+          onClick={async () => {
+            try {
+              await adminApi.saveVerificationFile({
+                path: verPath,
+                content: verContent,
+                contentType: verType,
+              });
+              setVerPath("");
+              setVerContent("");
+              await onReload();
+              onToast("站长验证文件已生效");
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : "保存失败");
+            }
+          }}
+        >
+          保存验证文件
+        </button>
+        {verificationFiles.map((vf) => (
+          <div key={vf.id} className="adm-row adm-row--between adm-subitem-card">
+            <span className="tp-mono" style={{ fontSize: "0.84rem" }}>
+              {vf.path} ({vf.contentType})
+            </span>
+            <button
+              type="button"
+              className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+              onClick={async () => {
+                await adminApi.deleteVerificationFile(vf.id);
+                await onReload();
+              }}
+            >
+              删
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Full Site Export (Data Sovereignty) */}
+      <div className="adm-card adm-card--primary">
+        <h3 className="tp-card-title">数据主权：一键导出整站备份</h3>
+        <p style={{ margin: 0, opacity: 0.9 }}>
+          随时导出完整站点配置、全部页面区块、标签、301 重定向、验证文件与访问控制规则，便于离线归档或无缝迁移。
+        </p>
+        <div className="adm-row">
+          <a className="tp-btn tp-btn--filled" href="/api/admin/export?format=json" download>
+            导出完整 JSON 备份
+          </a>
+          <a className="tp-btn tp-btn--tonal" href="/api/admin/export?format=markdown" download>
+            导出全部页面 Markdown
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

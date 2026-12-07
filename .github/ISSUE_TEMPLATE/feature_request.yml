@@ -1,0 +1,19 @@
+name: Feature Request / 功能建议
+description: Suggest a new MD3 container, animation, or CMS feature / 提出新容器或功能建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Motivation / 需求背景
+      description: What problem does this feature solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design / 方案建议
+      description: How should it work while preserving Material Design 3 Expressive principles?
+    validations:
+      required: true

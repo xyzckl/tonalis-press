@@ -1,0 +1,1245 @@
+/**
+ * Tonalis Press — Cloudflare Workers Main Entrypoint
+ * Combines:
+ * - Edge Access Control (silent custom 404 / 403 / redirect; /admin exempt)
+ * - Dynamic Verification Files & 301 Redirects
+ * - Edge SSR Public Portal + Cache API + Targeted Cache Invalidation
+ * - Dynamic SEO (sitemap.xml / sitemap-index.xml, robots.txt, rss.xml, OG SVGs, IndexNow)
+ * - Authenticated Admin API & 3-Step Setup Wizard
+ * - Optional R2 Media Upload & Serving
+ * - Workers Static Assets serving for /assets/* & /admin/* React 19 SPA
+ */
+import { Hono, type Context } from "hono";
+import {
+  DEFAULT_SITE_SETTINGS,
+  DEFAULT_THEME_CONFIG,
+  type AccessRule,
+  type PageBlock,
+  type PageRecord,
+  type SiteSettings,
+} from "../shared/types";
+import {
+  createDefault404Blocks,
+  createDesignPreviewBlocks,
+  createStarterTemplates,
+} from "../shared/templates";
+import {
+  isValidHexColor,
+  sanitizeUrl,
+  validateExternalHttpsUrl,
+  validateSlug,
+  validateTagSlug,
+  validateVerificationPath,
+} from "../shared/validation";
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  deleteAccessRule,
+  deletePage,
+  deleteRedirect,
+  deleteTaxonomy,
+  deleteVerificationFile,
+  exportSiteBundle,
+  findRedirectByPath,
+  findVerificationFileByPath,
+  getCustom404Page,
+  getHomePage,
+  getPageById,
+  getPageBySlug,
+  getPublishedPagesByTagSlug,
+  getSiteSettings,
+  listAccessRules,
+  listPageRevisions,
+  listPages,
+  listRedirects,
+  listTaxonomies,
+  listVerificationFiles,
+  recordLoginFailure,
+  restorePageRevision,
+  saveSiteSettings,
+  upsertAccessRule,
+  upsertPage,
+  upsertRedirect,
+  upsertTaxonomy,
+  upsertVerificationFile,
+} from "./db";
+import {
+  buildSecurityHeaders,
+  buildSessionClearCookie,
+  buildSessionSetCookie,
+  createSessionToken,
+  evaluateAccessRules,
+  extractAccessContext,
+  extractSessionCookie,
+  generateNonce,
+  hashClientIp,
+  timingSafeStringEqual,
+  verifyCsrfOrigin,
+  verifySessionToken,
+  verifyTurnstileToken,
+} from "./security";
+import {
+  purgePageRelatedCaches,
+  readEdgeCache,
+  writeEdgeCache,
+} from "./cache";
+import {
+  collectSitemapEntries,
+  renderRobotsTxt,
+  renderRssXml,
+  renderSitemapIndexXml,
+  renderSitemapXml,
+  resolveSiteOrigin,
+  shouldUseSitemapIndex,
+  sliceSitemapPage,
+  submitIndexNow,
+} from "./seo";
+import { renderDynamicOgSvg } from "./og";
+import {
+  renderSsrDocument,
+  renderTagArchiveHtml,
+  renderUninitializedLandingHtml,
+} from "./ssr";
+
+export type AppEnv = Env & {
+  ADMIN_PASSWORD?: string;
+  SESSION_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  MEDIA?: R2Bucket;
+};
+
+type AppContext = Context<{ Bindings: AppEnv }>;
+
+const app = new Hono<{ Bindings: AppEnv }>();
+
+function getSessionSecret(env: AppEnv): string {
+  return env.SESSION_SECRET || env.ADMIN_PASSWORD || "";
+}
+
+async function isAuthenticatedAdmin(c: AppContext): Promise<boolean> {
+  const secret = getSessionSecret(c.env);
+  if (!secret) return false;
+
+  // Compatible with outer Cloudflare Access (Zero Trust) if configured & present
+  const cfAccessJwt = c.req.header("Cf-Access-Jwt-Assertion");
+  const cfAccessEmail = c.req.header("Cf-Access-Authenticated-User-Email");
+  if (cfAccessJwt && cfAccessEmail) {
+    return true;
+  }
+
+  const token = extractSessionCookie(c.req.raw);
+  if (!token) return false;
+  return verifySessionToken(token, secret);
+}
+
+async function renderCustom404Response(
+  c: AppContext,
+  settings: SiteSettings,
+): Promise<Response> {
+  const nonce = generateNonce();
+  const custom404 = await getCustom404Page(c.env.DB);
+  const page404: PageRecord = custom404 ?? {
+    id: "builtin-404",
+    slug: "error-404",
+    pageType: "error_404",
+    title: "404 · 页面未找到",
+    excerpt: "页面不存在或已被移动。",
+    coverUrl: "",
+    blocks: createDefault404Blocks(),
+    seoTitle: "404 · 页面未找到",
+    seoDescription: "页面不存在或已被移动。",
+    ogImage: "",
+    noindex: true,
+    status: "published",
+    sortOrder: 999,
+    publishedAt: null,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const html = renderSsrDocument({
+    settings,
+    requestUrl: c.req.url,
+    currentPath: new URL(c.req.url).pathname,
+    cspNonce: nonce,
+    page: page404,
+    noindex: true,
+    ogSlug: "error-404",
+  });
+
+  const secHeaders = buildSecurityHeaders({
+    requestUrl: c.req.url,
+    cspNonce: nonce,
+    analyticsDomain: settings.analyticsDomain,
+  });
+
+  return new Response(html, {
+    status: 404,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "no-store",
+      ...secHeaders,
+    },
+  });
+}
+
+// =========================================================================
+// 1. Static Assets Passthrough (/assets/*)
+// =========================================================================
+app.get("/assets/*", async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  const headers = new Headers(res.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  if (!headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "public, max-age=3600");
+  }
+  return new Response(res.body, { status: res.status, headers });
+});
+
+// =========================================================================
+// 2. Optional R2 Media Serving (/media/:key)
+// =========================================================================
+app.get("/media/:key{.+}", async (c) => {
+  if (!c.env.MEDIA) {
+    return c.text("Not Found", 404);
+  }
+  const key = c.req.param("key");
+  if (!key || key.includes("..")) {
+    return c.text("Bad Request", 400);
+  }
+  const obj = await c.env.MEDIA.get(key);
+  if (!obj) {
+    return c.text("Not Found", 404);
+  }
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set("ETag", obj.httpEtag);
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(obj.body, { headers });
+});
+
+// =========================================================================
+// 3. Admin SPA Shell (/admin & /admin/*) — Exempt from visitor access rules
+// =========================================================================
+app.get("/admin", async (c) => serveAdminSpa(c));
+app.get("/admin/*", async (c) => serveAdminSpa(c));
+app.get("/setup", (c) => c.redirect("/admin/setup", 302));
+
+async function serveAdminSpa(c: AppContext): Promise<Response> {
+  const url = new URL(c.req.url);
+  const assetReq = new Request(`${url.origin}/admin.html`, { method: "GET" });
+  const assetRes = await c.env.ASSETS.fetch(assetReq);
+  if (!assetRes.ok) {
+    return c.text("Admin UI bundle not found. Run npm run build:client.", 500);
+  }
+  const secHeaders = buildSecurityHeaders({
+    requestUrl: c.req.url,
+    isAdmin: true,
+  });
+  const headers = new Headers(assetRes.headers);
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
+  headers.set("Cache-Control", "no-store");
+  for (const [k, v] of Object.entries(secHeaders)) {
+    headers.set(k, v);
+  }
+  return new Response(assetRes.body, { status: 200, headers });
+}
+
+// =========================================================================
+// 4. Auth & Admin API (/api/*) — Exempt from visitor access rules
+// =========================================================================
+app.use("/api/*", async (c, next) => {
+  if (!verifyCsrfOrigin(c.req.raw)) {
+    return c.json({ error: "CSRF origin check failed" }, 403);
+  }
+  await next();
+  c.header("Cache-Control", "no-store");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+});
+
+app.get("/api/auth/status", async (c) => {
+  const [authenticated, settings] = await Promise.all([
+    isAuthenticatedAdmin(c),
+    getSiteSettings(c.env.DB),
+  ]);
+  return c.json({
+    authenticated,
+    initialized: settings.initialized,
+    passwordConfigured: Boolean(c.env.ADMIN_PASSWORD),
+    turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || "",
+    r2Enabled: Boolean(c.env.MEDIA),
+  });
+});
+
+app.post("/api/auth/login", async (c) => {
+  const expectedPassword = c.env.ADMIN_PASSWORD;
+  if (!expectedPassword) {
+    return c.json(
+      { error: "ADMIN_PASSWORD secret is not configured in Cloudflare Workers environment." },
+      503,
+    );
+  }
+
+  const ipHash = await hashClientIp(c.req.raw);
+  const rateCheck = await checkLoginRateLimit(c.env.DB, ipHash);
+  if (!rateCheck.allowed) {
+    return c.json(
+      { error: `登录失败次数过多，请在 ${rateCheck.retryAfterSec} 秒后重试。`, retryAfterSec: rateCheck.retryAfterSec },
+      429,
+    );
+  }
+
+  let body: { password?: string; turnstileToken?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON payload" }, 400);
+  }
+
+  if (c.env.TURNSTILE_SECRET_KEY) {
+    const okTurnstile = await verifyTurnstileToken(
+      body.turnstileToken || "",
+      c.env.TURNSTILE_SECRET_KEY,
+      c.req.header("CF-Connecting-IP"),
+    );
+    if (!okTurnstile) {
+      await recordLoginFailure(c.env.DB, ipHash);
+      return c.json({ error: "人机验证未通过，请重试。" }, 403);
+    }
+  }
+
+  const provided = typeof body.password === "string" ? body.password : "";
+  const matched = await timingSafeStringEqual(provided, expectedPassword);
+  if (!matched) {
+    const lockoutSec = await recordLoginFailure(c.env.DB, ipHash);
+    return c.json(
+      {
+        error: lockoutSec > 0 ? `密码错误，已触发 ${lockoutSec} 秒冷却限制。` : "密码错误。",
+      },
+      401,
+    );
+  }
+
+  await clearLoginFailures(c.env.DB, ipHash);
+  const token = await createSessionToken(getSessionSecret(c.env));
+  c.header("Set-Cookie", buildSessionSetCookie(token, c.req.url));
+  return c.json({ ok: true });
+});
+
+app.post("/api/auth/logout", (c) => {
+  c.header("Set-Cookie", buildSessionClearCookie(c.req.url));
+  return c.json({ ok: true });
+});
+
+// Protect all /api/admin/* endpoints
+app.use("/api/admin/*", async (c, next) => {
+  const ok = await isAuthenticatedAdmin(c);
+  if (!ok) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  await next();
+});
+
+app.get("/api/admin/bootstrap", async (c) => {
+  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listPages(c.env.DB),
+    listTaxonomies(c.env.DB),
+    listRedirects(c.env.DB),
+    listVerificationFiles(c.env.DB),
+    listAccessRules(c.env.DB),
+  ]);
+  return c.json({
+    settings,
+    pages,
+    taxonomies,
+    redirects,
+    verificationFiles,
+    accessRules,
+    starterTemplates: createStarterTemplates(),
+    r2Enabled: Boolean(c.env.MEDIA),
+  });
+});
+
+// Authenticated 3-Step Setup Wizard completion
+app.post("/api/admin/setup", async (c) => {
+  const current = await getSiteSettings(c.env.DB);
+  if (current.initialized) {
+    return c.json({ error: "Site is already initialized" }, 409);
+  }
+
+  const body = (await c.req.json()) as {
+    siteName?: string;
+    siteTagline?: string;
+    siteUrl?: string;
+    logoUrl?: string;
+    logoShape?: SiteSettings["logoShape"];
+    seedColor?: string;
+    variant?: SiteSettings["theme"]["variant"];
+    templateId?: string;
+  };
+
+  const templates = createStarterTemplates();
+  const chosenTemplate =
+    templates.find((t) => t.id === body.templateId) ??
+    templates.find((t) => t.id === "portal-home") ??
+    templates[0]!;
+
+  const siteName = (body.siteName || "Tonalis Press").trim().slice(0, 80);
+  const nextSettings: SiteSettings = {
+    ...current,
+    siteName,
+    siteTagline: (body.siteTagline || "").trim().slice(0, 160),
+    siteUrl: (body.siteUrl || "").trim().replace(/\/+$/, ""),
+    logoUrl: sanitizeUrl(body.logoUrl || "", true),
+    logoShape: body.logoShape || "cookie-8",
+    defaultSeoTitle: siteName,
+    defaultSeoDescription: (body.siteTagline || `${siteName} — Material Design 3 Portal`).trim(),
+    navItems: [
+      { id: crypto.randomUUID(), label: "首页", href: "/", visible: true },
+      { id: crypto.randomUUID(), label: "组件预览", href: "/design-preview", visible: true },
+    ],
+    footerText: `© ${new Date().getFullYear()} ${siteName} · Powered by Tonalis Press`,
+    theme: {
+      ...current.theme,
+      seedColor: isValidHexColor(body.seedColor || "") ? body.seedColor! : DEFAULT_THEME_CONFIG.seedColor,
+      variant: body.variant || "expressive",
+    },
+    initialized: true,
+  };
+
+  const savedSettings = await saveSiteSettings(c.env.DB, nextSettings);
+
+  // Create initial Home page if none exists
+  const existingHome = await getHomePage(c.env.DB, false);
+  if (!existingHome) {
+    await upsertPage(
+      c.env.DB,
+      {
+        slug: "home",
+        pageType: "home",
+        title: siteName,
+        excerpt: savedSettings.siteTagline,
+        coverUrl: "",
+        blocks: chosenTemplate.blocks,
+        seoTitle: siteName,
+        seoDescription: savedSettings.defaultSeoDescription,
+        ogImage: "",
+        noindex: false,
+        status: "published",
+        sortOrder: 0,
+        publishedAt: new Date().toISOString(),
+      },
+      true,
+    );
+  }
+
+  // Create editable Custom 404 page if none exists
+  const existing404 = await getCustom404Page(c.env.DB);
+  if (!existing404) {
+    await upsertPage(
+      c.env.DB,
+      {
+        slug: "error-404",
+        pageType: "error_404",
+        title: "404 · 页面未找到",
+        excerpt: "页面不存在或已被移动。",
+        coverUrl: "",
+        blocks: createDefault404Blocks(),
+        seoTitle: "404 · 页面未找到",
+        seoDescription: "页面不存在或已被移动。",
+        ogImage: "",
+        noindex: true,
+        status: "published",
+        sortOrder: 999,
+        publishedAt: new Date().toISOString(),
+      },
+      true,
+    );
+  }
+
+  const origin = new URL(c.req.url).origin;
+  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, ["home", "error-404"]));
+  return c.json({ ok: true, settings: savedSettings });
+});
+
+app.put("/api/admin/settings", async (c) => {
+  const current = await getSiteSettings(c.env.DB);
+  const patch = (await c.req.json()) as Partial<SiteSettings>;
+
+  const nextTheme = {
+    ...current.theme,
+    ...(patch.theme ?? {}),
+  };
+  if (!isValidHexColor(nextTheme.seedColor)) {
+    nextTheme.seedColor = current.theme.seedColor;
+  }
+
+  const next: SiteSettings = {
+    ...current,
+    ...patch,
+    id: "default",
+    logoUrl: patch.logoUrl !== undefined ? sanitizeUrl(patch.logoUrl, true) : current.logoUrl,
+    defaultOgImage:
+      patch.defaultOgImage !== undefined ? sanitizeUrl(patch.defaultOgImage, true) : current.defaultOgImage,
+    theme: nextTheme,
+    initialized: current.initialized || Boolean(patch.initialized),
+  };
+
+  const saved = await saveSiteSettings(c.env.DB, next);
+  const allPages = await listPages(c.env.DB);
+  const origin = new URL(c.req.url).origin;
+  c.executionCtx.waitUntil(
+    purgePageRelatedCaches(
+      origin,
+      allPages.map((p) => p.slug),
+    ),
+  );
+
+  return c.json({ settings: saved });
+});
+
+// Pages CRUD, Duplicate, Revisions & Rollback
+app.get("/api/admin/pages", async (c) => {
+  const pages = await listPages(c.env.DB);
+  return c.json({ pages });
+});
+
+app.post("/api/admin/pages", async (c) => {
+  const body = (await c.req.json()) as Partial<PageRecord> & { tagIds?: string[] };
+  const pageType = body.pageType || "page";
+  const allowSpecial = pageType === "home" || pageType === "error_404";
+  const slugCheck = validateSlug(body.slug || "", { allowSpecial });
+  if (!slugCheck.valid) {
+    return c.json({ error: slugCheck.reason || "Invalid slug" }, 400);
+  }
+
+  try {
+    const saved = await upsertPage(
+      c.env.DB,
+      {
+        slug: slugCheck.normalized,
+        pageType,
+        title: (body.title || "未命名页面").trim(),
+        excerpt: (body.excerpt || "").trim(),
+        coverUrl: sanitizeUrl(body.coverUrl || "", true),
+        blocks: Array.isArray(body.blocks) ? (body.blocks as PageBlock[]) : [],
+        seoTitle: (body.seoTitle || "").trim(),
+        seoDescription: (body.seoDescription || "").trim(),
+        ogImage: sanitizeUrl(body.ogImage || "", true),
+        noindex: pageType === "error_404" ? true : Boolean(body.noindex),
+        status: body.status || "draft",
+        sortOrder: Number.isFinite(body.sortOrder) ? Number(body.sortOrder) : 10,
+        publishedAt: body.publishedAt ?? null,
+        tagIds: body.tagIds,
+      },
+      true,
+    );
+
+    const origin = new URL(c.req.url).origin;
+    const settings = await getSiteSettings(c.env.DB);
+    const siteOrigin = resolveSiteOrigin(settings, c.req.url);
+    c.executionCtx.waitUntil(
+      purgePageRelatedCaches(
+        origin,
+        [saved.slug],
+        saved.tags?.map((t) => t.slug) ?? [],
+      ),
+    );
+    if (saved.status === "published" && !saved.noindex && saved.pageType !== "error_404" && settings.indexNowKey) {
+      const targetUrl = saved.pageType === "home" ? `${siteOrigin}/` : `${siteOrigin}/${saved.slug}`;
+      c.executionCtx.waitUntil(submitIndexNow(siteOrigin, settings.indexNowKey, [targetUrl]));
+    }
+    return c.json({ page: saved }, 201);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to create page";
+    return c.json({ error: msg }, 400);
+  }
+});
+
+app.put("/api/admin/pages/:id", async (c) => {
+  const id = c.req.param("id");
+  const existing = await getPageById(c.env.DB, id);
+  if (!existing) {
+    return c.json({ error: "Page not found" }, 404);
+  }
+
+  const body = (await c.req.json()) as Partial<PageRecord> & { tagIds?: string[] };
+  const pageType = body.pageType ?? existing.pageType;
+  const allowSpecial = pageType === "home" || pageType === "error_404";
+  const slugCheck = validateSlug(body.slug ?? existing.slug, { allowSpecial });
+  if (!slugCheck.valid) {
+    return c.json({ error: slugCheck.reason || "Invalid slug" }, 400);
+  }
+
+  try {
+    const saved = await upsertPage(
+      c.env.DB,
+      {
+        id,
+        slug: slugCheck.normalized,
+        pageType,
+        title: (body.title ?? existing.title).trim(),
+        excerpt: (body.excerpt ?? existing.excerpt).trim(),
+        coverUrl: body.coverUrl !== undefined ? sanitizeUrl(body.coverUrl, true) : existing.coverUrl,
+        blocks: Array.isArray(body.blocks) ? (body.blocks as PageBlock[]) : existing.blocks,
+        seoTitle: (body.seoTitle ?? existing.seoTitle).trim(),
+        seoDescription: (body.seoDescription ?? existing.seoDescription).trim(),
+        ogImage: body.ogImage !== undefined ? sanitizeUrl(body.ogImage, true) : existing.ogImage,
+        noindex: pageType === "error_404" ? true : (body.noindex ?? existing.noindex),
+        status: body.status ?? existing.status,
+        sortOrder: body.sortOrder ?? existing.sortOrder,
+        publishedAt: body.publishedAt !== undefined ? body.publishedAt : existing.publishedAt,
+        tagIds: body.tagIds,
+      },
+      true,
+    );
+
+    const origin = new URL(c.req.url).origin;
+    const settings = await getSiteSettings(c.env.DB);
+    const siteOrigin = resolveSiteOrigin(settings, c.req.url);
+    c.executionCtx.waitUntil(
+      purgePageRelatedCaches(
+        origin,
+        [existing.slug, saved.slug],
+        [...(existing.tags?.map((t) => t.slug) ?? []), ...(saved.tags?.map((t) => t.slug) ?? [])],
+      ),
+    );
+    if (saved.status === "published" && !saved.noindex && saved.pageType !== "error_404" && settings.indexNowKey) {
+      const targetUrl = saved.pageType === "home" ? `${siteOrigin}/` : `${siteOrigin}/${saved.slug}`;
+      c.executionCtx.waitUntil(submitIndexNow(siteOrigin, settings.indexNowKey, [targetUrl]));
+    }
+    return c.json({ page: saved });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : "Failed to save page" }, 400);
+  }
+});
+
+app.post("/api/admin/pages/:id/duplicate", async (c) => {
+  const source = await getPageById(c.env.DB, c.req.param("id"));
+  if (!source) return c.json({ error: "Page not found" }, 404);
+
+  const baseSlug = source.slug === "home" || source.slug === "error-404" ? "page" : source.slug;
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const newSlug = `${baseSlug}-copy-${suffix}`;
+
+  const cloned = await upsertPage(
+    c.env.DB,
+    {
+      ...source,
+      id: undefined,
+      slug: newSlug,
+      pageType: source.pageType === "home" || source.pageType === "error_404" ? "page" : source.pageType,
+      title: `${source.title} (副本)`,
+      status: "draft",
+      publishedAt: null,
+      tagIds: source.tags?.map((t) => t.id),
+    },
+    true,
+  );
+  return c.json({ page: cloned }, 201);
+});
+
+app.delete("/api/admin/pages/:id", async (c) => {
+  const existing = await getPageById(c.env.DB, c.req.param("id"));
+  if (!existing) return c.json({ error: "Page not found" }, 404);
+  if (existing.pageType === "home" || existing.pageType === "error_404") {
+    return c.json({ error: "Cannot delete built-in home or 404 page" }, 400);
+  }
+  await deletePage(c.env.DB, existing.id);
+  const origin = new URL(c.req.url).origin;
+  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, [existing.slug]));
+  return c.json({ ok: true });
+});
+
+app.get("/api/admin/pages/:id/revisions", async (c) => {
+  const revisions = await listPageRevisions(c.env.DB, c.req.param("id"));
+  return c.json({ revisions });
+});
+
+app.post("/api/admin/pages/:id/revisions/:revId/restore", async (c) => {
+  const restored = await restorePageRevision(c.env.DB, c.req.param("id"), c.req.param("revId"));
+  if (!restored) return c.json({ error: "Revision not found" }, 404);
+  const origin = new URL(c.req.url).origin;
+  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, [restored.slug]));
+  return c.json({ page: restored });
+});
+
+// Taxonomies CRUD
+app.post("/api/admin/taxonomies", async (c) => {
+  const body = (await c.req.json()) as { id?: string; slug?: string; name?: string; description?: string };
+  const slug = (body.slug || "").trim().toLowerCase();
+  if (!validateTagSlug(slug) || !body.name?.trim()) {
+    return c.json({ error: "Invalid tag name or slug" }, 400);
+  }
+  const saved = await upsertTaxonomy(c.env.DB, {
+    id: body.id,
+    slug,
+    name: body.name.trim(),
+    description: (body.description || "").trim(),
+  });
+  return c.json({ taxonomy: saved });
+});
+
+app.delete("/api/admin/taxonomies/:id", async (c) => {
+  await deleteTaxonomy(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+// Redirects CRUD
+app.post("/api/admin/redirects", async (c) => {
+  const body = (await c.req.json()) as {
+    id?: string;
+    fromPath?: string;
+    toPath?: string;
+    statusCode?: 301 | 302;
+    enabled?: boolean;
+  };
+  const fromPath = (body.fromPath || "").trim();
+  const toPath = sanitizeUrl(body.toPath || "", true);
+  if (!fromPath.startsWith("/") || !toPath) {
+    return c.json({ error: "Invalid redirect paths" }, 400);
+  }
+  const saved = await upsertRedirect(c.env.DB, {
+    id: body.id,
+    fromPath,
+    toPath,
+    statusCode: body.statusCode === 302 ? 302 : 301,
+    enabled: body.enabled !== false,
+  });
+  return c.json({ redirect: saved });
+});
+
+app.delete("/api/admin/redirects/:id", async (c) => {
+  await deleteRedirect(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+// Verification Files CRUD
+app.post("/api/admin/verification-files", async (c) => {
+  const body = (await c.req.json()) as {
+    id?: string;
+    path?: string;
+    content?: string;
+    contentType?: string;
+    enabled?: boolean;
+  };
+  const path = (body.path || "").trim();
+  if (!validateVerificationPath(path)) {
+    return c.json({ error: "Invalid or reserved verification file path" }, 400);
+  }
+  const saved = await upsertVerificationFile(c.env.DB, {
+    id: body.id,
+    path,
+    content: body.content ?? "",
+    contentType: body.contentType || "text/plain; charset=utf-8",
+    enabled: body.enabled !== false,
+  });
+  return c.json({ verificationFile: saved });
+});
+
+app.delete("/api/admin/verification-files/:id", async (c) => {
+  await deleteVerificationFile(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+// Access Control Rules CRUD + Live UA/Rule Match Tester
+app.post("/api/admin/access-rules", async (c) => {
+  const body = (await c.req.json()) as Partial<AccessRule>;
+  if (!body.name?.trim() || !body.pattern?.trim()) {
+    return c.json({ error: "Rule name and pattern are required" }, 400);
+  }
+  if (body.matchMode === "regex") {
+    try {
+      new RegExp(body.pattern, "i");
+    } catch {
+      return c.json({ error: "Invalid regular expression pattern" }, 400);
+    }
+  }
+  const saved = await upsertAccessRule(c.env.DB, {
+    id: body.id,
+    name: body.name.trim(),
+    enabled: body.enabled !== false,
+    matchTarget: body.matchTarget || "user_agent",
+    matchMode: body.matchMode || "contains",
+    pattern: body.pattern.trim(),
+    action: body.action || "custom_404",
+    actionValue: body.action === "redirect" ? sanitizeUrl(body.actionValue || "", true) : "",
+    priority: Number.isFinite(body.priority) ? Number(body.priority) : 100,
+  });
+  return c.json({ accessRule: saved });
+});
+
+app.delete("/api/admin/access-rules/:id", async (c) => {
+  await deleteAccessRule(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+app.post("/api/admin/access-rules/test", async (c) => {
+  const body = (await c.req.json()) as {
+    userAgent?: string;
+    clientHints?: string;
+    country?: string;
+    asn?: string;
+  };
+  const rules = await listAccessRules(c.env.DB, true);
+  const matched = evaluateAccessRules(rules, {
+    userAgent: body.userAgent ?? "",
+    clientHints: body.clientHints ?? "",
+    country: (body.country ?? "").toUpperCase(),
+    asn: body.asn ?? "",
+  });
+  return c.json({ matched });
+});
+
+// Safe SSRF-guarded Wallpaper Proxy for Admin Live Monet Pixel Extraction
+app.get("/api/admin/wallpaper-proxy", async (c) => {
+  const rawUrl = c.req.query("url") || "";
+  const check = validateExternalHttpsUrl(rawUrl);
+  if (!check.valid || !check.url) {
+    return c.json({ error: check.reason || "Blocked URL" }, 400);
+  }
+  try {
+    const upstream = await fetch(check.url.toString(), {
+      redirect: "follow",
+      headers: { Accept: "image/*" },
+    });
+    if (!upstream.ok) {
+      return c.json({ error: `Upstream returned ${upstream.status}` }, 502);
+    }
+    const contentType = upstream.headers.get("Content-Type") || "";
+    if (!contentType.startsWith("image/")) {
+      return c.json({ error: "Target URL did not return an image" }, 400);
+    }
+    const headers = new Headers();
+    headers.set("Content-Type", contentType);
+    headers.set("Cache-Control", "private, max-age=300");
+    return new Response(upstream.body, { headers });
+  } catch {
+    return c.json({ error: "Failed to fetch external image" }, 502);
+  }
+});
+
+// Optional R2 Media Upload
+app.post("/api/admin/media", async (c) => {
+  if (!c.env.MEDIA) {
+    return c.json({ error: "R2 MEDIA binding is not configured in wrangler.jsonc" }, 501);
+  }
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) {
+    return c.json({ error: "Missing file field" }, 400);
+  }
+  if (!file.type.startsWith("image/")) {
+    return c.json({ error: "Only image uploads are supported" }, 400);
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return c.json({ error: "File exceeds 10MB limit" }, 413);
+  }
+  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const key = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  await c.env.MEDIA.put(key, file.stream(), {
+    httpMetadata: { contentType: file.type },
+  });
+  return c.json({ url: `/media/${key}`, key }, 201);
+});
+
+// Full Site Backup Export (JSON or Markdown Archive JSON)
+app.get("/api/admin/export", async (c) => {
+  const format = c.req.query("format") || "json";
+  const bundle = await exportSiteBundle(c.env.DB);
+  if (format === "markdown") {
+    const mdDocs = bundle.pages.map((p) => {
+      const mdBlocks = p.blocks
+        .map((b) => (b.type === "markdown" ? b.content : `<!-- block:${b.type} -->\n\`\`\`json\n${JSON.stringify(b, null, 2)}\n\`\`\``))
+        .join("\n\n");
+      return `---\nslug: ${p.slug}\ntitle: ${p.title}\ntype: ${p.pageType}\nstatus: ${p.status}\nupdatedAt: ${p.updatedAt}\n---\n\n${mdBlocks}\n`;
+    });
+    return new Response(mdDocs.join("\n\n========================================\n\n"), {
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="tonalis-press-export-${new Date().toISOString().slice(0, 10)}.md"`,
+      },
+    });
+  }
+
+  return new Response(JSON.stringify(bundle, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="tonalis-press-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+    },
+  });
+});
+
+// =========================================================================
+// 5. Public Dynamic OG Image Route (/og/:slug.svg)
+// =========================================================================
+app.get("/og/:name", async (c) => {
+  const name = c.req.param("name");
+  if (!name.endsWith(".svg")) return c.text("Not Found", 404);
+  const slug = decodeURIComponent(name.slice(0, -4));
+  const settings = await getSiteSettings(c.env.DB);
+
+  let title = settings.siteName;
+  let subtitle = settings.siteTagline;
+
+  if (slug === "design-preview") {
+    title = "Material Design 3 Expressive";
+    subtitle = "Tonalis Press Component Museum & Motion Physics";
+  } else if (slug !== "home") {
+    const page = await getPageBySlug(c.env.DB, slug, true);
+    if (page) {
+      title = page.title;
+      subtitle = page.excerpt || page.seoDescription || settings.siteTagline;
+    }
+  }
+
+  const svg = renderDynamicOgSvg({
+    title,
+    subtitle,
+    siteName: settings.siteName,
+    settings,
+  });
+
+  return new Response(svg, {
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+});
+
+// =========================================================================
+// 6. SEO Endpoints (/sitemap.xml, /sitemap-:n.xml, /robots.txt, /rss.xml)
+// =========================================================================
+app.get("/robots.txt", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const origin = resolveSiteOrigin(settings, c.req.url);
+  return new Response(renderRobotsTxt(origin, settings.initialized), {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+});
+
+app.get("/sitemap.xml", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const origin = resolveSiteOrigin(settings, c.req.url);
+  const [pages, taxonomies] = await Promise.all([
+    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    listTaxonomies(c.env.DB),
+  ]);
+  const entries = collectSitemapEntries(origin, pages, taxonomies);
+  const xml = shouldUseSitemapIndex(entries.length)
+    ? renderSitemapIndexXml(origin, entries.length)
+    : renderSitemapXml(entries);
+  return new Response(xml, {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+});
+
+app.get("/sitemap-index.xml", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const origin = resolveSiteOrigin(settings, c.req.url);
+  const [pages, taxonomies] = await Promise.all([
+    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    listTaxonomies(c.env.DB),
+  ]);
+  const entries = collectSitemapEntries(origin, pages, taxonomies);
+  return new Response(renderSitemapIndexXml(origin, entries.length), {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+});
+
+app.get("/sitemap-:page{^[0-9]+\\.xml$}", async (c) => {
+  const raw = c.req.param("page") ?? "1.xml";
+  const pageNum = Number.parseInt(raw.replace(".xml", ""), 10) || 1;
+  const settings = await getSiteSettings(c.env.DB);
+  const origin = resolveSiteOrigin(settings, c.req.url);
+  const [pages, taxonomies] = await Promise.all([
+    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    listTaxonomies(c.env.DB),
+  ]);
+  const entries = collectSitemapEntries(origin, pages, taxonomies);
+  const slice = sliceSitemapPage(entries, pageNum);
+  return new Response(renderSitemapXml(slice), {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+});
+
+app.get("/rss.xml", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const origin = resolveSiteOrigin(settings, c.req.url);
+  const pages = await listPages(c.env.DB, { publishedOnly: true, include404: false });
+  return new Response(renderRssXml(origin, settings, pages), {
+    headers: {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+});
+
+// =========================================================================
+// 7. /design-preview Component Museum (Phase 1 Verification Showcase)
+// =========================================================================
+app.get("/design-preview", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const nonce = generateNonce();
+  const previewSettings: SiteSettings = {
+    ...settings,
+    navItems:
+      settings.navItems.length > 0
+        ? settings.navItems
+        : [
+            { id: "n1", label: "首页", href: "/", visible: true },
+            { id: "n2", label: "组件博物馆", href: "/design-preview", visible: true },
+            { id: "n3", label: "管理后台", href: "/admin", visible: true },
+          ],
+  };
+
+  const previewPage: PageRecord = {
+    id: "design-preview",
+    slug: "design-preview",
+    pageType: "page",
+    title: "Tonalis Press · MD3 组件博物馆",
+    excerpt: "Material Design 3 Expressive 视觉地基、双弹簧物理与 10 类标准容器全量验收页",
+    coverUrl: "",
+    blocks: createDesignPreviewBlocks(),
+    seoTitle: "Tonalis Press · Material Design 3 Component Museum",
+    seoDescription: "Material Design 3 Expressive 视觉地基、双弹簧物理与 10 类标准容器验收页",
+    ogImage: "",
+    noindex: true,
+    status: "published",
+    sortOrder: 0,
+    publishedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const html = renderSsrDocument({
+    settings: previewSettings,
+    requestUrl: c.req.url,
+    currentPath: "/design-preview",
+    cspNonce: nonce,
+    page: previewPage,
+    noindex: true,
+    includeDesignPreviewLab: true,
+    ogSlug: "design-preview",
+  });
+
+  const secHeaders = buildSecurityHeaders({
+    requestUrl: c.req.url,
+    cspNonce: nonce,
+  });
+
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      ...secHeaders,
+    },
+  });
+});
+
+// =========================================================================
+// 8. Public SSR Pipeline (Verification -> IndexNow Key -> Access Rules -> Redirects -> SSR)
+// =========================================================================
+app.get("*", async (c) => {
+  const url = new URL(c.req.url);
+  const pathname = url.pathname;
+  const settings = await getSiteSettings(c.env.DB);
+
+  // 8a. IndexNow dynamic verification key file (/<indexNowKey>.txt)
+  if (settings.indexNowKey && pathname === `/${settings.indexNowKey}.txt`) {
+    return new Response(settings.indexNowKey, {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+    });
+  }
+
+  // 8b. Custom Webmaster Verification Files from D1
+  const verFile = await findVerificationFileByPath(c.env.DB, pathname);
+  if (verFile) {
+    return new Response(verFile.content, {
+      headers: {
+        "Content-Type": verFile.contentType || "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=600",
+      },
+    });
+  }
+
+  // 8c. Edge Access Control Rules (silent interception, zero hint headers)
+  const activeRules = await listAccessRules(c.env.DB, true);
+  if (activeRules.length > 0) {
+    const matchedRule = evaluateAccessRules(activeRules, extractAccessContext(c.req.raw));
+    if (matchedRule) {
+      if (matchedRule.action === "status_403") {
+        return new Response("Forbidden", {
+          status: 403,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
+      if (matchedRule.action === "redirect" && matchedRule.actionValue) {
+        return c.redirect(matchedRule.actionValue, 302);
+      }
+      // Default: silent custom 404 page with real HTTP 404
+      return renderCustom404Response(c, settings);
+    }
+  }
+
+  // 8d. Dynamic 301/302 Redirects from D1
+  const redirectRule = await findRedirectByPath(c.env.DB, pathname);
+  if (redirectRule) {
+    return c.redirect(redirectRule.toPath, redirectRule.statusCode);
+  }
+
+  // 8e. Uninitialized neutral onboarding card on root
+  if (!settings.initialized) {
+    if (pathname === "/") {
+      const nonce = generateNonce();
+      const html = renderSsrDocument({
+        settings: { ...DEFAULT_SITE_SETTINGS, theme: settings.theme },
+        requestUrl: c.req.url,
+        currentPath: "/",
+        cspNonce: nonce,
+        customMainHtml: renderUninitializedLandingHtml(),
+        titleOverride: "Tonalis Press · 站点待初始化",
+        noindex: true,
+        ogSlug: "home",
+      });
+      return new Response(html, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
+          ...buildSecurityHeaders({ requestUrl: c.req.url, cspNonce: nonce }),
+        },
+      });
+    }
+    return renderCustom404Response(c, settings);
+  }
+
+  // Check Admin preview mode (?preview=1 requires valid admin session)
+  const wantsPreview = url.searchParams.get("preview") === "1";
+  const isAdminPreview = wantsPreview && (await isAuthenticatedAdmin(c));
+
+  // Check Cloudflare Edge Cache for non-preview public GETs
+  if (!isAdminPreview && !url.search) {
+    const cached = await readEdgeCache(url.origin, pathname);
+    if (cached) return cached;
+  }
+
+  // 8f. Tag Aggregation Page (/tags/:slug)
+  if (pathname.startsWith("/tags/")) {
+    const tagSlug = decodeURIComponent(pathname.slice(6)).replace(/\/+$/, "");
+    if (!validateTagSlug(tagSlug)) {
+      return renderCustom404Response(c, settings);
+    }
+    const { taxonomy, pages } = await getPublishedPagesByTagSlug(c.env.DB, tagSlug);
+    if (!taxonomy) {
+      return renderCustom404Response(c, settings);
+    }
+    const nonce = generateNonce();
+    const html = renderSsrDocument({
+      settings,
+      requestUrl: c.req.url,
+      currentPath: `/tags/${taxonomy.slug}`,
+      cspNonce: nonce,
+      customMainHtml: renderTagArchiveHtml(taxonomy, pages),
+      titleOverride: `#${taxonomy.name} · ${settings.siteName}`,
+      descriptionOverride: taxonomy.description || `${taxonomy.name} 分类下的全部内容`,
+      ogSlug: "home",
+    });
+    const response = new Response(html, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        ...buildSecurityHeaders({
+          requestUrl: c.req.url,
+          cspNonce: nonce,
+          analyticsDomain: settings.analyticsDomain,
+        }),
+      },
+    });
+    c.executionCtx.waitUntil(writeEdgeCache(url.origin, pathname, response, 300));
+    return response;
+  }
+
+  // 8g. Home Page (/) or Custom Flat Slug (/:slug)
+  let page: PageRecord | null = null;
+  if (pathname === "/") {
+    page = await getHomePage(c.env.DB, !isAdminPreview);
+  } else {
+    const cleanSlug = pathname.replace(/^\/+|\/+$/g, "");
+    if (cleanSlug === "home" || cleanSlug === "error-404") {
+      return renderCustom404Response(c, settings);
+    }
+    page = await getPageBySlug(c.env.DB, cleanSlug, !isAdminPreview);
+  }
+
+  if (!page || page.pageType === "error_404") {
+    return renderCustom404Response(c, settings);
+  }
+
+  const nonce = generateNonce();
+  const html = renderSsrDocument({
+    settings,
+    requestUrl: c.req.url,
+    currentPath: pathname === "/" ? "/" : `/${page.slug}`,
+    cspNonce: nonce,
+    page,
+    noindex: page.noindex || isAdminPreview,
+  });
+
+  const secHeaders = buildSecurityHeaders({
+    requestUrl: c.req.url,
+    cspNonce: nonce,
+    analyticsDomain: settings.analyticsDomain,
+  });
+
+  const response = new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...(page.noindex || isAdminPreview ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
+      ...secHeaders,
+    },
+  });
+
+  if (!isAdminPreview && !url.search) {
+    c.executionCtx.waitUntil(writeEdgeCache(url.origin, pathname, response, 300));
+  }
+
+  return response;
+});
+
+app.onError((err, c) => {
+  console.error(
+    JSON.stringify({
+      message: "unhandled worker error",
+      path: new URL(c.req.url).pathname,
+      error: err instanceof Error ? err.message : String(err),
+    }),
+  );
+  if (new URL(c.req.url).pathname.startsWith("/api/")) {
+    return c.json({ error: "Internal Server Error" }, 500);
+  }
+  return c.text("Internal Server Error", 500);
+});
+
+export default app satisfies ExportedHandler<AppEnv>;

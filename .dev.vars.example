@@ -1,0 +1,6 @@
+# Local development secrets (copy to .dev.vars — NEVER commit .dev.vars)
+ADMIN_PASSWORD=change-me-in-dev
+SESSION_SECRET=replace-with-random-64-char-hex-string
+# Optional: Cloudflare Turnstile for Admin Login
+# TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET_KEY=

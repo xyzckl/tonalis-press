@@ -1,0 +1,411 @@
+/* ==========================================================================
+ * Tonalis Press — Layout, Safari 26 Full-Bleed Wallpaper & Responsive Discipline
+ * - Strict Section-First Vertical Stack
+ * - ZERO grid-auto-flow: dense, ZERO column-count masonry
+ * - ZERO fixed inset-0 wallpaper or fixed black scrims
+ * - Landscape safe-area max() merging, 320px zero horizontal overflow
+ * ========================================================================== */
+
+/* Safari 26 Liquid Glass Full-Bleed Wallpaper:
+ * NEVER use bottom: 0 or inset: 0 or 100vh!
+ * Over-bleed top -60px and height calc(100lvh + 180px) so wallpaper penetrates
+ * cleanly behind iOS Safari bottom bar and overscroll rubber-band area.
+ * Blur and dim are applied directly via filter on the wallpaper layer itself.
+ */
+.tp-wallpaper-layer {
+  position: fixed;
+  top: -60px;
+  left: 0;
+  right: 0;
+  bottom: auto;
+  height: calc(100lvh + 180px);
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface);
+}
+
+.tp-wallpaper-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.06);
+  filter: blur(var(--tp-wallpaper-blur)) brightness(var(--tp-wallpaper-brightness));
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.tp-wallpaper-img[data-loaded="true"] {
+  opacity: 1;
+}
+
+/* Subtle radial Monet tonal ambient glow for solid wallpaper mode (zero hardcoded hex) */
+.tp-wallpaper-ambient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      68% 52% at 15% 12%,
+      rgba(var(--md-sys-color-primary-container-rgb), 0.48),
+      transparent 70%
+    ),
+    radial-gradient(
+      56% 48% at 88% 18%,
+      rgba(var(--md-sys-color-tertiary-container-rgb), 0.36),
+      transparent 72%
+    ),
+    radial-gradient(
+      60% 50% at 50% 94%,
+      rgba(var(--md-sys-color-secondary-container-rgb), 0.32),
+      transparent 72%
+    );
+}
+
+/* Main App Shell: min-height 100dvh + safe-area insets */
+.tp-page-shell {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+/* Top Sticky Navigation Bar:
+ * Outer fixed/sticky frame stays transparent without direct backdrop-filter.
+ * Single-layer backdrop-filter lives strictly on the inner pill background layer.
+ */
+.tp-topbar-wrap {
+  position: sticky;
+  top: calc(8px + env(safe-area-inset-top));
+  z-index: 30;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  margin-top: 8px;
+  pointer-events: none;
+}
+
+.tp-topbar {
+  position: relative;
+  max-width: var(--tp-max-wide);
+  margin-inline: auto;
+  border-radius: var(--tp-radius-outer);
+  pointer-events: auto;
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.65);
+  overflow: hidden;
+}
+
+/* Single-layer frosted glass surface strictly on inner absolute element */
+.tp-topbar-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: rgba(var(--md-sys-color-surface-container-rgb), var(--tp-surface-opacity));
+  backdrop-filter: blur(var(--tp-glass-blur));
+  -webkit-backdrop-filter: blur(var(--tp-glass-blur));
+}
+
+.tp-topbar-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px 8px 14px;
+}
+
+.tp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+  border-radius: var(--tp-radius-pill);
+}
+
+.tp-brand-logo-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.tp-brand-poly {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--md-sys-color-primary-container);
+}
+
+.tp-brand-logo-fg {
+  position: relative;
+  z-index: 1;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--md-sys-color-on-primary-container);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tp-brand-logo-fg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tp-brand-name {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-nav-desktop {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tp-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--tp-radius-sm);
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  transition: border-radius 0.25s ease, background-color 0.2s ease, color 0.2s ease;
+  overflow: hidden;
+}
+
+.tp-nav-link[aria-current="page"] {
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+.tp-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Touch targets >= 48x48 on Compact mobile */
+.tp-icon-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tp-mobile-nav-panel {
+  position: relative;
+  z-index: 1;
+  height: 0;
+  overflow: hidden;
+  will-change: height;
+}
+
+.tp-mobile-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 12px 14px;
+}
+
+.tp-mobile-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--tp-radius-md);
+  text-decoration: none;
+  font-weight: 500;
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+}
+
+.tp-mobile-nav-link[aria-current="page"] {
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+/* Main Content: Strict Section-First Vertical Stack */
+.tp-main {
+  flex: 1 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-section);
+  padding-top: clamp(16px, 2.2vw, 28px);
+  padding-bottom: clamp(28px, 4vw, 48px);
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+.tp-section {
+  width: 100%;
+  margin-inline: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tp-section--narrow {
+  max-width: var(--tp-max-narrow);
+}
+
+.tp-section--standard {
+  max-width: var(--tp-max-standard);
+}
+
+.tp-section--wide {
+  max-width: var(--tp-max-wide);
+}
+
+.tp-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline: 4px;
+  min-width: 0;
+}
+
+.tp-section-title {
+  margin: 0;
+  font-size: var(--tp-type-headline);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.tp-section-sub {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+/* Footer */
+.tp-footer {
+  margin-top: auto;
+  padding: 18px max(16px, env(safe-area-inset-left)) 16px max(16px, env(safe-area-inset-right));
+}
+
+.tp-footer-inner {
+  max-width: var(--tp-max-wide);
+  margin-inline: auto;
+  padding: 16px 20px;
+  border-radius: var(--tp-radius-outer);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  font-size: 0.875rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.tp-footer-links a {
+  text-decoration: none;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-footer-links a:hover {
+  color: var(--md-sys-color-primary);
+}
+
+/* MD3 Window Size Classes */
+/* Medium (600px - 840px) */
+@media (min-width: 600px) {
+  .tp-cols-2,
+  .tp-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tp-bento-card--span2 {
+    grid-column: span 2;
+  }
+
+  .tp-bento--expand-last .tp-bento-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Expanded (> 840px) */
+@media (min-width: 840px) {
+  .tp-nav-desktop {
+    display: flex;
+  }
+
+  .tp-menu-toggle {
+    display: none;
+  }
+
+  .tp-mobile-nav-panel {
+    display: none !important;
+  }
+
+  .tp-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tp-bento--expand-last.tp-cols-3 .tp-bento-card:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Short Landscape Viewport Protection (e.g., iPhone landscape max-height: 500px) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .tp-card--hero {
+    padding: 16px 20px;
+  }
+
+  .tp-hero-avatar-wrap {
+    width: 72px;
+    height: 72px;
+  }
+
+  .tp-display-title {
+    font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2.2rem);
+  }
+}

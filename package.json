@@ -1,0 +1,36 @@
+{
+  "name": "tonalis-press",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Serverless Material Design 3 Expressive web portal CMS on Cloudflare Workers + D1",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "npm run build:client && wrangler dev --local",
+    "build:client": "vite build && vite build --config vite.public.config.ts",
+    "build": "npm run build:client && npm run typecheck",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "test": "vitest run",
+    "deploy": "npm run build:client && npm run db:migrate:remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@material/material-color-utilities": "^0.4.0",
+    "hono": "^4.13.0",
+    "marked": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.0",
+    "wrangler": "^4.171.0"
+  }
+}

@@ -1,0 +1,139 @@
+<div align="center">
+
+# Tonalis Press
+
+**Serverless Material Design 3 Expressive Web Portal & Launch-Page CMS on Cloudflare Workers + D1**
+
+[English](./README.md) | [简体中文](./README.zh-CN.md) · [Deployment Guide (EN)](./docs/DEPLOYMENT.md) | [部署文档 (中文)](./docs/DEPLOYMENT.zh-CN.md)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
+[![Material Design 3](https://img.shields.io/badge/Design-Material%20Design%203%20Expressive-6750A4)](https://m3.material.io/)
+
+</div>
+
+---
+
+## Visual Showcase
+
+| Expressive Portal Home (Dark · Monet Expressive) | Component Museum & Motion Lab (Light) |
+| :---: | :---: |
+| ![Portal Home Dark](./docs/screenshots/portal-home-dark.png) | ![Component Museum Light](./docs/screenshots/design-preview-light.png) |
+
+| Mobile-First Admin Block Editor (`/admin`) | Visual, Monet & Engine Studio (`/admin`) |
+| :---: | :---: |
+| ![Admin Block Editor](./docs/screenshots/admin-block-editor.png) | ![Admin Monet Studio](./docs/screenshots/admin-monet-studio.png) |
+
+| Custom MD3 404 Page (`HTTP 404`) | Extreme 320px Mobile Adaptation (Zero Overflow) |
+| :---: | :---: |
+| ![Custom 404 Page](./docs/screenshots/custom-404-md3.png) | <img src="./docs/screenshots/mobile-320px-dark.png" alt="Mobile 320px View" width="240" /> |
+
+---
+
+## Why Tonalis Press?
+
+**Tonalis Press** is a fully standalone, open-source-first serverless CMS engineered for dynamic web portals, project hubs, and launch pages — pairing **Edge SSR SEO** with authentic **Pixel-grade Material Design 3 (Material You + Material 3 Expressive)** aesthetics and physics.
+
+### Key Capabilities
+
+- **True Official Google Monet Dynamic Color (Zero Fixed Palettes)**:
+  - Bundles Google's official [`@material/material-color-utilities`](https://github.com/material-foundation/material-color-utilities) (Apache-2.0, zero external CDN dependency).
+  - Runs `QuantizerCelebi` + `Score.score` directly on wallpaper pixels to extract **3–4 distinct Pixel-style candidate seed colors** and derive 45+ WCAG-compliant MD3 color roles across 360° HCT space.
+  - Supports native Monet algorithms: `Tonal Spot`, `Expressive`, `Vibrant`, `Fidelity`, `Content`, `Neutral`, and `Monochrome`.
+  - **Zero hardcoded `#hex` colors** and **zero heavy drop shadows** across all stylesheets.
+- **Continuous Interruptible Dual-Spring Physics & Expressive Shapes**:
+  - Stateful `(x, v)` sub-stepped spring engine: **Spatial Springs** (mild overshoot for press corner contraction, switches, segmented pills, FAQ push-down, and hover polygon morphing) and **Effects Springs** (critical damping `1.0`, strictly zero overshoot for dynamic color & opacity transitions).
+  - Never zeroes velocity or jumps when interrupted mid-flight.
+  - 7 parameterized 48-point Bezier polygons (`soft-burst`, `cookie-8`, `cookie-12`, `rounded-diamond`, `squircle`, `arch`, `pill`) powering the Android 16 expressive morphing loader and visual anchors.
+  - Admin-configurable **Max FPS** (`30 / 60 / 90 / 120 / Unlimited`), `Page Visibility API` auto-sleep, `prefers-reduced-motion` support, and cross-platform subtle haptics (including an independent **iOS Safari `<input type="checkbox" switch>` Taptic Engine** toggle).
+- **"Everything is a Container" (10 MD3 Presets + Auto-Containerized Markdown)**:
+  - Presets: **Hero**, **Bento Grid** (strict DOM order, equal-height stretch, zero `dense`/masonry), **Markdown + Sticky TOC**, **Bookmarks**, **Gallery + View Transitions Lightbox**, **Release / Download Card**, **Code / Command Card**, **Changelog Timeline**, **FAQ Accordion**, and **Split Feature**.
+  - Markdown images, standalone links, callouts (`[!NOTE]`–`[!CAUTION]`), code blocks, and tables automatically upgrade into concentric-corner MD3 containers.
+- **Safari 26 Liquid Glass & Extreme Viewport Protection**:
+  - Full-bleed `top: -60px; height: calc(100lvh + 180px)` wallpaper penetration (eliminates iOS Safari black bottom-bar chin and scroll shifts), dynamic Monet `html`/`body` root canvas, single-layer `backdrop-filter` discipline, landscape safe-area `max()` merging, `@container` card scaling, and verified zero horizontal overflow down to `320px`.
+- **Edge SSR + Mobile-First React 19 Admin (`/admin`)**:
+  - Public routes render full semantic HTML at the edge with Cloudflare Cache API caching and targeted invalidation on writes.
+  - Visitors see a restrained experience with only a smart **two-state Light ⇄ Dark toggle** (auto-follows OS, zero FOUC).
+  - Single-hand mobile-friendly Admin SPA with vertical collapsible block cards, per-block & per-card quick visibility toggles, starter templates, page duplication, live draft preview, **last 10 revision snapshots with one-click rollback**, custom 404 editor, dynamic Edge Access Control rules with live UA tester, and **one-click JSON / Markdown full-site backup export**.
+- **Complete SEO & Security Redlines**:
+  - Dynamic `/sitemap.xml` (auto-switches to `sitemap-index.xml` above 1,000 URLs), `/robots.txt`, `/rss.xml`, automatic `JSON-LD` (`WebSite`, `BlogPosting`, `SoftwareApplication`, `BreadcrumbList`), dynamic 1200×630 MD3 SVG OG images (`/og/:slug.svg`), async **IndexNow** push, 301 redirects, and D1-backed root verification files.
+  - 100% parameterized D1 SQL, constant-time password verification, HMAC-SHA256 `HttpOnly; Secure; SameSite=Strict` sessions, IP exponential-backoff login rate limiting, CSRF origin checks, per-request CSP `nonce`, SSRF guards, strict XSS sanitization, and clean open-source isolation (zero personal data or preset rules in Git).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Visitor["Visitor / Crawler"] --> Edge["Cloudflare Worker (Hono)"]
+  Edge --> Rules["Verification Files · Access Rules · 301 Redirects"]
+  Rules --> Cache["Cloudflare Cache API"]
+  Cache --> SSR["Edge SSR Renderer (HTML + JSON-LD + Monet Fallback)"]
+  SSR --> D1["Cloudflare D1 (SQLite)"]
+  SSR --> PublicRT["Public MD3 Runtime (Monet + Springs + Morph + Haptics)"]
+  AdminUser["Admin (Mobile / Desktop)"] --> AdminSPA["React 19 Admin SPA (/admin/*)"]
+  AdminSPA --> AdminAPI["Authenticated Admin API (/api/admin/*)"]
+  AdminAPI --> D1
+  AdminAPI --> R2["Cloudflare R2 (Optional Media)"]
+  AdminAPI --> Purge["Targeted Cache Purge + IndexNow"]
+```
+
+---
+
+## Quick Deployment
+
+### Option 1: One-Click Deploy to Cloudflare Workers (Recommended)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
+
+1. Click **Deploy to Cloudflare** above. Cloudflare clones this repo to your GitHub/GitLab account, provisions a new **D1** database automatically, builds the client assets, runs `migrations/0001_initial.sql`, and deploys the Worker.
+2. In your Cloudflare Worker dashboard (**Settings → Variables and Secrets**), add two **Secrets**:
+   - `ADMIN_PASSWORD` — strong administrator password.
+   - `SESSION_SECRET` — random 64-character hex string for HMAC-SHA256 session signing.
+3. Visit `https://<your-worker-url>/admin` to authenticate and complete the **3-Step Setup Wizard**.
+
+For full instructions (CLI deploy, optional R2 media storage, Turnstile, Cloudflare Access, custom domains, and upgrades), see the **[Deployment Guide](./docs/DEPLOYMENT.md)**.
+
+### Option 2: Local Development
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure local secrets (.dev.vars is gitignored)
+cp .dev.vars.example .dev.vars
+
+# 3. Apply D1 schema locally
+npm run db:migrate:local
+
+# 4. Build client bundles & launch local Workers dev server
+npm run dev
+```
+
+Local URLs:
+- Public Portal: `http://127.0.0.1:8787/`
+- Component Museum & Motion Lab: `http://127.0.0.1:8787/design-preview`
+- Admin SPA & Setup Wizard: `http://127.0.0.1:8787/admin`
+
+Run quality checks anytime:
+```bash
+npm run build   # Build Admin + Public bundles & run strict TypeScript check
+npm test        # Run unit, security, CSS compliance & real SQLite E2E Worker tests
+```
+
+---
+
+## Documentation & Community
+
+- [简体中文介绍 (Chinese README)](./README.zh-CN.md)
+- [Deployment Guide (English)](./docs/DEPLOYMENT.md)
+- [部署与运维文档 (中文)](./docs/DEPLOYMENT.zh-CN.md)
+- [Contributing Guide](./CONTRIBUTING.md)
+- [Security Policy](./SECURITY.md)
+- [Third-Party Licenses](./THIRD_PARTY_LICENSES.md)
+
+## License
+
+Released under the [Apache License 2.0](./LICENSE). Bundled `@material/material-color-utilities` is also licensed under Apache-2.0 (Copyright Google LLC); see [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).

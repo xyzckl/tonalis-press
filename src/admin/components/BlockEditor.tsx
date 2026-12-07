@@ -1,0 +1,1461 @@
+import React, { useState } from "react";
+import type {
+  BentoGridBlock,
+  BentoItem,
+  BlockType,
+  BookmarkItem,
+  BookmarksBlock,
+  ChangelogBlock,
+  ChangelogItem,
+  CodeCardBlock,
+  ExpressiveShape,
+  FaqBlock,
+  FaqItem,
+  GalleryBlock,
+  GalleryItem,
+  HeroBlock,
+  MarkdownBlock,
+  PageBlock,
+  ReleaseCardBlock,
+  SplitFeatureBlock,
+  WidthPreset,
+} from "../../shared/types";
+import { renderMarkdownContainerized } from "../../shared/markdown";
+import { adminApi } from "../api";
+import { ShapeSelector } from "./Md3Controls";
+
+const BLOCK_PRESETS: Array<{ type: BlockType; label: string; desc: string }> = [
+  { type: "hero", label: "Hero 名片容器", desc: "多边形头像/Logo、主副标题与 CTA" },
+  { type: "bento_grid", label: "Bento 项目网格", desc: "1/2/3 列等高卡片、1×1 或 2×1 跨度" },
+  { type: "markdown", label: "Markdown 富文本", desc: "GFM 自动容器化 + 黏性目录" },
+  { type: "bookmarks", label: "外链书签资源卡", desc: "统一托底图标、域名胶囊与简介" },
+  { type: "gallery", label: "图片 / 画廊容器", desc: "同心圆角或钝角裁剪 + 灯箱" },
+  { type: "release_card", label: "版本发布 / 下载卡", desc: "钝角版本号、校验值复制与下载" },
+  { type: "code_card", label: "代码 / 命令展示卡", desc: "JetBrains Mono + 一键复制" },
+  { type: "changelog", label: "公告与更新日志", desc: "日期节点垂直时间轴" },
+  { type: "faq", label: "折叠面板 (FAQ)", desc: "可打断弹簧同步下推问答" },
+  { type: "split_feature", label: "图文分栏展示卡", desc: "桌面左右分栏、移动垂直堆叠" },
+];
+
+export function createDefaultBlock(type: BlockType): PageBlock {
+  const id = `blk-${crypto.randomUUID().slice(0, 8)}`;
+  switch (type) {
+    case "hero":
+      return {
+        id,
+        type: "hero",
+        visible: true,
+        width: "wide",
+        avatarText: "TP",
+        avatarShape: "cookie-8",
+        eyebrow: "FEATURED",
+        title: "区块主标题",
+        subtitle: "在这里填写简短副标题",
+        description: "",
+        tone: "primary",
+        actions: [{ label: "立即探索", href: "/", style: "filled" }],
+      };
+    case "bento_grid":
+      return {
+        id,
+        type: "bento_grid",
+        visible: true,
+        width: "wide",
+        sectionTitle: "精选项目",
+        columnsDesktop: 3,
+        tailBehavior: "align-left",
+        items: [
+          {
+            id: `bi-${crypto.randomUUID().slice(0, 6)}`,
+            visible: true,
+            title: "项目卡片",
+            description: "简短说明内容。",
+            href: "/",
+            iconText: "✦",
+            iconShape: "soft-burst",
+            span: 1,
+            tone: "surface",
+          },
+        ],
+      };
+    case "markdown":
+      return {
+        id,
+        type: "markdown",
+        visible: true,
+        width: "wide",
+        showToc: true,
+        content: "## 小节标题\n\n在这里编写 Markdown 正文，图片、引用、代码与表格都会自动封装为 MD3 容器。",
+      };
+    case "bookmarks":
+      return {
+        id,
+        type: "bookmarks",
+        visible: true,
+        width: "wide",
+        sectionTitle: "精选书签",
+        columnsDesktop: 3,
+        items: [
+          {
+            id: `bm-${crypto.randomUUID().slice(0, 6)}`,
+            visible: true,
+            title: "资源名称",
+            url: "https://m3.material.io",
+            domain: "m3.material.io",
+            description: "资源简介。",
+            iconText: "M3",
+          },
+        ],
+      };
+    case "gallery":
+      return {
+        id,
+        type: "gallery",
+        visible: true,
+        width: "wide",
+        sectionTitle: "画廊展示",
+        columnsDesktop: 3,
+        items: [
+          {
+            id: `gal-${crypto.randomUUID().slice(0, 6)}`,
+            visible: true,
+            src: "/og/home.svg",
+            alt: "图片说明",
+            caption: "点击可放大灯箱预览",
+            aspect: "16/9",
+            shape: "concentric",
+          },
+        ],
+      };
+    case "release_card":
+      return {
+        id,
+        type: "release_card",
+        visible: true,
+        width: "standard",
+        version: "v1.0.0",
+        versionShape: "cookie-8",
+        releaseDate: new Date().toISOString().slice(0, 10),
+        title: "新版本发布",
+        summary: "主要更新内容概述。",
+        highlights: ["更新亮点 1", "更新亮点 2"],
+        checksumLabel: "SHA-256",
+        checksum: "",
+        primaryCta: { label: "立即下载", href: "https://example.com", external: true, style: "filled" },
+        tone: "tertiary",
+      };
+    case "code_card":
+      return {
+        id,
+        type: "code_card",
+        visible: true,
+        width: "standard",
+        title: "快速命令",
+        language: "bash",
+        code: "npm run dev",
+        caption: "",
+      };
+    case "changelog":
+      return {
+        id,
+        type: "changelog",
+        visible: true,
+        width: "standard",
+        sectionTitle: "更新日志",
+        items: [
+          {
+            id: `log-${crypto.randomUUID().slice(0, 6)}`,
+            visible: true,
+            date: new Date().toISOString().slice(0, 10),
+            title: "新动态标题",
+            summary: "详细说明内容。",
+            level: "secondary",
+            badge: "更新",
+          },
+        ],
+      };
+    case "faq":
+      return {
+        id,
+        type: "faq",
+        visible: true,
+        width: "standard",
+        sectionTitle: "常见问题",
+        items: [
+          {
+            id: `faq-${crypto.randomUUID().slice(0, 6)}`,
+            visible: true,
+            question: "这里填写常见问题？",
+            answer: "这里填写详细解答。",
+            defaultOpen: false,
+          },
+        ],
+      };
+    case "split_feature":
+      return {
+        id,
+        type: "split_feature",
+        visible: true,
+        width: "wide",
+        mediaUrl: "/og/home.svg",
+        mediaAlt: "特性配图",
+        mediaShape: "concentric",
+        mediaPosition: "left",
+        eyebrow: "HIGHLIGHT",
+        title: "核心特性标题",
+        description: "在这里介绍产品或项目的亮点。",
+        bullets: ["特点一", "特点二"],
+        tone: "surface",
+      };
+  }
+}
+
+export function BlockEditor({
+  blocks,
+  onChange,
+  r2Enabled,
+  onToast,
+}: {
+  blocks: PageBlock[];
+  onChange: (next: PageBlock[]) => void;
+  r2Enabled: boolean;
+  onToast: (msg: string) => void;
+}) {
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    if (blocks[0]) init[blocks[0].id] = true;
+    return init;
+  });
+  const [showPicker, setShowPicker] = useState(false);
+  const [mdPreviewMap, setMdPreviewMap] = useState<Record<string, boolean>>({});
+
+  const toggleExpand = (id: string) =>
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const updateBlock = (index: number, nextBlock: PageBlock) => {
+    const copy = [...blocks];
+    copy[index] = nextBlock;
+    onChange(copy);
+  };
+
+  const moveBlock = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= blocks.length) return;
+    const copy = [...blocks];
+    const [item] = copy.splice(index, 1);
+    copy.splice(target, 0, item!);
+    onChange(copy);
+  };
+
+  const duplicateBlock = (index: number) => {
+    const orig = blocks[index];
+    if (!orig) return;
+    const cloned = JSON.parse(JSON.stringify(orig)) as PageBlock;
+    cloned.id = `blk-${crypto.randomUUID().slice(0, 8)}`;
+    const copy = [...blocks];
+    copy.splice(index + 1, 0, cloned);
+    onChange(copy);
+    setExpandedIds((prev) => ({ ...prev, [cloned.id]: true }));
+  };
+
+  const removeBlock = (index: number) => {
+    const copy = blocks.filter((_, i) => i !== index);
+    onChange(copy);
+  };
+
+  const addBlock = (type: BlockType) => {
+    const created = createDefaultBlock(type);
+    onChange([...blocks, created]);
+    setExpandedIds((prev) => ({ ...prev, [created.id]: true }));
+    setShowPicker(false);
+  };
+
+  const handleR2Upload = async (
+    file: File | undefined,
+    onUrl: (url: string) => void,
+  ) => {
+    if (!file) return;
+    try {
+      const res = await adminApi.uploadMedia(file);
+      onUrl(res.url);
+      onToast("图片已上传至 R2");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "上传失败");
+    }
+  };
+
+  return (
+    <div className="adm-list">
+      {blocks.length === 0 ? (
+        <div className="adm-notice">当前页面还没有任何区块，点击下方按钮添加第一个 MD3 容器。</div>
+      ) : null}
+
+      {blocks.map((block, idx) => {
+        const isExpanded = Boolean(expandedIds[block.id]);
+        const presetLabel = BLOCK_PRESETS.find((p) => p.type === block.type)?.label ?? block.type;
+        const summary =
+          block.sectionTitle ||
+          ("title" in block && typeof block.title === "string" ? block.title : "") ||
+          presetLabel;
+
+        return (
+          <div key={block.id} className="adm-block-card" data-hidden={block.visible === false ? "true" : "false"}>
+            <div className="adm-block-head">
+              <div className="adm-block-head-left">
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => toggleExpand(block.id)}
+                  aria-expanded={isExpanded}
+                >
+                  {isExpanded ? "▾" : "▸"}
+                </button>
+                <span className="tp-chip tp-chip--secondary">{presetLabel}</span>
+                <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {summary}
+                </strong>
+              </div>
+
+              <div className="adm-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  title="显示/隐藏此区块"
+                  onClick={() => updateBlock(idx, { ...block, visible: !block.visible })}
+                >
+                  {block.visible === false ? "已隐藏" : "显示中"}
+                </button>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  disabled={idx === 0}
+                  onClick={() => moveBlock(idx, -1)}
+                  title="上移"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  disabled={idx === blocks.length - 1}
+                  onClick={() => moveBlock(idx, 1)}
+                  title="下移"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => duplicateBlock(idx)}
+                  title="复制区块"
+                >
+                  复制
+                </button>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                  onClick={() => removeBlock(idx)}
+                  title="删除区块"
+                >
+                  删
+                </button>
+              </div>
+            </div>
+
+            {isExpanded ? (
+              <div className="adm-block-body">
+                {/* Common Section Fields */}
+                <div className="adm-field-grid adm-field-grid--2">
+                  <label className="adm-field">
+                    <span className="adm-label">分段标题（可选）</span>
+                    <input
+                      className="adm-input"
+                      value={block.sectionTitle ?? ""}
+                      onChange={(e) => updateBlock(idx, { ...block, sectionTitle: e.target.value })}
+                    />
+                  </label>
+                  <label className="adm-field">
+                    <span className="adm-label">宽度档位</span>
+                    <select
+                      className="adm-select"
+                      value={block.width ?? "standard"}
+                      onChange={(e) =>
+                        updateBlock(idx, { ...block, width: e.target.value as WidthPreset })
+                      }
+                    >
+                      <option value="narrow">窄幅阅读 (760px)</option>
+                      <option value="standard">标准居中 (960px)</option>
+                      <option value="wide">门户宽幅 (1240px)</option>
+                    </select>
+                  </label>
+                </div>
+
+                {/* Type-specific fields */}
+                {block.type === "hero" ? (
+                  <HeroFields
+                    block={block}
+                    onChange={(b) => updateBlock(idx, b)}
+                    r2Enabled={r2Enabled}
+                    onUpload={handleR2Upload}
+                  />
+                ) : null}
+
+                {block.type === "bento_grid" ? (
+                  <BentoFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "markdown" ? (
+                  <MarkdownFields
+                    block={block}
+                    previewOpen={Boolean(mdPreviewMap[block.id])}
+                    onTogglePreview={() =>
+                      setMdPreviewMap((prev) => ({ ...prev, [block.id]: !prev[block.id] }))
+                    }
+                    onChange={(b) => updateBlock(idx, b)}
+                  />
+                ) : null}
+
+                {block.type === "bookmarks" ? (
+                  <BookmarksFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "gallery" ? (
+                  <GalleryFields
+                    block={block}
+                    onChange={(b) => updateBlock(idx, b)}
+                    r2Enabled={r2Enabled}
+                    onUpload={handleR2Upload}
+                  />
+                ) : null}
+
+                {block.type === "release_card" ? (
+                  <ReleaseFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "code_card" ? (
+                  <CodeFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "changelog" ? (
+                  <ChangelogFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "faq" ? (
+                  <FaqFields block={block} onChange={(b) => updateBlock(idx, b)} />
+                ) : null}
+
+                {block.type === "split_feature" ? (
+                  <SplitFields
+                    block={block}
+                    onChange={(b) => updateBlock(idx, b)}
+                    r2Enabled={r2Enabled}
+                    onUpload={handleR2Upload}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+
+      <div>
+        <button
+          type="button"
+          className="tp-btn tp-btn--tonal"
+          style={{ width: "100%" }}
+          onClick={() => setShowPicker((v) => !v)}
+        >
+          {showPicker ? "收起容器预设选择器" : "+ 添加 MD3 内容容器区块"}
+        </button>
+      </div>
+
+      {showPicker ? (
+        <div className="adm-card adm-card--tonal">
+          <div className="adm-label">选择要添加的标准 MD3 容器预设（共 10 类）</div>
+          <div className="adm-preset-grid">
+            {BLOCK_PRESETS.map((preset) => (
+              <button
+                key={preset.type}
+                type="button"
+                className="adm-preset-btn"
+                onClick={() => addBlock(preset.type)}
+              >
+                <strong style={{ fontSize: "0.9rem" }}>{preset.label}</strong>
+                <span style={{ fontSize: "0.78rem", opacity: 0.8 }}>{preset.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ==================== Individual Container Field Editors ==================== */
+
+function HeroFields({
+  block,
+  onChange,
+  r2Enabled,
+  onUpload,
+}: {
+  block: HeroBlock;
+  onChange: (b: HeroBlock) => void;
+  r2Enabled: boolean;
+  onUpload: (f: File | undefined, cb: (url: string) => void) => void;
+}) {
+  return (
+    <div className="adm-list">
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">主标题</span>
+          <input
+            className="adm-input"
+            value={block.title}
+            onChange={(e) => onChange({ ...block, title: e.target.value })}
+          />
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">顶部 Eyebrow 标签</span>
+          <input
+            className="adm-input"
+            value={block.eyebrow ?? ""}
+            onChange={(e) => onChange({ ...block, eyebrow: e.target.value })}
+          />
+        </label>
+      </div>
+      <label className="adm-field">
+        <span className="adm-label">副标题</span>
+        <input
+          className="adm-input"
+          value={block.subtitle ?? ""}
+          onChange={(e) => onChange({ ...block, subtitle: e.target.value })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">详细简介</span>
+        <textarea
+          className="adm-textarea"
+          value={block.description ?? ""}
+          onChange={(e) => onChange({ ...block, description: e.target.value })}
+        />
+      </label>
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">头像 / Logo 图片 URL</span>
+          <div className="adm-row">
+            <input
+              className="adm-input"
+              value={block.avatarUrl ?? ""}
+              onChange={(e) => onChange({ ...block, avatarUrl: e.target.value })}
+            />
+            {r2Enabled ? (
+              <label className="adm-icon-chip-btn">
+                上传
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) =>
+                    onUpload(e.target.files?.[0], (url) => onChange({ ...block, avatarUrl: url }))
+                  }
+                />
+              </label>
+            ) : null}
+          </div>
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">无图时文字徽标 / 色块角色</span>
+          <div className="adm-row">
+            <input
+              className="adm-input"
+              style={{ maxWidth: 100 }}
+              value={block.avatarText ?? ""}
+              onChange={(e) => onChange({ ...block, avatarText: e.target.value })}
+              placeholder="TP"
+            />
+            <select
+              className="adm-select"
+              value={block.tone}
+              onChange={(e) => onChange({ ...block, tone: e.target.value as HeroBlock["tone"] })}
+            >
+              <option value="primary">Primary Container (主高亮)</option>
+              <option value="tertiary">Tertiary Container (点睛)</option>
+              <option value="surface">Surface Container (常规)</option>
+            </select>
+          </div>
+        </label>
+      </div>
+      <div className="adm-field">
+        <span className="adm-label">头像钝角多边形外框</span>
+        <ShapeSelector
+          value={block.avatarShape}
+          onChange={(s) => onChange({ ...block, avatarShape: s as ExpressiveShape })}
+        />
+      </div>
+      <div className="adm-field">
+        <div className="adm-row adm-row--between">
+          <span className="adm-label">CTA 按钮</span>
+          <button
+            type="button"
+            className="adm-icon-chip-btn"
+            onClick={() =>
+              onChange({
+                ...block,
+                actions: [...block.actions, { label: "新按钮", href: "/", style: "tonal" }],
+              })
+            }
+          >
+            + 添加按钮
+          </button>
+        </div>
+        {block.actions.map((act, i) => (
+          <div key={i} className="adm-row">
+            <input
+              className="adm-input"
+              style={{ flex: "1 1 120px" }}
+              value={act.label}
+              onChange={(e) => {
+                const next = [...block.actions];
+                next[i] = { ...act, label: e.target.value };
+                onChange({ ...block, actions: next });
+              }}
+              placeholder="按钮文字"
+            />
+            <input
+              className="adm-input"
+              style={{ flex: "2 1 160px" }}
+              value={act.href}
+              onChange={(e) => {
+                const next = [...block.actions];
+                next[i] = { ...act, href: e.target.value };
+                onChange({ ...block, actions: next });
+              }}
+              placeholder="链接 URL"
+            />
+            <select
+              className="adm-select"
+              style={{ width: 110 }}
+              value={act.style ?? "filled"}
+              onChange={(e) => {
+                const next = [...block.actions];
+                next[i] = { ...act, style: e.target.value as "filled" | "tonal" | "outlined" };
+                onChange({ ...block, actions: next });
+              }}
+            >
+              <option value="filled">主按钮</option>
+              <option value="tonal">柔和按钮</option>
+              <option value="outlined">描边</option>
+            </select>
+            <button
+              type="button"
+              className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+              onClick={() =>
+                onChange({ ...block, actions: block.actions.filter((_, idx) => idx !== i) })
+              }
+            >
+              删
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BentoFields({
+  block,
+  onChange,
+}: {
+  block: BentoGridBlock;
+  onChange: (b: BentoGridBlock) => void;
+}) {
+  const updateItem = (i: number, next: BentoItem) => {
+    const items = [...block.items];
+    items[i] = next;
+    onChange({ ...block, items });
+  };
+
+  return (
+    <div className="adm-list">
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">桌面端列数</span>
+          <select
+            className="adm-select"
+            value={block.columnsDesktop}
+            onChange={(e) =>
+              onChange({ ...block, columnsDesktop: Number(e.target.value) as 1 | 2 | 3 })
+            }
+          >
+            <option value={1}>1 列</option>
+            <option value={2}>2 列</option>
+            <option value={3}>3 列</option>
+          </select>
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">尾行单卡行为（严格保持顺序）</span>
+          <select
+            className="adm-select"
+            value={block.tailBehavior}
+            onChange={(e) =>
+              onChange({
+                ...block,
+                tailBehavior: e.target.value as "align-left" | "expand-last",
+              })
+            }
+          >
+            <option value="align-left">自然左对齐</option>
+            <option value="expand-last">末行单卡自动展宽填满</option>
+          </select>
+        </label>
+      </div>
+
+      {block.items.map((item, i) => (
+        <div key={item.id} className="adm-subitem-card" data-hidden={item.visible === false ? "true" : "false"}>
+          <div className="adm-row adm-row--between">
+            <strong>卡片 #{i + 1} · {item.title || "未命名"}</strong>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => updateItem(i, { ...item, visible: !item.visible })}
+              >
+                {item.visible === false ? "已隐藏" : "显示中"}
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                disabled={i === 0}
+                onClick={() => {
+                  const arr = [...block.items];
+                  const [moved] = arr.splice(i, 1);
+                  arr.splice(i - 1, 0, moved!);
+                  onChange({ ...block, items: arr });
+                }}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                disabled={i === block.items.length - 1}
+                onClick={() => {
+                  const arr = [...block.items];
+                  const [moved] = arr.splice(i, 1);
+                  arr.splice(i + 1, 0, moved!);
+                  onChange({ ...block, items: arr });
+                }}
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                onClick={() =>
+                  onChange({ ...block, items: block.items.filter((_, idx) => idx !== i) })
+                }
+              >
+                删
+              </button>
+            </div>
+          </div>
+
+          <div className="adm-field-grid adm-field-grid--2">
+            <input
+              className="adm-input"
+              value={item.title}
+              onChange={(e) => updateItem(i, { ...item, title: e.target.value })}
+              placeholder="标题"
+            />
+            <input
+              className="adm-input"
+              value={item.href}
+              onChange={(e) => updateItem(i, { ...item, href: e.target.value })}
+              placeholder="跳转链接 (/slug 或 https://...)"
+            />
+          </div>
+          <input
+            className="adm-input"
+            value={item.description}
+            onChange={(e) => updateItem(i, { ...item, description: e.target.value })}
+            placeholder="简短描述"
+          />
+          <div className="adm-row">
+            <input
+              className="adm-input"
+              style={{ maxWidth: 90 }}
+              value={item.iconText ?? ""}
+              onChange={(e) => updateItem(i, { ...item, iconText: e.target.value })}
+              placeholder="图标字"
+            />
+            <input
+              className="adm-input"
+              style={{ maxWidth: 130 }}
+              value={item.badge ?? ""}
+              onChange={(e) => updateItem(i, { ...item, badge: e.target.value })}
+              placeholder="角标 (可选)"
+            />
+            <select
+              className="adm-select"
+              style={{ width: 115 }}
+              value={item.span}
+              onChange={(e) => updateItem(i, { ...item, span: Number(e.target.value) as 1 | 2 })}
+            >
+              <option value={1}>常规 1×1</option>
+              <option value={2}>重点 2×1</option>
+            </select>
+            <select
+              className="adm-select"
+              style={{ width: 130 }}
+              value={item.tone}
+              onChange={(e) => updateItem(i, { ...item, tone: e.target.value as BentoItem["tone"] })}
+            >
+              <option value="surface">Surface 常规</option>
+              <option value="primary">Primary 重点</option>
+              <option value="secondary">Secondary 次级</option>
+              <option value="tertiary">Tertiary 点睛</option>
+            </select>
+          </div>
+          <ShapeSelector
+            value={item.iconShape}
+            onChange={(s) => updateItem(i, { ...item, iconShape: s as ExpressiveShape })}
+          />
+        </div>
+      ))}
+
+      <button
+        type="button"
+        className="adm-icon-chip-btn"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [
+              ...block.items,
+              {
+                id: `bi-${crypto.randomUUID().slice(0, 6)}`,
+                visible: true,
+                title: "新卡片",
+                description: "填写简介",
+                href: "/",
+                iconText: "✦",
+                iconShape: "cookie-8",
+                span: 1,
+                tone: "surface",
+              },
+            ],
+          })
+        }
+      >
+        + 添加 Bento 卡片
+      </button>
+    </div>
+  );
+}
+
+function MarkdownFields({
+  block,
+  previewOpen,
+  onTogglePreview,
+  onChange,
+}: {
+  block: MarkdownBlock;
+  previewOpen: boolean;
+  onTogglePreview: () => void;
+  onChange: (b: MarkdownBlock) => void;
+}) {
+  const rendered = previewOpen ? renderMarkdownContainerized(block.content) : null;
+  return (
+    <div className="adm-list">
+      <div className="adm-row adm-row--between">
+        <label className="adm-row" style={{ gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={block.showToc}
+            onChange={(e) => onChange({ ...block, showToc: e.target.checked })}
+          />
+          <span>自动生成右侧黏性目录（移动端折叠）</span>
+        </label>
+        <button type="button" className="adm-icon-chip-btn" onClick={onTogglePreview}>
+          {previewOpen ? "返回源码编辑" : "实时容器化预览"}
+        </button>
+      </div>
+      {previewOpen && rendered ? (
+        <div
+          className="adm-preview-box tp-prose"
+          dangerouslySetInnerHTML={{ __html: rendered.html }}
+        />
+      ) : (
+        <textarea
+          className="adm-textarea tp-mono"
+          style={{ minHeight: 240 }}
+          value={block.content}
+          onChange={(e) => onChange({ ...block, content: e.target.value })}
+        />
+      )}
+    </div>
+  );
+}
+
+function BookmarksFields({
+  block,
+  onChange,
+}: {
+  block: BookmarksBlock;
+  onChange: (b: BookmarksBlock) => void;
+}) {
+  const updateItem = (i: number, next: BookmarkItem) => {
+    const items = [...block.items];
+    items[i] = next;
+    onChange({ ...block, items });
+  };
+  return (
+    <div className="adm-list">
+      {block.items.map((item, i) => (
+        <div key={item.id} className="adm-subitem-card" data-hidden={item.visible === false ? "true" : "false"}>
+          <div className="adm-row adm-row--between">
+            <strong>书签 #{i + 1}</strong>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => updateItem(i, { ...item, visible: !item.visible })}
+              >
+                {item.visible === false ? "已隐藏" : "显示中"}
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                onClick={() =>
+                  onChange({ ...block, items: block.items.filter((_, idx) => idx !== i) })
+                }
+              >
+                删
+              </button>
+            </div>
+          </div>
+          <div className="adm-field-grid adm-field-grid--2">
+            <input
+              className="adm-input"
+              value={item.title}
+              onChange={(e) => updateItem(i, { ...item, title: e.target.value })}
+              placeholder="站点名称"
+            />
+            <input
+              className="adm-input"
+              value={item.url}
+              onChange={(e) => updateItem(i, { ...item, url: e.target.value })}
+              placeholder="https://..."
+            />
+          </div>
+          <input
+            className="adm-input"
+            value={item.description}
+            onChange={(e) => updateItem(i, { ...item, description: e.target.value })}
+            placeholder="资源简介"
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        className="adm-icon-chip-btn"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [
+              ...block.items,
+              {
+                id: `bm-${crypto.randomUUID().slice(0, 6)}`,
+                visible: true,
+                title: "新书签",
+                url: "https://",
+                description: "",
+              },
+            ],
+          })
+        }
+      >
+        + 添加书签
+      </button>
+    </div>
+  );
+}
+
+function GalleryFields({
+  block,
+  onChange,
+  r2Enabled,
+  onUpload,
+}: {
+  block: GalleryBlock;
+  onChange: (b: GalleryBlock) => void;
+  r2Enabled: boolean;
+  onUpload: (f: File | undefined, cb: (url: string) => void) => void;
+}) {
+  const updateItem = (i: number, next: GalleryItem) => {
+    const items = [...block.items];
+    items[i] = next;
+    onChange({ ...block, items });
+  };
+  return (
+    <div className="adm-list">
+      {block.items.map((item, i) => (
+        <div key={item.id} className="adm-subitem-card" data-hidden={item.visible === false ? "true" : "false"}>
+          <div className="adm-row adm-row--between">
+            <strong>图片 #{i + 1}</strong>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => updateItem(i, { ...item, visible: !item.visible })}
+              >
+                {item.visible === false ? "已隐藏" : "显示中"}
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                onClick={() =>
+                  onChange({ ...block, items: block.items.filter((_, idx) => idx !== i) })
+                }
+              >
+                删
+              </button>
+            </div>
+          </div>
+          <div className="adm-row">
+            <input
+              className="adm-input"
+              style={{ flex: 1 }}
+              value={item.src}
+              onChange={(e) => updateItem(i, { ...item, src: e.target.value })}
+              placeholder="图片 URL"
+            />
+            {r2Enabled ? (
+              <label className="adm-icon-chip-btn">
+                上传
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) =>
+                    onUpload(e.target.files?.[0], (url) => updateItem(i, { ...item, src: url }))
+                  }
+                />
+              </label>
+            ) : null}
+          </div>
+          <div className="adm-field-grid adm-field-grid--2">
+            <input
+              className="adm-input"
+              value={item.alt}
+              onChange={(e) => updateItem(i, { ...item, alt: e.target.value })}
+              placeholder="Alt 文本"
+            />
+            <input
+              className="adm-input"
+              value={item.caption ?? ""}
+              onChange={(e) => updateItem(i, { ...item, caption: e.target.value })}
+              placeholder="底部说明"
+            />
+          </div>
+          <ShapeSelector
+            includeConcentric
+            value={item.shape ?? "concentric"}
+            onChange={(s) => updateItem(i, { ...item, shape: s as GalleryItem["shape"] })}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        className="adm-icon-chip-btn"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [
+              ...block.items,
+              {
+                id: `gal-${crypto.randomUUID().slice(0, 6)}`,
+                visible: true,
+                src: "/og/home.svg",
+                alt: "新图片",
+                aspect: "16/9",
+                shape: "concentric",
+              },
+            ],
+          })
+        }
+      >
+        + 添加图片
+      </button>
+    </div>
+  );
+}
+
+function ReleaseFields({
+  block,
+  onChange,
+}: {
+  block: ReleaseCardBlock;
+  onChange: (b: ReleaseCardBlock) => void;
+}) {
+  return (
+    <div className="adm-list">
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">版本号</span>
+          <input
+            className="adm-input tp-mono"
+            value={block.version}
+            onChange={(e) => onChange({ ...block, version: e.target.value })}
+          />
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">发布日期</span>
+          <input
+            className="adm-input tp-mono"
+            value={block.releaseDate}
+            onChange={(e) => onChange({ ...block, releaseDate: e.target.value })}
+          />
+        </label>
+      </div>
+      <label className="adm-field">
+        <span className="adm-label">标题</span>
+        <input
+          className="adm-input"
+          value={block.title}
+          onChange={(e) => onChange({ ...block, title: e.target.value })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">更新摘要</span>
+        <textarea
+          className="adm-textarea"
+          value={block.summary}
+          onChange={(e) => onChange({ ...block, summary: e.target.value })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">更新要点（每行一条）</span>
+        <textarea
+          className="adm-textarea"
+          value={block.highlights.join("\n")}
+          onChange={(e) => onChange({ ...block, highlights: e.target.value.split("\n") })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">校验值（SHA-256，支持访客一键复制）</span>
+        <input
+          className="adm-input tp-mono"
+          value={block.checksum ?? ""}
+          onChange={(e) => onChange({ ...block, checksum: e.target.value })}
+        />
+      </label>
+      <ShapeSelector
+        value={block.versionShape}
+        onChange={(s) => onChange({ ...block, versionShape: s as ExpressiveShape })}
+      />
+    </div>
+  );
+}
+
+function CodeFields({
+  block,
+  onChange,
+}: {
+  block: CodeCardBlock;
+  onChange: (b: CodeCardBlock) => void;
+}) {
+  return (
+    <div className="adm-list">
+      <div className="adm-field-grid adm-field-grid--2">
+        <input
+          className="adm-input"
+          value={block.title ?? ""}
+          onChange={(e) => onChange({ ...block, title: e.target.value })}
+          placeholder="卡片标题"
+        />
+        <input
+          className="adm-input tp-mono"
+          value={block.language}
+          onChange={(e) => onChange({ ...block, language: e.target.value })}
+          placeholder="语言 (bash / ts / json)"
+        />
+      </div>
+      <textarea
+        className="adm-textarea tp-mono"
+        value={block.code}
+        onChange={(e) => onChange({ ...block, code: e.target.value })}
+      />
+      <input
+        className="adm-input"
+        value={block.caption ?? ""}
+        onChange={(e) => onChange({ ...block, caption: e.target.value })}
+        placeholder="底部补充说明"
+      />
+    </div>
+  );
+}
+
+function ChangelogFields({
+  block,
+  onChange,
+}: {
+  block: ChangelogBlock;
+  onChange: (b: ChangelogBlock) => void;
+}) {
+  const updateItem = (i: number, next: ChangelogItem) => {
+    const items = [...block.items];
+    items[i] = next;
+    onChange({ ...block, items });
+  };
+  return (
+    <div className="adm-list">
+      {block.items.map((item, i) => (
+        <div key={item.id} className="adm-subitem-card" data-hidden={item.visible === false ? "true" : "false"}>
+          <div className="adm-row adm-row--between">
+            <strong>条目 #{i + 1}</strong>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => updateItem(i, { ...item, visible: !item.visible })}
+              >
+                {item.visible === false ? "已隐藏" : "显示中"}
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                onClick={() =>
+                  onChange({ ...block, items: block.items.filter((_, idx) => idx !== i) })
+                }
+              >
+                删
+              </button>
+            </div>
+          </div>
+          <div className="adm-row">
+            <input
+              className="adm-input tp-mono"
+              style={{ maxWidth: 140 }}
+              value={item.date}
+              onChange={(e) => updateItem(i, { ...item, date: e.target.value })}
+            />
+            <select
+              className="adm-select"
+              style={{ maxWidth: 150 }}
+              value={item.level}
+              onChange={(e) => updateItem(i, { ...item, level: e.target.value as ChangelogItem["level"] })}
+            >
+              <option value="primary">Primary 重点</option>
+              <option value="secondary">Secondary 常规</option>
+              <option value="tertiary">Tertiary 亮点</option>
+              <option value="error">Error 警告</option>
+            </select>
+            <input
+              className="adm-input"
+              style={{ flex: 1 }}
+              value={item.title}
+              onChange={(e) => updateItem(i, { ...item, title: e.target.value })}
+              placeholder="标题"
+            />
+          </div>
+          <textarea
+            className="adm-textarea"
+            style={{ minHeight: 72 }}
+            value={item.summary}
+            onChange={(e) => updateItem(i, { ...item, summary: e.target.value })}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        className="adm-icon-chip-btn"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [
+              ...block.items,
+              {
+                id: `log-${crypto.randomUUID().slice(0, 6)}`,
+                visible: true,
+                date: new Date().toISOString().slice(0, 10),
+                title: "新动态",
+                summary: "",
+                level: "secondary",
+              },
+            ],
+          })
+        }
+      >
+        + 添加日志条目
+      </button>
+    </div>
+  );
+}
+
+function FaqFields({
+  block,
+  onChange,
+}: {
+  block: FaqBlock;
+  onChange: (b: FaqBlock) => void;
+}) {
+  const updateItem = (i: number, next: FaqItem) => {
+    const items = [...block.items];
+    items[i] = next;
+    onChange({ ...block, items });
+  };
+  return (
+    <div className="adm-list">
+      {block.items.map((item, i) => (
+        <div key={item.id} className="adm-subitem-card" data-hidden={item.visible === false ? "true" : "false"}>
+          <div className="adm-row adm-row--between">
+            <strong>问答 #{i + 1}</strong>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                onClick={() => updateItem(i, { ...item, visible: !item.visible })}
+              >
+                {item.visible === false ? "已隐藏" : "显示中"}
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn adm-icon-chip-btn--danger"
+                onClick={() =>
+                  onChange({ ...block, items: block.items.filter((_, idx) => idx !== i) })
+                }
+              >
+                删
+              </button>
+            </div>
+          </div>
+          <input
+            className="adm-input"
+            value={item.question}
+            onChange={(e) => updateItem(i, { ...item, question: e.target.value })}
+            placeholder="问题"
+          />
+          <textarea
+            className="adm-textarea"
+            style={{ minHeight: 76 }}
+            value={item.answer}
+            onChange={(e) => updateItem(i, { ...item, answer: e.target.value })}
+            placeholder="解答"
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        className="adm-icon-chip-btn"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [
+              ...block.items,
+              {
+                id: `faq-${crypto.randomUUID().slice(0, 6)}`,
+                visible: true,
+                question: "新问题？",
+                answer: "",
+              },
+            ],
+          })
+        }
+      >
+        + 添加 FAQ 问答
+      </button>
+    </div>
+  );
+}
+
+function SplitFields({
+  block,
+  onChange,
+  r2Enabled,
+  onUpload,
+}: {
+  block: SplitFeatureBlock;
+  onChange: (b: SplitFeatureBlock) => void;
+  r2Enabled: boolean;
+  onUpload: (f: File | undefined, cb: (url: string) => void) => void;
+}) {
+  return (
+    <div className="adm-list">
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">配图 URL</span>
+          <div className="adm-row">
+            <input
+              className="adm-input"
+              value={block.mediaUrl}
+              onChange={(e) => onChange({ ...block, mediaUrl: e.target.value })}
+            />
+            {r2Enabled ? (
+              <label className="adm-icon-chip-btn">
+                上传
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) =>
+                    onUpload(e.target.files?.[0], (url) => onChange({ ...block, mediaUrl: url }))
+                  }
+                />
+              </label>
+            ) : null}
+          </div>
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">配图方向 / 色块</span>
+          <div className="adm-row">
+            <select
+              className="adm-select"
+              value={block.mediaPosition}
+              onChange={(e) =>
+                onChange({ ...block, mediaPosition: e.target.value as "left" | "right" })
+              }
+            >
+              <option value="left">图左文右</option>
+              <option value="right">文左图右</option>
+            </select>
+            <select
+              className="adm-select"
+              value={block.tone}
+              onChange={(e) => onChange({ ...block, tone: e.target.value as SplitFeatureBlock["tone"] })}
+            >
+              <option value="surface">Surface</option>
+              <option value="primary">Primary</option>
+              <option value="secondary">Secondary</option>
+              <option value="tertiary">Tertiary</option>
+            </select>
+          </div>
+        </label>
+      </div>
+      <input
+        className="adm-input"
+        value={block.title}
+        onChange={(e) => onChange({ ...block, title: e.target.value })}
+        placeholder="特性标题"
+      />
+      <textarea
+        className="adm-textarea"
+        value={block.description}
+        onChange={(e) => onChange({ ...block, description: e.target.value })}
+        placeholder="特性描述"
+      />
+      <textarea
+        className="adm-textarea"
+        style={{ minHeight: 72 }}
+        value={block.bullets.join("\n")}
+        onChange={(e) => onChange({ ...block, bullets: e.target.value.split("\n") })}
+        placeholder="要点列表（每行一条）"
+      />
+      <ShapeSelector
+        includeConcentric
+        value={block.mediaShape}
+        onChange={(s) => onChange({ ...block, mediaShape: s as SplitFeatureBlock["mediaShape"] })}
+      />
+    </div>
+  );
+}

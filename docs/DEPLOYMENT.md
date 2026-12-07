@@ -1,0 +1,127 @@
+# Tonalis Press — Deployment & Operations Guide
+
+[English](./DEPLOYMENT.md) | [简体中文](./DEPLOYMENT.zh-CN.md) · [Back to README](../README.md)
+
+This guide covers every way to deploy **Tonalis Press** to Cloudflare Workers + D1, from zero-CLI one-click deployment to custom domains, optional R2 media storage, Cloudflare Turnstile, and Cloudflare Access (Zero Trust).
+
+---
+
+## Method 1: One-Click Deploy to Cloudflare Workers (Zero CLI)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
+
+### Step 1 — Authorize & Provision
+1. Click **Deploy to Cloudflare** (make sure the URL points to your own public or forked GitHub repository).
+2. Sign in to Cloudflare and connect your GitHub/GitLab account.
+3. Cloudflare reads [`wrangler.jsonc`](../wrangler.jsonc) automatically:
+   - Clones the repository to your account.
+   - Provisions a brand-new **Cloudflare D1** database bound to `DB`.
+   - Runs the `deploy` script from [`package.json`](../package.json):
+     ```bash
+     npm run build:client && npm run db:migrate:remote && wrangler deploy
+     ```
+     which builds both the public MD3 runtime and React 19 Admin SPA, applies `migrations/0001_initial.sql` to your new D1 database via the `DB` binding, and deploys the Worker.
+
+### Step 2 — Configure Required Secrets
+> Tonalis Press enforces authenticated first-time setup so public scanners cannot hijack your site before you finish onboarding.
+
+In **Cloudflare Dashboard → Workers & Pages → `tonalis-press` → Settings → Variables and Secrets**, add these **Encrypted Secrets**:
+
+| Secret Name | Required | Description |
+| :--- | :---: | :--- |
+| `ADMIN_PASSWORD` | **Yes** | Strong administrator login password (compared using constant-time SHA-256 + `timingSafeEqual`). |
+| `SESSION_SECRET` | **Yes** | Random 64-character hex string used for HMAC-SHA256 session cookie signing. |
+| `TURNSTILE_SITE_KEY` | Optional | Cloudflare Turnstile site key for login bot protection. |
+| `TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile secret key verified server-side. |
+
+Generate a strong `SESSION_SECRET` locally:
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+### Step 3 — Complete the Authenticated 3-Step Setup Wizard
+1. Open `https://<your-worker>.workers.dev/` — you will see a clean neutral **"Tonalis Press Ready to Initialize"** card (with `noindex` automatically enabled).
+2. Open `https://<your-worker>.workers.dev/admin` and log in with `ADMIN_PASSWORD`.
+3. Complete the 3-step Setup Wizard:
+   - **Step 1**: Enter your site name, domain (`siteUrl`), optional logo & expressive polygon frame, initial Monet seed color, and algorithm variant.
+   - **Step 2**: Choose a starter template for your Home Page (automatically creates an editable MD3 Custom 404 page as well).
+   - **Step 3**: Confirm and launch — the Setup Wizard permanently locks and `noindex` is lifted from your published Home Page.
+
+---
+
+## Method 2: Manual Deployment via Wrangler CLI
+
+### Prerequisites
+- Node.js 20+ (Node 22 recommended)
+- A Cloudflare account (Free tier is sufficient for Workers + D1)
+
+### Commands
+
+```bash
+# 1. Clone and install dependencies
+git clone https://github.com/xyzckl/tonalis-press.git
+cd tonalis-press
+npm install
+
+# 2. Authenticate Wrangler with Cloudflare
+npx wrangler login
+
+# 3. Create your D1 database
+npx wrangler d1 create tonalis-press-db
+```
+
+Copy the returned `database_id` into your local `wrangler.jsonc` (avoid committing personal IDs to public upstream PRs):
+
+```jsonc
+"d1_databases": [
+  {
+    "binding": "DB",
+    "database_name": "tonalis-press-db",
+    "database_id": "<PASTE-YOUR-D1-DATABASE-ID>",
+    "migrations_dir": "migrations"
+  }
+]
+```
+
+Then configure secrets, migrate D1, and deploy:
+
+```bash
+# 4. Set production secrets
+npx wrangler secret put ADMIN_PASSWORD
+npx wrangler secret put SESSION_SECRET
+
+# 5. Build client assets, apply D1 migrations, and deploy
+npm run deploy
+```
+
+---
+
+## Optional Enhancements
+
+### 1. Enable Cloudflare R2 Media Storage (Uploads in Admin)
+By default, Tonalis Press runs with **zero R2 requirement** so one-click deployment works even on accounts without R2 enabled. To enable direct image uploads inside the Admin Block Editor:
+
+1. Create an R2 bucket:
+   ```bash
+   npx wrangler r2 bucket create tonalis-press-media
+   ```
+2. Uncomment the `r2_buckets` block in [`wrangler.jsonc`](../wrangler.jsonc):
+   ```jsonc
+   "r2_buckets": [
+     {
+       "binding": "MEDIA",
+       "bucket_name": "tonalis-press-media"
+     }
+   ]
+   ```
+3. Redeploy (`npm run deploy`). Uploaded images will automatically be served at `/media/<year-month>/<uuid>.<ext>` with immutable long-term caching.
+
+### 2. Custom Domain
+In **Cloudflare Dashboard → Workers & Pages → `tonalis-press` → Settings → Domains & Routes**, click **Add → Custom Domain** and enter your domain (e.g., `portal.example.com`). Then update **Main Domain (`siteUrl`)** inside `/admin` → **SEO & Backup** so `canonical`, `sitemap.xml`, `robots.txt`, `rss.xml`, and `IndexNow` use your custom domain.
+
+### 3. Cloudflare Access (Zero Trust) for `/admin`
+Tonalis Press natively detects `Cf-Access-Jwt-Assertion` + `Cf-Access-Authenticated-User-Email` headers. You can protect `/admin/*` and `/api/admin/*` behind Cloudflare Zero Trust Access for SSO / Passkey / GitHub / Google login on top of password authentication.
+
+### 4. Backups, Migrations & Upgrades
+- **Full Site Backup**: Open `/admin` → **SEO & Backup** → click **Export Full JSON Backup** or **Export Markdown Archive**.
+- **Upgrading**: Pull the latest upstream code and run `npm run deploy` (or push to your connected GitHub branch for automatic Cloudflare Workers Builds deployment).
