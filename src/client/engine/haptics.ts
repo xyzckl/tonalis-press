@@ -4,7 +4,7 @@
  * - iOS Safari (17.4 / 18 / 26+): Mounts a full-layout-size native `<input type="checkbox" switch>`
  *   inside an off-screen `.tp-ios-haptic-host` (NO display:none, NO clip-path/1px) so WebKit
  *   synchronously fires Taptic Engine on `label.click()` inside user gestures.
- * - Android Chrome: Crisp 15–20ms `navigator.vibrate()` pulse inside user gestures.
+ * - Android Chrome: Crisp 8–12ms `navigator.vibrate()` pulse inside user gestures.
  * - Silently no-ops on unsupported desktop/browsers, with 45ms deduplication.
  */
 
@@ -92,7 +92,7 @@ export function triggerHaptic(kind: "tap" | "switch" | "toggle" = "tap"): void {
     }
 
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      const duration = kind === "switch" ? 20 : kind === "toggle" ? 18 : 15;
+      const duration = kind === "switch" ? 12 : kind === "toggle" ? 10 : 8;
       navigator.vibrate(duration);
     }
   } catch {

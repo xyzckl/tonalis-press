@@ -11,13 +11,18 @@
  */
 import { Hono, type Context } from "hono";
 import {
+  CONFIGURABLE_ERROR_STATUS_CODES,
+  DEFAULT_ERROR_PAGE_CONFIGS,
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
   type AccessRule,
+  type ConfigurableErrorStatus,
+  type ErrorPageConfig,
   type PageBlock,
   type PageRecord,
   type SiteSettings,
 } from "../shared/types";
+import { getUnsupportedBrowser } from "../shared/browser-support";
 import {
   createDefault404Blocks,
   createDesignPreviewBlocks,
@@ -43,12 +48,14 @@ import {
   findRedirectByPath,
   findVerificationFileByPath,
   getCustom404Page,
+  getErrorPage,
   getHomePage,
   getPageById,
   getPageBySlug,
   getPublishedPagesByTagSlug,
   getSiteSettings,
   listAccessRules,
+  listErrorPages,
   listPageRevisions,
   listPages,
   listRedirects,
@@ -58,6 +65,7 @@ import {
   restorePageRevision,
   saveSiteSettings,
   upsertAccessRule,
+  upsertErrorPage,
   upsertPage,
   upsertRedirect,
   upsertTaxonomy,
@@ -98,7 +106,9 @@ import {
 import { renderDynamicOgSvg } from "./og";
 import {
   renderSsrDocument,
+  renderHttpErrorHtml,
   renderTagArchiveHtml,
+  renderUnsupportedBrowserHtml,
   renderUninitializedLandingHtml,
 } from "./ssr";
 
@@ -113,6 +123,61 @@ export type AppEnv = Env & {
 type AppContext = Context<{ Bindings: AppEnv }>;
 
 const app = new Hono<{ Bindings: AppEnv }>();
+const BROWSER_OVERRIDE_COOKIE = "tp_browser_override=1";
+
+function getSafeLocalReturnPath(rawPath: string | undefined, origin: string): string {
+  if (
+    !rawPath ||
+    rawPath.length > 2048 ||
+    !rawPath.startsWith("/") ||
+    rawPath.startsWith("//") ||
+    rawPath.includes("\\")
+  ) {
+    return "/";
+  }
+
+  try {
+    const target = new URL(rawPath, origin);
+    if (target.origin !== origin) return "/";
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
+app.use("*", async (c, next) => {
+  const path = c.req.path;
+  const accept = c.req.header("Accept") || "";
+  const cookie = c.req.header("Cookie") || "";
+  const isExcludedPath =
+    path === "/unsupported-browser" ||
+    path === "/unsupported-browser/continue" ||
+    path.startsWith("/api/") ||
+    path.startsWith("/assets/") ||
+    path.startsWith("/media/");
+
+  if (
+    c.req.method !== "GET" ||
+    isExcludedPath ||
+    !accept.includes("text/html") ||
+    cookie.split(";").some((part) => part.trim() === BROWSER_OVERRIDE_COOKIE)
+  ) {
+    await next();
+    return;
+  }
+
+  const unsupported = getUnsupportedBrowser(c.req.header("User-Agent") || "");
+  if (!unsupported) {
+    await next();
+    return;
+  }
+
+  const url = new URL(c.req.url);
+  const returnPath = `${url.pathname}${url.search}`;
+  c.header("Cache-Control", "no-store");
+  c.header("X-Robots-Tag", "noindex, nofollow");
+  return c.redirect(`/unsupported-browser?from=${encodeURIComponent(returnPath)}`, 302);
+});
 
 function getSessionSecret(env: AppEnv): string {
   return env.SESSION_SECRET || env.ADMIN_PASSWORD || "";
@@ -181,6 +246,45 @@ async function renderCustom404Response(
       "X-Robots-Tag": "noindex, nofollow",
       "Cache-Control": "no-store",
       ...secHeaders,
+    },
+  });
+}
+
+async function renderConfiguredErrorResponse(
+  c: AppContext,
+  settings: SiteSettings,
+  statusCode: ConfigurableErrorStatus,
+): Promise<Response> {
+  const config =
+    (await getErrorPage(c.env.DB, statusCode)) ??
+    DEFAULT_ERROR_PAGE_CONFIGS.find((item) => item.statusCode === statusCode);
+  if (!config) {
+    throw new Error(`Missing default configuration for HTTP ${statusCode}`);
+  }
+
+  const nonce = generateNonce();
+  const html = renderSsrDocument({
+    settings,
+    requestUrl: c.req.url,
+    currentPath: new URL(c.req.url).pathname,
+    cspNonce: nonce,
+    customMainHtml: renderHttpErrorHtml(config),
+    titleOverride: `HTTP ${statusCode} · ${config.title}`,
+    descriptionOverride: config.description,
+    noindex: true,
+    ogSlug: `error-${statusCode}`,
+  });
+  return new Response(html, {
+    status: statusCode,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "no-store",
+      ...buildSecurityHeaders({
+        requestUrl: c.req.url,
+        cspNonce: nonce,
+        analyticsDomain: settings.analyticsDomain,
+      }),
     },
   });
 }
@@ -297,6 +401,55 @@ app.get("/api/wallpaper", async (c) => {
 app.get("/admin", async (c) => serveAdminSpa(c));
 app.get("/admin/*", async (c) => serveAdminSpa(c));
 app.get("/setup", (c) => c.redirect("/admin/setup", 302));
+
+app.get("/unsupported-browser", async (c) => {
+  let settings = DEFAULT_SITE_SETTINGS;
+  try {
+    settings = await getSiteSettings(c.env.DB);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "failed to load site settings for browser update page",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+  const nonce = generateNonce();
+  const returnPath = getSafeLocalReturnPath(c.req.query("from"), new URL(c.req.url).origin);
+  const browser = getUnsupportedBrowser(c.req.header("User-Agent") || "");
+  const html = renderSsrDocument({
+    settings,
+    requestUrl: c.req.url,
+    currentPath: "/unsupported-browser",
+    cspNonce: nonce,
+    customMainHtml: renderUnsupportedBrowserHtml(browser, returnPath),
+    titleOverride: `浏览器版本过旧 · ${settings.siteName}`,
+    descriptionOverride: "请更新浏览器以获得安全、完整且适配当前设备的浏览体验。",
+    noindex: true,
+    ogSlug: "browser-update",
+  });
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "no-store",
+      ...buildSecurityHeaders({ requestUrl: c.req.url, cspNonce: nonce }),
+    },
+  });
+});
+
+app.get("/unsupported-browser/continue", (c) => {
+  const origin = new URL(c.req.url).origin;
+  const returnPath = getSafeLocalReturnPath(c.req.query("from"), origin);
+  const secure = new URL(c.req.url).protocol === "https:" ? "; Secure" : "";
+  c.header(
+    "Set-Cookie",
+    `${BROWSER_OVERRIDE_COOKIE}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`,
+  );
+  c.header("Cache-Control", "no-store");
+  return c.redirect(returnPath, 302);
+});
 
 async function serveAdminSpa(c: AppContext): Promise<Response> {
   const url = new URL(c.req.url);
@@ -432,13 +585,14 @@ app.use("/api/admin/*", async (c, next) => {
 });
 
 app.get("/api/admin/bootstrap", async (c) => {
-  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules] = await Promise.all([
+  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules, errorPages] = await Promise.all([
     getSiteSettings(c.env.DB),
     listPages(c.env.DB),
     listTaxonomies(c.env.DB),
     listRedirects(c.env.DB),
     listVerificationFiles(c.env.DB),
     listAccessRules(c.env.DB),
+    listErrorPages(c.env.DB),
   ]);
   return c.json({
     settings,
@@ -447,9 +601,57 @@ app.get("/api/admin/bootstrap", async (c) => {
     redirects,
     verificationFiles,
     accessRules,
+    errorPages,
     starterTemplates: createStarterTemplates(),
     r2Enabled: Boolean(c.env.MEDIA),
   });
+});
+
+app.put("/api/admin/error-pages/:statusCode", async (c) => {
+  const statusCode = CONFIGURABLE_ERROR_STATUS_CODES.find(
+    (code) => code === Number(c.req.param("statusCode")),
+  );
+  if (!statusCode) {
+    return c.json({ error: "Unsupported error status code" }, 400);
+  }
+
+  const body = (await c.req.json()) as Partial<ErrorPageConfig>;
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const description = typeof body.description === "string" ? body.description.trim() : "";
+  const actionLabel = typeof body.actionLabel === "string" ? body.actionLabel.trim() : "";
+  const rawHref = typeof body.actionHref === "string" ? body.actionHref.trim() : "";
+  const safeHref = sanitizeUrl(rawHref, true);
+  let actionUrl: URL | null = null;
+  try {
+    actionUrl = new URL(safeHref, c.req.url);
+  } catch {
+    actionUrl = null;
+  }
+
+  if (
+    title.length === 0 ||
+    title.length > 100 ||
+    description.length === 0 ||
+    description.length > 400 ||
+    actionLabel.length === 0 ||
+    actionLabel.length > 40 ||
+    !rawHref.startsWith("/") ||
+    rawHref.startsWith("//") ||
+    rawHref.includes("\\") ||
+    !actionUrl ||
+    actionUrl.origin !== new URL(c.req.url).origin
+  ) {
+    return c.json({ error: "Invalid error page content or internal destination" }, 400);
+  }
+
+  const errorPage = await upsertErrorPage(c.env.DB, {
+    statusCode,
+    title,
+    description,
+    actionLabel,
+    actionHref: `${actionUrl.pathname}${actionUrl.search}${actionUrl.hash}`,
+  });
+  return c.json({ errorPage });
 });
 
 // Authenticated 3-Step Setup Wizard completion
@@ -1048,7 +1250,11 @@ app.get("/api/admin/export", async (c) => {
         .join("\n\n");
       return `---\nslug: ${p.slug}\ntitle: ${p.title}\ntype: ${p.pageType}\nstatus: ${p.status}\nupdatedAt: ${p.updatedAt}\n---\n\n${mdBlocks}\n`;
     });
-    return new Response(mdDocs.join("\n\n========================================\n\n"), {
+    const errorPageDocs = bundle.errorPages.map(
+      (errorPage) =>
+        `---\nhttpStatus: ${errorPage.statusCode}\nupdatedAt: ${errorPage.updatedAt}\n---\n\n# ${errorPage.title}\n\n${errorPage.description}\n\n[${errorPage.actionLabel}](${errorPage.actionHref})\n`,
+    );
+    return new Response([...mdDocs, ...errorPageDocs].join("\n\n========================================\n\n"), {
       headers: {
         "Content-Type": "text/markdown; charset=utf-8",
         "Content-Disposition": `attachment; filename="tonalis-press-export-${new Date().toISOString().slice(0, 10)}.md"`,
@@ -1280,10 +1486,7 @@ app.get("*", async (c) => {
     const matchedRule = evaluateAccessRules(activeRules, extractAccessContext(c.req.raw));
     if (matchedRule) {
       if (matchedRule.action === "status_403") {
-        return new Response("Forbidden", {
-          status: 403,
-          headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" },
-        });
+      return renderConfiguredErrorResponse(c, settings, 403);
       }
       if (matchedRule.action === "redirect" && matchedRule.actionValue) {
         return c.redirect(matchedRule.actionValue, 302);
@@ -1381,6 +1584,12 @@ app.get("*", async (c) => {
       return renderCustom404Response(c, settings);
     }
     page = await getPageBySlug(c.env.DB, cleanSlug, !isAdminPreview);
+    if (!page && !isAdminPreview) {
+      const archivedPage = await getPageBySlug(c.env.DB, cleanSlug);
+      if (archivedPage?.status === "archived" && archivedPage.pageType !== "error_404") {
+        return renderConfiguredErrorResponse(c, settings, 410);
+      }
+    }
   }
 
   if (!page || page.pageType === "error_404") {
@@ -1431,7 +1640,38 @@ app.onError((err, c) => {
   if (new URL(c.req.url).pathname.startsWith("/api/")) {
     return c.json({ error: "Internal Server Error" }, 500);
   }
-  return c.text("Internal Server Error", 500);
+  return getSiteSettings(c.env.DB)
+    .then((settings) => renderConfiguredErrorResponse(c, settings, 500))
+    .catch((renderError: unknown) => {
+      console.error(
+        JSON.stringify({
+          message: "failed to render configured HTTP 500 page",
+          error: renderError instanceof Error ? renderError.message : String(renderError),
+        }),
+      );
+      const nonce = generateNonce();
+      const fallback = DEFAULT_ERROR_PAGE_CONFIGS.find((item) => item.statusCode === 500)!;
+      const html = renderSsrDocument({
+        settings: DEFAULT_SITE_SETTINGS,
+        requestUrl: c.req.url,
+        currentPath: new URL(c.req.url).pathname,
+        cspNonce: nonce,
+        customMainHtml: renderHttpErrorHtml(fallback),
+        titleOverride: "HTTP 500 · 暂时遇到问题",
+        descriptionOverride: fallback.description,
+        noindex: true,
+        ogSlug: "error-500",
+      });
+      return new Response(html, {
+        status: 500,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
+          "Cache-Control": "no-store",
+          ...buildSecurityHeaders({ requestUrl: c.req.url, cspNonce: nonce }),
+        },
+      });
+    });
 });
 
 export default app satisfies ExportedHandler<AppEnv>;

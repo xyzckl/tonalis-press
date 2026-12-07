@@ -20,7 +20,7 @@ This guide covers every way to deploy **Tonalis Press** to Cloudflare Workers + 
      ```bash
      npm run build:client && npm run db:migrate:remote && wrangler deploy
      ```
-     which builds both the public MD3 runtime and React 19 Admin SPA, applies `migrations/0001_initial.sql` to your new D1 database via the `DB` binding, and deploys the Worker.
+     which builds both the public MD3 runtime and React 19 Admin SPA, applies all D1 migrations to your new database via the `DB` binding, and deploys the Worker.
 
 ### Step 2 — Enter Your Own Strong Secrets (Never Pre-Filled)
 > **Zero Default Credentials**: `.dev.vars.example` intentionally leaves `ADMIN_PASSWORD=` and `SESSION_SECRET=` **blank**, so the Cloudflare One-Click Deploy form never pre-fills insecure placeholder secrets. In addition, the Worker runtime actively refuses empty, short (< 8 chars), or known placeholder values with HTTP `503`.
@@ -29,7 +29,7 @@ Fill in both secret fields during the One-Click Deploy wizard (or later under **
 
 | Secret Name | Required | Description |
 | :--- | :---: | :--- |
-| `ADMIN_PASSWORD` | **Yes** | Strong administrator login password (compared using constant-time SHA-256 + `timingSafeEqual`). |
+| `ADMIN_PASSWORD` | **Yes** | Strong administrator login password (at least 8 characters; 16+ recommended; compared using constant-time SHA-256 + `timingSafeEqual`). |
 | `SESSION_SECRET` | **Yes** | Random 64-character hex string used for HMAC-SHA256 session cookie signing. |
 | `TURNSTILE_SITE_KEY` | Optional | Cloudflare Turnstile site key for login bot protection. |
 | `TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile secret key verified server-side. |
@@ -46,6 +46,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    - **Step 1**: Enter your site name, domain (`siteUrl`), optional logo & expressive polygon frame, initial Monet seed color, and algorithm variant.
    - **Step 2**: Choose a starter template for your Home Page (automatically creates an editable MD3 Custom 404 page as well).
    - **Step 3**: Confirm and launch — the Setup Wizard permanently locks and `noindex` is lifted from your published Home Page.
+
+### Supported browsers
+
+The minimum supported versions are Chrome/Chromium and Edge 121+, Firefox 122+, and Safari/iOS Safari 17.4+. Older identifiable browser versions are redirected to `/unsupported-browser`, where visitors can update or explicitly continue for the current browser session. Unknown user agents are not blocked.
 
 ---
 

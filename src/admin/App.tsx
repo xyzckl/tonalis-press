@@ -259,6 +259,7 @@ export function App() {
         {tab === "security" ? (
           <SecurityAccessStudio
             accessRules={data.accessRules}
+            errorPages={data.errorPages}
             page404={page404}
             onEdit404={() => {
               if (page404) {

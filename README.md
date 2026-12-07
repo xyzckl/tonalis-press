@@ -34,7 +34,7 @@
 
 ## Why Tonalis Press?
 
-**Tonalis Press** is a fully standalone, open-source-first serverless CMS engineered for dynamic web portals, project hubs, and launch pages — pairing **Edge SSR SEO** with authentic **Pixel-grade Material Design 3 (Material You + Material 3 Expressive)** aesthetics and physics.
+**Tonalis Press** is a fully standalone, open-source-first serverless CMS engineered for dynamic web portals, project hubs, and launch pages — pairing **Edge SSR SEO** with a detailed, Pixel-inspired **Material Design 3 (Material You + Material 3 Expressive)** web design system.
 
 ### Key Capabilities
 
@@ -51,12 +51,13 @@
 - **"Everything is a Container" (10 MD3 Presets + Auto-Containerized Markdown)**:
   - Presets: **Hero**, **Bento Grid** (strict DOM order, equal-height stretch, zero `dense`/masonry), **Markdown + Sticky TOC**, **Bookmarks**, **Gallery + View Transitions Lightbox**, **Release / Download Card**, **Code / Command Card**, **Changelog Timeline**, **FAQ Accordion**, and **Split Feature**.
   - Markdown images, standalone links, callouts (`[!NOTE]`–`[!CAUTION]`), code blocks, and tables automatically upgrade into concentric-corner MD3 containers.
-- **Safari 26 Liquid Glass & Extreme Viewport Protection**:
-  - Full-bleed `top: -60px; height: calc(100lvh + 180px)` wallpaper penetration (eliminates iOS Safari black bottom-bar chin and scroll shifts), dynamic Monet `html`/`body` root canvas, single-layer `backdrop-filter` discipline, landscape safe-area `max()` merging, `@container` card scaling, and verified zero horizontal overflow down to `320px`.
+- **Modern Browser Baseline (2024+)**: Chrome/Chromium and Edge 121+, Firefox 122+, Safari and iOS Safari 17.4+. Older identifiable browser versions see a dedicated update page with an explicit continue option; browser zoom remains available.
+- **Safari Liquid Glass & Extreme Viewport Adaptation**:
+  - Full-bleed `top: -60px; height: calc(100lvh + 180px)` wallpaper layer, dynamic Monet `html`/`body` root canvas, single-layer `backdrop-filter` discipline, landscape safe-area `max()` merging, `@container` card scaling, and responsive layouts down to `320px`.
 - **Edge SSR + Mobile-First React 19 Admin (`/admin`)**:
-  - Public routes render full semantic HTML at the edge with Cloudflare Cache API caching and targeted invalidation on writes.
+  - Public routes render full semantic HTML at the edge with a 300-second Cloudflare Cache API TTL; writes invalidate keys in the current data center, while other regions may serve cached content until expiry.
   - Visitors see a restrained experience with only a smart **two-state Light ⇄ Dark toggle** (auto-follows OS, zero FOUC).
-  - Single-hand mobile-friendly Admin SPA with vertical collapsible block cards, per-block & per-card quick visibility toggles, starter templates, page duplication, live draft preview, **last 10 revision snapshots with one-click rollback**, custom 404 editor, dynamic Edge Access Control rules with live UA tester, and **one-click JSON / Markdown full-site backup export**.
+  - Single-hand mobile-friendly Admin SPA with vertical collapsible block cards, per-block & per-card quick visibility toggles, starter templates, page duplication, live draft preview, **last 10 revision snapshots with one-click rollback**, full-block 404 editor plus configurable 403/410/500 guidance pages, dynamic Edge Access Control rules with live UA tester, and **one-click JSON / Markdown full-site backup export**.
 - **Complete SEO & Security Redlines**:
   - Dynamic `/sitemap.xml` (auto-switches to `sitemap-index.xml` above 1,000 URLs), `/robots.txt`, `/rss.xml`, automatic `JSON-LD` (`WebSite`, `BlogPosting`, `SoftwareApplication`, `BreadcrumbList`), dynamic 1200×630 MD3 SVG OG images (`/og/:slug.svg`), async **IndexNow** push, 301 redirects, and D1-backed root verification files.
   - 100% parameterized D1 SQL, constant-time password verification, HMAC-SHA256 `HttpOnly; Secure; SameSite=Strict` sessions, IP exponential-backoff login rate limiting, CSRF origin checks, per-request CSP `nonce`, SSRF guards, strict XSS sanitization, and clean open-source isolation (zero personal data or preset rules in Git).
@@ -88,7 +89,7 @@ flowchart LR
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
 
-1. Click **Deploy to Cloudflare** above. Cloudflare clones this repo to your GitHub/GitLab account, provisions a new **D1** database automatically, builds the client assets, runs `migrations/0001_initial.sql`, and deploys the Worker.
+1. Click **Deploy to Cloudflare** above. Cloudflare clones this repo to your GitHub/GitLab account, provisions a new **D1** database automatically, builds the client assets, applies all D1 migrations, and deploys the Worker.
 2. Enter your own high-entropy **Secrets** directly in the deploy form (intentionally blank by design — never pre-filled with placeholders; the Worker also refuses weak/placeholder secrets at runtime) or under **Settings → Variables and Secrets**:
    - `ADMIN_PASSWORD` — strong administrator password (at least 8 characters, recommended 16+).
    - `SESSION_SECRET` — random 64-character hex string for HMAC-SHA256 session signing (`openssl rand -hex 32`).

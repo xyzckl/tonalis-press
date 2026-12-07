@@ -48,11 +48,12 @@
 
 ### 3. 万物皆容器与多端深度适配
 - 内置 **10 类标准 MD3 容器预设**：Hero 名片、Bento 项目网格（严禁 `dense` 乱序、同行等高拉伸）、Markdown 富文本（自动生成黏性目录，图片/外链/引用/代码/表格全部自动封装为 MD3 子容器）、外链书签、画廊与 View Transitions 灯箱、版本发布下载卡、代码命令卡、公告时间轴、FAQ 同步下推折叠面板、图文分栏卡。
-- **Safari 26 液态玻璃底栏深度适配**：`viewport-fit=cover` + `top: -60px; height: calc(100lvh + 180px)` 超额出血壁纸穿透底栏（绝不使用 `fixed inset-0` 截断壁纸或黑遮罩污染底栏采样），`html`/`body` 同步绑定动态 Monet 底色，极窄 `320px` 竖屏实测零横向溢出。
+- **Safari 液态玻璃底栏与极端视口适配**：`viewport-fit=cover` + `top: -60px; height: calc(100lvh + 180px)` 超额出血壁纸穿透底栏（绝不使用 `fixed inset-0` 截断壁纸或黑遮罩污染底栏采样），`html`/`body` 同步绑定动态 Monet 底色，并覆盖 320px 极窄竖屏布局。
+- **现代浏览器基线（2024+）**：Chrome/Chromium 与 Edge 121+、Firefox 122+、Safari/iOS Safari 17.4+；较旧版本会先到 `/unsupported-browser` 更新引导页，可主动选择继续访问。移动端与桌面端均保留浏览器缩放能力。
 
 ### 4. 随时随地好改的管理后台（`/admin`）与全套 SEO / 安全闭环
 - 首次部署带 `ADMIN_PASSWORD` 鉴权的 **3 步引导向导**（完成后永久锁定引导入口，未初始化前自动 `noindex`）。
-- 垂直区块卡片流编辑、区块与单卡快捷显隐开关、起手模板与一键复制、草稿预览、**最近 10 次版本快照一键回滚**、自定义 404 页面、边缘动态访问控制规则（静默返回 404 不泄密，`/admin` 豁免防误锁，附在线 UA 测试器）、**一键导出整站 JSON / Markdown 备份**。
+- 垂直区块卡片流编辑、区块与单卡快捷显隐开关、起手模板与一键复制、草稿预览、**最近 10 次版本快照一键回滚**、可视化 404 与可配置 403/410/500 错误引导、边缘动态访问控制规则（`/admin` 豁免防误锁，附在线 UA 测试器）、**一键导出整站 JSON / Markdown 备份**。
 - 动态 `/sitemap.xml`（超 1000 条自动切换 `sitemap-index.xml`）、`/robots.txt`、`/rss.xml`、按页型自动生成 `JSON-LD`、动态 1200×630 MD3 SVG 分享图（`/og/:slug.svg`）、异步 IndexNow 推送、301 重定向与 D1 站长验证文件。
 - 100% 参数化 D1 SQL、常量时间密码校验、HMAC-SHA256 `HttpOnly; Secure; SameSite=Strict` 会话、登录 IP 指数退避限流、CSRF 来源校验、每请求 CSP `nonce`、SSRF 防护与严格 XSS 清洗。
 
@@ -64,7 +65,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/xyzckl/tonalis-press)
 
-1. 点击上方 **Deploy to Cloudflare** 按钮，Cloudflare 将自动克隆仓库到你的 GitHub/GitLab、创建并绑定全新的 **D1 数据库**、构建前端产物、自动执行 `migrations/0001_initial.sql` 并上线 Worker。
+1. 点击上方 **Deploy to Cloudflare** 按钮，Cloudflare 将自动克隆仓库到你的 GitHub/GitLab、创建并绑定全新的 **D1 数据库**、构建前端产物、自动执行全部 D1 数据库迁移并上线 Worker。
 2. 在一键部署表单中（密钥框默认**刻意留空，绝不预填占位值**，且 Worker 运行时也会主动拦截空值与常见弱口令）或部署后进入 **Settings → Variables and Secrets** 自行填写两个加密密钥（Secret）：
    - `ADMIN_PASSWORD`：高强度管理员登录密码（至少 8 位，建议 16 位以上）
    - `SESSION_SECRET`：64 位随机十六进制字符串（用于签发会话 Cookie，可用 `openssl rand -hex 32` 生成）

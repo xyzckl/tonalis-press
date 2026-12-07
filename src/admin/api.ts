@@ -1,5 +1,6 @@
 import type {
   AccessRule,
+  ErrorPageConfig,
   PageRecord,
   PageRevision,
   RedirectRule,
@@ -25,6 +26,7 @@ export interface AdminBootstrapData {
   redirects: RedirectRule[];
   verificationFiles: VerificationFile[];
   accessRules: AccessRule[];
+  errorPages: ErrorPageConfig[];
   starterTemplates: StarterTemplate[];
   r2Enabled: boolean;
 }
@@ -125,6 +127,11 @@ export const adminApi = {
   }) =>
     requestJson<{ matched: AccessRule | null }>("/api/admin/access-rules/test", {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  saveErrorPage: (payload: Omit<ErrorPageConfig, "updatedAt">) =>
+    requestJson<{ errorPage: ErrorPageConfig }>(`/api/admin/error-pages/${payload.statusCode}`, {
+      method: "PUT",
       body: JSON.stringify(payload),
     }),
   uploadMedia: async (file: File): Promise<{ url: string; key: string }> => {

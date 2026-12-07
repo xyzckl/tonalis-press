@@ -9,6 +9,7 @@
  */
 import type {
   ContainerWidthMode,
+  ErrorPageConfig,
   PageRecord,
   SidebarConfig,
   SidebarWidget,
@@ -42,6 +43,12 @@ export interface SsrRenderOptions {
   noindex?: boolean;
   includeDesignPreviewLab?: boolean;
   ogSlug?: string;
+}
+
+export interface UnsupportedBrowserInfo {
+  browser: string;
+  requiredVersion: string;
+  detectedVersion: string;
 }
 
 function widthModeToPx(mode: ContainerWidthMode): string {
@@ -533,7 +540,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <script nonce="${escapeHtml(cspNonce)}">${antiFoucScript}</script>
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
@@ -617,6 +624,60 @@ export function renderUninitializedLandingHtml(): string {
     `</div>`,
     `</div>`,
     `</div>`,
+    `</div>`,
+    `</section>`,
+  ].join("");
+}
+
+export function renderHttpErrorHtml(
+  config: Pick<ErrorPageConfig, "statusCode" | "title" | "description" | "actionLabel" | "actionHref">,
+): string {
+  return [
+    `<section class="tp-section tp-section--narrow">`,
+    `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface">`,
+    `<span class="tp-chip tp-chip--error tp-mono">HTTP ${config.statusCode}</span>`,
+    `<h1 class="tp-display-title">${escapeHtml(config.title)}</h1>`,
+    `<p class="tp-hero-subtitle">${escapeHtml(config.description)}</p>`,
+    `<div class="tp-hero-actions"><a class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" href="${escapeHtml(config.actionHref)}">${escapeHtml(config.actionLabel)}</a></div>`,
+    `</div>`,
+    `</section>`,
+  ].join("");
+}
+
+export function renderUnsupportedBrowserHtml(
+  browser: UnsupportedBrowserInfo | null,
+  returnPath: string,
+): string {
+  const detectedBrowser = browser
+    ? browser.browser === "Opera"
+      ? `Opera（Chromium 内核 ${escapeHtml(browser.detectedVersion)}）`
+      : `${escapeHtml(browser.browser)} ${escapeHtml(browser.detectedVersion)}`
+    : "当前浏览器版本";
+  const requiredVersion = browser
+    ? browser.browser === "Opera"
+      ? `Opera（Chromium 内核 ${escapeHtml(browser.requiredVersion)} 或更新版本）`
+      : `${escapeHtml(browser.browser)} ${escapeHtml(browser.requiredVersion)} 或更新版本`
+    : "2024 年及之后发布的主流浏览器版本";
+  const explanation = browser
+    ? `${detectedBrowser} 已低于支持基线。为保证页面安全、排版和交互正常，请升级到 ${requiredVersion}。`
+    : `本项目支持 ${requiredVersion}。如果你已在使用较新版本，请选择“仍要继续访问”。`;
+
+  return [
+    `<section class="tp-section tp-section--narrow">`,
+    `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface">`,
+    `<span class="tp-eyebrow">BROWSER UPDATE REQUIRED</span>`,
+    `<h1 class="tp-display-title">请更新浏览器后继续</h1>`,
+    `<p class="tp-hero-subtitle">${explanation}</p>`,
+    `<div class="tp-hero-actions">`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Chrome</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener noreferrer">Edge</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.mozilla.org/firefox/new/" target="_blank" rel="noopener noreferrer">Firefox</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://support.apple.com/downloads/safari" target="_blank" rel="noopener noreferrer">Safari</a>`,
+    `</div>`,
+    `<form class="tp-hero-actions" action="/unsupported-browser/continue" method="get">`,
+    `<input type="hidden" name="from" value="${escapeHtml(returnPath)}" />`,
+    `<button class="tp-btn tp-btn--outlined" type="submit">仍要继续访问</button>`,
+    `</form>`,
     `</div>`,
     `</section>`,
   ].join("");

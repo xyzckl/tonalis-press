@@ -432,9 +432,11 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(containersCss).toContain(".tp-btn > :not(.tp-ripple-wave)");
     expect(containersCss).toContain(".tp-ripple-host > .tp-ripple-wave");
 
-    // Mobile zoom prevention safeguard (viewport + >= 16px inputs)
+    // Keep pinch zoom available; prevent automatic iOS zoom with >= 16px inputs.
     const adminHtml = readFileSync(resolve(process.cwd(), "admin.html"), "utf8");
-    expect(adminHtml).toContain("maximum-scale=1, user-scalable=no");
+    expect(adminHtml).toContain("width=device-width, initial-scale=1, viewport-fit=cover");
+    expect(adminHtml).not.toContain("user-scalable=no");
+    expect(adminHtml).not.toContain("maximum-scale=1");
     const adminCss = readFileSync(resolve(process.cwd(), "src/admin/admin.css"), "utf8");
     expect(adminCss).toMatch(/\.adm-input,[\s\S]*?font-size:\s*16px/);
 
@@ -458,7 +460,9 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
       currentPath: "/",
       cspNonce: "nonce123",
     });
-    expect(staticHtml).toContain("maximum-scale=1, user-scalable=no");
+    expect(staticHtml).toContain("width=device-width, initial-scale=1, viewport-fit=cover");
+    expect(staticHtml).not.toContain("user-scalable=no");
+    expect(staticHtml).not.toContain("maximum-scale=1");
     expect(staticHtml).toContain('data-wallpaper-active="true"');
     expect(staticHtml).toContain('src="/api/wallpaper?v=');
     expect(staticHtml).toContain('data-direct-src="https://images.example.com/wall.jpg"');

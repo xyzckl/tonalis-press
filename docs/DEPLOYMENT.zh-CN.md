@@ -20,7 +20,7 @@
      ```bash
      npm run build:client && npm run db:migrate:remote && wrangler deploy
      ```
-     自动完成前台/后台构建、对新 D1 数据库执行 `migrations/0001_initial.sql` 表结构迁移并上线 Worker。
+     自动完成前台/后台构建、对新 D1 数据库执行全部迁移并上线 Worker。
 
 ### 第 2 步：手动填写高强度密钥（严禁预填默认密码）
 > **零默认口令安全保障**：仓库中的 `.dev.vars.example` 刻意将 `ADMIN_PASSWORD=` 与 `SESSION_SECRET=` 留空，因此 Cloudflare 一键部署表单**绝不会**预填任何弱口令或示例占位值；同时 Worker 运行时也会主动拦截空值、不足 8 位或常见占位符密钥（返回 HTTP `503` 拒绝登录）。
@@ -29,7 +29,7 @@
 
 | 密钥名称 | 是否必填 | 说明 |
 | :--- | :---: | :--- |
-| `ADMIN_PASSWORD` | **必填** | 管理员登录密码（底层使用 SHA-256 + 常量时间比对防侧信道泄露）。 |
+| `ADMIN_PASSWORD` | **必填** | 管理员登录密码（至少 8 位，建议 16 位以上；底层使用 SHA-256 + 常量时间比对防侧信道泄露）。 |
 | `SESSION_SECRET` | **必填** | 64 位随机十六进制字符串，用于 HMAC-SHA256 签名签发会话 Cookie。 |
 | `TURNSTILE_SITE_KEY` | 可选 | Cloudflare Turnstile 站点密钥，用于登录页人机校验。 |
 | `TURNSTILE_SECRET_KEY` | 可选 | Cloudflare Turnstile 服务端校验密钥。 |
@@ -46,6 +46,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    - **① 站点身份与取色风格**：填写站名、主域名、可选 Logo 与钝角外框、初始 Monet 种子色及衍生算法；
    - **② 选择起手模板**：一键生成首页，同时自动创建完全可编辑的自定义 MD3 404 页面；
    - **③ 确认上线**：永久关闭首次引导入口并解除首页 `noindex`。
+
+### 浏览器支持范围
+
+最低支持 Chrome/Chromium 与 Edge 121+、Firefox 122+、Safari/iOS Safari 17.4+。可识别的旧版本会跳转至 `/unsupported-browser` 更新引导页，用户可以更新浏览器或明确选择继续访问；无法可靠识别的 UA 不会被拦截。
 
 ---
 
