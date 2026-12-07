@@ -25,6 +25,8 @@ export function mountRipples(root: ParentNode = document): () => void {
 
     const wave = document.createElement("span");
     wave.className = "tp-ripple-wave";
+    wave.setAttribute("aria-hidden", "true");
+    wave.style.position = "absolute";
     wave.style.left = `${x}px`;
     wave.style.top = `${y}px`;
     wave.style.width = `${size}px`;

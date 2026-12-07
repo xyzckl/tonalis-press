@@ -70,7 +70,7 @@ npx wrangler login
 npx wrangler d1 create tonalis-press-db
 ```
 
-将终端返回的 `database_id` 填入本地的 `wrangler.jsonc`（注意：不要将包含个人真实 ID 的 `wrangler.jsonc` 提交回公开开源分支）：
+推荐将 `wrangler.jsonc` 复制为已被 `.gitignore` 忽略的本地专属配置 `wrangler.local.jsonc`（`cp wrangler.jsonc wrangler.local.jsonc`），再填入真实 `database_id` 与自定义路由，避免污染上游 Git 仓库：
 
 ```jsonc
 "d1_databases": [
@@ -83,6 +83,8 @@ npx wrangler d1 create tonalis-press-db
 ]
 ```
 
+> 提示：使用本地配置发布时可执行 `npx wrangler d1 migrations apply DB --remote -c wrangler.local.jsonc && npm run build:client && npx wrangler deploy -c wrangler.local.jsonc`。若你在私有 Fork 上直接修改了 `wrangler.jsonc` 的真实 UUID，`npm test` 本地测试同样会正常通过（仅在 `CI=true` 模板审计时才强制要求占位 ID）。
+
 随后写入生产密钥并一键构建、迁移、发布：
 
 ```bash
@@ -91,8 +93,16 @@ npx wrangler secret put ADMIN_PASSWORD
 npx wrangler secret put SESSION_SECRET
 
 # 5. 构建客户端、自动执行远端 D1 迁移并部署 Worker
+# （新 clone 后执行 `npm run build` 会自动运行 `wrangler types` 生成类型定义，无需额外手动步骤）
 npm run deploy
 ```
+
+### 换机 / 可复现部署差异清单
+在另一台机器重新拉取仓库部署时，只需核对以下 **4 处环境相关配置**（其余代码与迁移均完全可复现）：
+1. **D1 `database_id`**：填入你的 Cloudflare D1 数据库真实 UUID。
+2. **自定义域名 / `routes`**：在 Cloudflare 控制台绑定自定义域名，或写入 `wrangler.local.jsonc` 的 `routes`。
+3. **加密密钥（`ADMIN_PASSWORD` 与 `SESSION_SECRET`）**：托管在 Cloudflare Secrets 中，绝不入库；新建 Worker 时重新配置即可。
+4. **可选开关**：如需 R2 图床则取消 `r2_buckets` 注释；如需在绑定自定义域名后仍保留 `*.workers.dev`，显式配置 `"workers_dev": true`。
 
 ---
 
@@ -105,7 +115,7 @@ npm run deploy
    ```bash
    npx wrangler r2 bucket create tonalis-press-media
    ```
-2. 取消 [`wrangler.jsonc`](../wrangler.jsonc) 中 `r2_buckets` 的注释：
+2. 取消 [`wrangler.jsonc`](../wrangler.jsonc)（或 `wrangler.local.jsonc`）中 `r2_buckets` 的注释：
    ```jsonc
    "r2_buckets": [
      {
@@ -116,12 +126,19 @@ npm run deploy
    ```
 3. 重新执行 `npm run deploy` 后，后台各图片字段会自动出现「上传」按钮，上传图片通过 `/media/<年月>/<uuid>.<后缀>` 配合永久强缓存头分发。
 
-### 2. 绑定自定义域名
+### 2. 绑定自定义域名与 `workers.dev` 说明
 在 **Cloudflare 控制台 → Workers & Pages → `tonalis-press` → Settings → Domains & Routes** 中点击 **Add → Custom Domain** 绑定你的域名（如 `portal.example.com`）。随后登录 `/admin` → **SEO 备份**，将「主域名 (`siteUrl`)」更新为你的 HTTPS 域名，以确保 `canonical`、`sitemap.xml`、`robots.txt`、`rss.xml` 与 `IndexNow` 全部输出正确地址。
 
-### 3. 叠加 Cloudflare Access（Zero Trust）保护后台
+> **为什么绑定自定义域名后 `*.workers.dev` 打开返回 404？** 绑定自定义域名或 `routes` 后，Wrangler 默认会关闭 `*.workers.dev` 入口，这是 Cloudflare 的正常安全行为。如果希望同时保留 `*.workers.dev` 访问，在 `wrangler.jsonc`（或 `wrangler.local.jsonc`）中显式添加 `"workers_dev": true` 并重新发布即可。
+
+### 3. 修改管理员密码与轮换会话密钥
+为了确保凭据绝不落库，Tonalis Press 的登录密码与会话签名密钥完全托管于 Cloudflare Workers Secrets：
+- **重设管理员密码**：进入 **Cloudflare 控制台 → Settings → Variables and Secrets** 修改 `ADMIN_PASSWORD`，或运行 `npx wrangler secret put ADMIN_PASSWORD`，修改后旧密码立即失效。
+- **强制注销全部已登录会话**：重新设置 `SESSION_SECRET`（`npx wrangler secret put SESSION_SECRET`），所有既有管理员 Cookie 会立刻失效。
+
+### 4. 叠加 Cloudflare Access（Zero Trust）保护后台
 Worker 天然兼容外层 Cloudflare Access（自动识别 `Cf-Access-Jwt-Assertion` 与 `Cf-Access-Authenticated-User-Email` 请求头）。你可以在 Cloudflare Zero Trust 中为 `/admin/*` 和 `/api/admin/*` 叠加 GitHub / Google / Passkey / 邮箱一次性验证码登录，实现双层防护。
 
-### 4. 数据备份与版本升级
+### 5. 数据备份与版本升级
 - **一键整站备份**：进入 `/admin` → **SEO 备份**，点击「导出完整 JSON 备份」或「导出全部页面 Markdown」，随时离线归档全部站点配置、页面区块、重定向与验证文件。
 - **平滑升级**：拉取最新源码后直接执行 `npm run deploy`（或推送到绑定的 GitHub 仓库触发 Cloudflare Workers Builds 自动部署），新增迁移脚本会自动按序应用。

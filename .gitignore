@@ -17,6 +17,10 @@ build/
 worker-configuration.d.ts
 *.tsbuildinfo
 
+# Optional personal/local deployment overrides (use `wrangler deploy -c wrangler.local.jsonc`)
+wrangler.local.jsonc
+wrangler.local.toml
+
 # OS & editor files
 .DS_Store
 Thumbs.db

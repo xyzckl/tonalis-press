@@ -19,7 +19,7 @@
     "dev": "npm run build:client && wrangler dev --local",
     "build:client": "vite build && vite build --config vite.public.config.ts",
     "build": "npm run build:client && npm run typecheck",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm run cf-typegen && tsc --noEmit",
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",

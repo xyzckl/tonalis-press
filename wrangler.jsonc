@@ -25,6 +25,9 @@
   //     "bucket_name": "tonalis-press-media"
   //   }
   // ],
+  // Optional: When binding custom domains / `routes`, Wrangler disables `*.workers.dev`
+  // by default. Uncomment the line below if you want to keep `workers.dev` enabled too.
+  // "workers_dev": true,
   "observability": {
     "enabled": true,
     "logs": {

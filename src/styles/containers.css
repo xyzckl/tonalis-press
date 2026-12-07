@@ -103,6 +103,8 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .tp-ripple-host::before {
@@ -129,8 +131,10 @@
   background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), var(--tp-state-pressed));
 }
 
+.tp-ripple-host > .tp-ripple-wave,
 .tp-ripple-wave {
   position: absolute;
+  flex: none;
   border-radius: 50%;
   pointer-events: none;
   z-index: 1;
@@ -157,11 +161,13 @@
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transform: scale(var(--tp-press-scale, 1));
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.tp-btn > * {
+.tp-btn > :not(.tp-ripple-wave) {
   position: relative;
   z-index: 2;
 }

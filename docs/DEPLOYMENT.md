@@ -70,7 +70,7 @@ npx wrangler login
 npx wrangler d1 create tonalis-press-db
 ```
 
-Copy the returned `database_id` into your local `wrangler.jsonc` (avoid committing personal IDs to public upstream PRs):
+Copy the returned `database_id` into a gitignored local override file (`cp wrangler.jsonc wrangler.local.jsonc`) so your personal IDs and custom routes never pollute Git commits or cause merge conflicts on upstream pulls:
 
 ```jsonc
 "d1_databases": [
@@ -83,6 +83,8 @@ Copy the returned `database_id` into your local `wrangler.jsonc` (avoid committi
 ]
 ```
 
+> Tip: `wrangler.local.jsonc` is listed in `.gitignore`. Deploy with `npx wrangler d1 migrations apply DB --remote -c wrangler.local.jsonc && npm run build:client && npx wrangler deploy -c wrangler.local.jsonc` (or edit `wrangler.jsonc` directly on a private fork — `npm test` accepts valid real D1 UUIDs locally and only enforces the template placeholder under `CI=true`).
+
 Then configure secrets, migrate D1, and deploy:
 
 ```bash
@@ -91,8 +93,16 @@ npx wrangler secret put ADMIN_PASSWORD
 npx wrangler secret put SESSION_SECRET
 
 # 5. Build client assets, apply D1 migrations, and deploy
+# (`npm run build` automatically runs `wrangler types` before `tsc --noEmit` on fresh clones)
 npm run deploy
 ```
+
+### Reproducible Deployment Checklist (When Moving to a New Machine)
+If you redeploy from a fresh clone on another machine, only **4 environment-specific items** differ from the upstream template:
+1. **D1 `database_id`**: Point `d1_databases[0].database_id` to your Cloudflare D1 UUID.
+2. **Custom Domain / `routes`**: Bind your domain in Cloudflare Dashboard or configure `routes` in `wrangler.local.jsonc`.
+3. **Secrets (`ADMIN_PASSWORD` & `SESSION_SECRET`)**: Stored encrypted in Cloudflare (never in Git); re-apply only when creating a new Worker.
+4. **Optional Bindings**: Uncomment `r2_buckets` (`MEDIA`) if using R2 uploads, or set `"workers_dev": true` if you want `*.workers.dev` active alongside a custom domain.
 
 ---
 
@@ -105,7 +115,7 @@ By default, Tonalis Press runs with **zero R2 requirement** so one-click deploym
    ```bash
    npx wrangler r2 bucket create tonalis-press-media
    ```
-2. Uncomment the `r2_buckets` block in [`wrangler.jsonc`](../wrangler.jsonc):
+2. Uncomment the `r2_buckets` block in [`wrangler.jsonc`](../wrangler.jsonc) (or `wrangler.local.jsonc`):
    ```jsonc
    "r2_buckets": [
      {
@@ -116,12 +126,19 @@ By default, Tonalis Press runs with **zero R2 requirement** so one-click deploym
    ```
 3. Redeploy (`npm run deploy`). Uploaded images will automatically be served at `/media/<year-month>/<uuid>.<ext>` with immutable long-term caching.
 
-### 2. Custom Domain
+### 2. Custom Domain & `workers.dev` Behavior
 In **Cloudflare Dashboard → Workers & Pages → `tonalis-press` → Settings → Domains & Routes**, click **Add → Custom Domain** and enter your domain (e.g., `portal.example.com`). Then update **Main Domain (`siteUrl`)** inside `/admin` → **SEO & Backup** so `canonical`, `sitemap.xml`, `robots.txt`, `rss.xml`, and `IndexNow` use your custom domain.
 
-### 3. Cloudflare Access (Zero Trust) for `/admin`
+> **Why did `*.workers.dev` return 404 after binding a custom domain?** When custom domains or `routes` are configured, Wrangler disables the default `*.workers.dev` endpoint automatically. This is expected Cloudflare behavior. If you still want `*.workers.dev` accessible alongside your custom domain, explicitly set `"workers_dev": true` in `wrangler.jsonc` (or `wrangler.local.jsonc`) and redeploy.
+
+### 3. Rotating Admin Password & Session Secret
+Tonalis Press stores credentials exclusively in Cloudflare Workers Secrets (never in D1):
+- **Change Password**: Update `ADMIN_PASSWORD` in **Cloudflare Dashboard → Settings → Variables and Secrets** or run `npx wrangler secret put ADMIN_PASSWORD`. The old password stops working immediately.
+- **Force-Logout All Sessions**: Rotate `SESSION_SECRET` (`npx wrangler secret put SESSION_SECRET`) to immediately invalidate every active admin cookie.
+
+### 4. Cloudflare Access (Zero Trust) for `/admin`
 Tonalis Press natively detects `Cf-Access-Jwt-Assertion` + `Cf-Access-Authenticated-User-Email` headers. You can protect `/admin/*` and `/api/admin/*` behind Cloudflare Zero Trust Access for SSO / Passkey / GitHub / Google login on top of password authentication.
 
-### 4. Backups, Migrations & Upgrades
+### 5. Backups, Migrations & Upgrades
 - **Full Site Backup**: Open `/admin` → **SEO & Backup** → click **Export Full JSON Backup** or **Export Markdown Archive**.
 - **Upgrading**: Pull the latest upstream code and run `npm run deploy` (or push to your connected GitHub branch for automatic Cloudflare Workers Builds deployment).
