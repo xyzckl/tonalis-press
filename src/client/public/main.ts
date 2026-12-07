@@ -21,9 +21,12 @@ import { mountLightbox, mountStaggeredEntrance } from "../engine/transitions";
 import { hydrateWallpaperMonet, mountThemeToggle } from "../engine/theme";
 import {
   mountAccordions,
+  mountAnnouncementMotion,
   mountCardHoverLift,
   mountCopyButtons,
   mountDesktopNavIndicator,
+  mountIconButtonMotion,
+  mountMd3Sliders,
   mountMd3Switches,
   mountMobileNav,
   mountPressMorph,
@@ -31,6 +34,7 @@ import {
   mountSegmentedControls,
   mountSpringPhaseLab,
   mountSurfaceSheen,
+  mountTimelineMotion,
   mountTocScrollspy,
   mountTopbarScrollState,
 } from "../engine/interactions";
@@ -66,7 +70,11 @@ function bootPublicRuntime(): void {
   mountMobileNav();
   mountAccordions(document);
   mountMd3Switches(document);
+  mountMd3Sliders(document);
   mountSegmentedControls(document);
+  mountIconButtonMotion(document);
+  mountTimelineMotion(document);
+  mountAnnouncementMotion(document);
   mountTocScrollspy(document);
   mountReadingProgress();
   mountTopbarScrollState();

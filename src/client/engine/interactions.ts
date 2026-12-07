@@ -15,6 +15,7 @@
  */
 import { SPRING_PRESETS, Spring2D, SpringAnimator, globalScheduler } from "./spring";
 import { applyMonetTokensSmoothly, getCurrentMonetState } from "./theme";
+import { triggerHaptic } from "./haptics";
 import { renderIconSvg } from "../../shared/icons";
 import type { MonetVariant } from "../../shared/types";
 
@@ -532,8 +533,9 @@ export function mountAccordions(root: ParentNode = document): Array<() => void> 
 }
 
 /**
- * MD3 Expressive Switch:
- * Compact unchecked thumb -> expands on press -> velocity elastic stretch -> crisp check/close SVG pop.
+ * MD3 Expressive Switch (Click + Real Continuous Pointer/Touch Drag Scrubbing):
+ * Grabbing and dragging the thumb slides 1:1 with finger/mouse, stretches with velocity,
+ * and snaps cleanly on release; tapping toggles immediately with spring elasticity.
  */
 export function mountMd3Switches(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
@@ -545,7 +547,14 @@ export function mountMd3Switches(root: ParentNode = document): Array<() => void>
     if (!thumb) return;
 
     let checked = btn.getAttribute("aria-checked") === "true";
-    let pressed = false;
+    let dragging = false;
+    let movedDuringDrag = false;
+    let suppressNextClick = false;
+    let startClientX = 0;
+    let startPos = checked ? 24 : 0;
+    let lastClientX = 0;
+    let lastMoveTime = 0;
+    let dragVel = 0;
     const travelPx = 24;
 
     const renderThumb = (x: number, v: number, baseScale: number) => {
@@ -576,40 +585,212 @@ export function mountMd3Switches(root: ParentNode = document): Array<() => void>
       },
     });
 
-    renderThumb(checked ? travelPx : 0, 0, checked ? 1 : 0.82);
-
-    const onDown = () => {
-      pressed = true;
-      sizeSpring.setTarget(1.12);
-    };
-    const onRelease = () => {
-      if (!pressed) return;
-      pressed = false;
-      sizeSpring.setTarget(checked ? 1 : 0.82);
-    };
-    const onClick = () => {
-      checked = !checked;
-      pressed = false;
+    const commitChecked = (next: boolean, velocityImpulse = 0) => {
+      const changed = next !== checked;
+      checked = next;
       btn.setAttribute("aria-checked", String(checked));
       if (icon) icon.innerHTML = renderIconSvg(checked ? "check" : "close", 14);
-      xSpring.setTarget(checked ? travelPx : 0);
+      xSpring.setTarget(checked ? travelPx : 0, velocityImpulse);
       sizeSpring.setTarget(checked ? 1 : 0.82);
-      iconSpring.position = 0.3;
-      iconSpring.setTarget(1);
+      if (changed) {
+        iconSpring.position = 0.35;
+        iconSpring.setTarget(1);
+        triggerHaptic("switch");
+      }
     };
 
-    btn.addEventListener("pointerdown", onDown, { passive: true });
-    btn.addEventListener("pointerup", onRelease, { passive: true });
-    btn.addEventListener("pointerleave", onRelease, { passive: true });
+    renderThumb(checked ? travelPx : 0, 0, checked ? 1 : 0.82);
+    btn.style.touchAction = "none";
+
+    const onDown = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      dragging = true;
+      movedDuringDrag = false;
+      startClientX = ev.clientX;
+      lastClientX = ev.clientX;
+      lastMoveTime = performance.now();
+      dragVel = 0;
+      startPos = xSpring.position;
+      btn.setPointerCapture?.(ev.pointerId);
+      xSpring.stop();
+      sizeSpring.setTarget(1.14);
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging) return;
+      const dx = ev.clientX - startClientX;
+      if (Math.abs(dx) > 4) {
+        movedDuringDrag = true;
+      }
+      const now = performance.now();
+      const dt = Math.max(1, now - lastMoveTime);
+      dragVel = ((ev.clientX - lastClientX) / dt) * 1000;
+      lastClientX = ev.clientX;
+      lastMoveTime = now;
+
+      const clampedX = Math.max(0, Math.min(travelPx, startPos + dx));
+      xSpring.position = clampedX;
+      xSpring.velocity = dragVel * 0.15;
+      renderThumb(clampedX, dragVel * 0.4, sizeSpring.position);
+      // Live preview checked state as thumb crosses midpoint
+      const previewChecked = clampedX >= travelPx / 2;
+      if (btn.getAttribute("aria-checked") !== String(previewChecked)) {
+        btn.setAttribute("aria-checked", String(previewChecked));
+        if (icon) icon.innerHTML = renderIconSvg(previewChecked ? "check" : "close", 14);
+      }
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        btn.releasePointerCapture?.(ev.pointerId);
+      } catch {
+        // ignore
+      }
+      if (movedDuringDrag) {
+        suppressNextClick = true;
+        window.setTimeout(() => {
+          suppressNextClick = false;
+        }, 120);
+        const flickOn = dragVel > 240;
+        const flickOff = dragVel < -240;
+        const nextChecked = flickOn ? true : flickOff ? false : xSpring.position >= travelPx / 2;
+        commitChecked(nextChecked, dragVel * 0.2);
+      } else {
+        sizeSpring.setTarget(checked ? 1 : 0.82);
+      }
+    };
+
+    const onClick = () => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      commitChecked(!checked);
+    };
+
+    btn.addEventListener("pointerdown", onDown);
+    btn.addEventListener("pointermove", onMove);
+    btn.addEventListener("pointerup", onUp);
+    btn.addEventListener("pointercancel", onUp);
     btn.addEventListener("click", onClick);
     cleanups.push(() => {
       btn.removeEventListener("pointerdown", onDown);
-      btn.removeEventListener("pointerup", onRelease);
-      btn.removeEventListener("pointerleave", onRelease);
+      btn.removeEventListener("pointermove", onMove);
+      btn.removeEventListener("pointerup", onUp);
+      btn.removeEventListener("pointercancel", onUp);
       btn.removeEventListener("click", onClick);
       xSpring.stop();
       sizeSpring.stop();
       iconSpring.stop();
+    });
+  });
+
+  return cleanups;
+}
+
+/**
+ * MD3 Continuous Interactive Slider (Drag + Tap + Keyboard):
+ * Smooth 1:1 finger scrubbing with spring-cushioned release and thumb press swell.
+ */
+export function mountMd3Sliders(root: ParentNode = document): Array<() => void> {
+  const cleanups: Array<() => void> = [];
+  const sliders = root.querySelectorAll<HTMLElement>("[data-md3-slider]");
+
+  sliders.forEach((wrap) => {
+    const track = wrap.querySelector<HTMLElement>("[data-md3-slider-track]");
+    const fill = wrap.querySelector<HTMLElement>("[data-md3-slider-fill]");
+    const thumb = wrap.querySelector<HTMLElement>("[data-md3-slider-thumb]");
+    const valEl = wrap.querySelector<HTMLElement>("[data-md3-slider-val]");
+    if (!track || !fill || !thumb) return;
+
+    let value = Math.max(0, Math.min(100, Number(wrap.dataset.value) || 50));
+    let dragging = false;
+
+    const render = (pct: number, thumbScale: number) => {
+      const clamped = Math.max(0, Math.min(100, pct));
+      fill.style.width = `${clamped.toFixed(2)}%`;
+      thumb.style.left = `${clamped.toFixed(2)}%`;
+      thumb.style.transform = `translateX(-50%) scale(${thumbScale.toFixed(3)})`;
+      const rounded = Math.round(clamped);
+      track.setAttribute("aria-valuenow", String(rounded));
+      if (valEl) valEl.textContent = `${rounded}%`;
+    };
+
+    const valSpring = new SpringAnimator({
+      initial: value,
+      config: SPRING_PRESETS.spatialFast,
+      onUpdate: (v) => render(v, thumbSpring.position),
+    });
+
+    const thumbSpring = new SpringAnimator({
+      initial: 1,
+      config: SPRING_PRESETS.spatialFast,
+      onUpdate: (s) => render(valSpring.position, s),
+    });
+
+    render(value, 1);
+
+    const calcPct = (clientX: number) => {
+      const rect = track.getBoundingClientRect();
+      if (rect.width <= 0) return value;
+      return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    };
+
+    const onDown = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      dragging = true;
+      track.setPointerCapture?.(ev.pointerId);
+      value = calcPct(ev.clientX);
+      valSpring.setTarget(value);
+      thumbSpring.setTarget(1.22);
+      triggerHaptic("tap");
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging) return;
+      value = calcPct(ev.clientX);
+      valSpring.setImmediate(value);
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        track.releasePointerCapture?.(ev.pointerId);
+      } catch {
+        // ignore
+      }
+      thumbSpring.setTarget(1);
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") {
+        ev.preventDefault();
+        value = Math.max(0, value - 5);
+        valSpring.setTarget(value);
+      } else if (ev.key === "ArrowRight" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        value = Math.min(100, value + 5);
+        valSpring.setTarget(value);
+      }
+    };
+
+    track.addEventListener("pointerdown", onDown);
+    track.addEventListener("pointermove", onMove);
+    track.addEventListener("pointerup", onUp);
+    track.addEventListener("pointercancel", onUp);
+    track.addEventListener("keydown", onKeyDown);
+
+    cleanups.push(() => {
+      track.removeEventListener("pointerdown", onDown);
+      track.removeEventListener("pointermove", onMove);
+      track.removeEventListener("pointerup", onUp);
+      track.removeEventListener("pointercancel", onUp);
+      track.removeEventListener("keydown", onKeyDown);
+      valSpring.stop();
+      thumbSpring.stop();
     });
   });
 
@@ -863,8 +1044,7 @@ export function mountTopbarScrollState(): () => void {
 
 /**
  * Interactive Dual-Spring Interruptibility Lab (mounted exclusively on /design-preview).
- * Clicking anywhere on the track interrupts BOTH Spatial Spring (overshoot) and Effects Spring (critical 1.0)
- * mid-flight while displaying live instantaneous velocity & position.
+ * Supports BOTH tapping AND continuous finger/mouse dragging along the track!
  */
 export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   const track = root.querySelector<HTMLElement>("[data-spring-lab-track]");
@@ -874,10 +1054,12 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   if (!track || !spatialPuck || !effectsPuck) return () => {};
 
   let targetPct = 15;
+  let dragging = false;
+  track.style.touchAction = "none";
 
   const spatial = new SpringAnimator({
     initial: 15,
-    config: { stiffness: 380, dampingRatio: 0.72, restDelta: 0.05, restSpeed: 0.1 },
+    config: { stiffness: 520, dampingRatio: 0.72, restDelta: 0.05, restSpeed: 0.1 },
     onUpdate: (x, v) => {
       spatialPuck.style.left = `${x.toFixed(2)}%`;
       if (statsEl) {
@@ -888,7 +1070,7 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
 
   const effects = new SpringAnimator({
     initial: 15,
-    config: { stiffness: 380, dampingRatio: 1.0, restDelta: 0.05, restSpeed: 0.1 },
+    config: { stiffness: 520, dampingRatio: 1.0, restDelta: 0.05, restSpeed: 0.1 },
     onUpdate: (x) => {
       effectsPuck.style.left = `${x.toFixed(2)}%`;
     },
@@ -897,20 +1079,289 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   spatialPuck.style.left = "15%";
   effectsPuck.style.left = "15%";
 
-  const onClick = (ev: PointerEvent) => {
+  const updateTarget = (clientX: number) => {
     const rect = track.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const rawPct = ((ev.clientX - rect.left) / rect.width) * 100;
+    const rawPct = ((clientX - rect.left) / rect.width) * 100;
     targetPct = Math.max(8, Math.min(92, rawPct));
     spatial.setTarget(targetPct);
     effects.setTarget(targetPct);
   };
 
-  track.addEventListener("pointerdown", onClick);
+  const onDown = (ev: PointerEvent) => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    dragging = true;
+    track.setPointerCapture?.(ev.pointerId);
+    updateTarget(ev.clientX);
+  };
+  const onMove = (ev: PointerEvent) => {
+    if (!dragging) return;
+    updateTarget(ev.clientX);
+  };
+  const onUp = (ev: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    try {
+      track.releasePointerCapture?.(ev.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  track.addEventListener("pointerdown", onDown);
+  track.addEventListener("pointermove", onMove);
+  track.addEventListener("pointerup", onUp);
+  track.addEventListener("pointercancel", onUp);
   return () => {
-    track.removeEventListener("pointerdown", onClick);
+    track.removeEventListener("pointerdown", onDown);
+    track.removeEventListener("pointermove", onMove);
+    track.removeEventListener("pointerup", onUp);
+    track.removeEventListener("pointercancel", onUp);
     spatial.stop();
     effects.stop();
+  };
+}
+
+/**
+ * Icon Button & Utility Pill Tactile Spring Micro-Motion + Smooth Back-to-Top.
+ * Ensures EVERY icon button (theme, menu, lightbox nav, footer pills, copy, etc.) responds crisply.
+ */
+export function mountIconButtonMotion(root: ParentNode = document): Array<() => void> {
+  const cleanups: Array<() => void> = [];
+  const buttons = root.querySelectorAll<HTMLElement>(".tp-icon-btn, .tp-footer-pill");
+
+  buttons.forEach((btn) => {
+    const icon = btn.querySelector<SVGElement>("svg");
+    if (!icon) return;
+
+    const iconSpring = new SpringAnimator({
+      initial: 1,
+      config: SPRING_PRESETS.spatialFast,
+      onUpdate: (s) => {
+        if (Math.abs(s - 1) < 0.002) {
+          icon.style.transform = "";
+        } else {
+          icon.style.transform = `scale(${s.toFixed(3)})`;
+        }
+      },
+      onRest: () => {
+        icon.style.transform = "";
+      },
+    });
+
+    const onDown = () => iconSpring.setTarget(0.84);
+    const onUp = () => iconSpring.setTarget(1, 2.2);
+
+    btn.addEventListener("pointerdown", onDown, { passive: true });
+    btn.addEventListener("pointerup", onUp, { passive: true });
+    btn.addEventListener("pointercancel", onUp, { passive: true });
+    btn.addEventListener("pointerleave", onUp, { passive: true });
+
+    cleanups.push(() => {
+      iconSpring.stop();
+      btn.removeEventListener("pointerdown", onDown);
+      btn.removeEventListener("pointerup", onUp);
+      btn.removeEventListener("pointercancel", onUp);
+      btn.removeEventListener("pointerleave", onUp);
+    });
+  });
+
+  const backTopBtns = root.querySelectorAll<HTMLButtonElement>("[data-back-to-top]");
+  backTopBtns.forEach((btn) => {
+    const onClick = () => {
+      window.scrollTo({ top: 0, behavior: globalScheduler.isReducedMotion() ? "auto" : "smooth" });
+    };
+    btn.addEventListener("click", onClick);
+    cleanups.push(() => btn.removeEventListener("click", onClick));
+  });
+
+  return cleanups;
+}
+
+/**
+ * Changelog Timeline Progressive Rail Draw-In, Elastic Beacon Pop & Card Glide.
+ */
+export function mountTimelineMotion(root: ParentNode = document): () => void {
+  if (globalScheduler.isReducedMotion() || typeof IntersectionObserver === "undefined") {
+    return () => {};
+  }
+  const entries = Array.from(root.querySelectorAll<HTMLElement>("[data-timeline-entry]"));
+  if (entries.length === 0) return () => {};
+
+  const springs: SpringAnimator[] = [];
+
+  for (const entry of entries) {
+    const line = entry.querySelector<HTMLElement>("[data-timeline-line]");
+    const dot = entry.querySelector<HTMLElement>("[data-timeline-dot]");
+    const card = entry.querySelector<HTMLElement>("[data-timeline-card]");
+    entry.dataset.timelinePending = "true";
+    if (line) line.style.transform = "scaleY(0)";
+    if (dot) dot.style.transform = "scale(0.35)";
+    if (card) {
+      card.style.opacity = "0";
+      card.style.setProperty("--tp-enter-x", "-14px");
+    }
+  }
+
+  const io = new IntersectionObserver(
+    (ioEntries) => {
+      let order = 0;
+      for (const e of ioEntries) {
+        if (!e.isIntersecting) continue;
+        const entry = e.target as HTMLElement;
+        io.unobserve(entry);
+        if (entry.dataset.timelinePending !== "true") continue;
+        delete entry.dataset.timelinePending;
+
+        const line = entry.querySelector<HTMLElement>("[data-timeline-line]");
+        const dot = entry.querySelector<HTMLElement>("[data-timeline-dot]");
+        const card = entry.querySelector<HTMLElement>("[data-timeline-card]");
+        const delayMs = Math.min(180, order * 55);
+        order++;
+
+        window.setTimeout(() => {
+          if (dot) {
+            const dotSpring = new SpringAnimator({
+              initial: 0.35,
+              config: { stiffness: 760, dampingRatio: 0.68, restDelta: 0.002, restSpeed: 0.02 },
+              onUpdate: (s) => {
+                dot.style.transform = `scale(${s.toFixed(3)})`;
+              },
+              onRest: () => {
+                dot.style.transform = "";
+              },
+            });
+            springs.push(dotSpring);
+            dotSpring.setTarget(1);
+          }
+          if (line) {
+            const lineSpring = new SpringAnimator({
+              initial: 0,
+              config: { stiffness: 420, dampingRatio: 0.92, restDelta: 0.002, restSpeed: 0.02 },
+              onUpdate: (s) => {
+                line.style.transform = `scaleY(${Math.max(0, Math.min(1, s)).toFixed(3)})`;
+              },
+              onRest: () => {
+                line.style.transform = "";
+              },
+            });
+            springs.push(lineSpring);
+            lineSpring.setTarget(1);
+          }
+          if (card) {
+            const xSpring = new SpringAnimator({
+              initial: -14,
+              config: SPRING_PRESETS.spatialDefault,
+              onUpdate: (x) => {
+                card.style.setProperty("--tp-enter-x", `${x.toFixed(2)}px`);
+              },
+              onRest: () => {
+                card.style.removeProperty("--tp-enter-x");
+              },
+            });
+            const opSpring = new SpringAnimator({
+              initial: 0,
+              config: SPRING_PRESETS.effectsDefault,
+              onUpdate: (op) => {
+                card.style.opacity = op.toFixed(3);
+              },
+              onRest: () => {
+                card.style.opacity = "";
+              },
+            });
+            springs.push(xSpring, opSpring);
+            xSpring.setTarget(0);
+            opSpring.setTarget(1);
+          }
+        }, delayMs);
+      }
+    },
+    { threshold: 0.04, rootMargin: "0px 0px 60px 0px" },
+  );
+
+  for (const entry of entries) {
+    io.observe(entry);
+  }
+
+  return () => {
+    io.disconnect();
+    for (const s of springs) s.stop();
+  };
+}
+
+/**
+ * Announcement & Callout Accent Bar Sweep + Icon Spring Pop.
+ */
+export function mountAnnouncementMotion(root: ParentNode = document): () => void {
+  if (globalScheduler.isReducedMotion() || typeof IntersectionObserver === "undefined") {
+    return () => {};
+  }
+  const boxes = Array.from(root.querySelectorAll<HTMLElement>("[data-announcement]"));
+  if (boxes.length === 0) return () => {};
+
+  const springs: SpringAnimator[] = [];
+
+  for (const box of boxes) {
+    const bar = box.querySelector<HTMLElement>(".tp-announcement-accent");
+    const icon = box.querySelector<HTMLElement>(".tp-announcement-icon");
+    box.dataset.annPending = "true";
+    if (bar) bar.style.transform = "scaleY(0)";
+    if (icon) icon.style.transform = "scale(0.55) rotate(-14deg)";
+  }
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const box = e.target as HTMLElement;
+        io.unobserve(box);
+        if (box.dataset.annPending !== "true") continue;
+        delete box.dataset.annPending;
+
+        const bar = box.querySelector<HTMLElement>(".tp-announcement-accent");
+        const icon = box.querySelector<HTMLElement>(".tp-announcement-icon");
+        if (bar) {
+          const barSpring = new SpringAnimator({
+            initial: 0,
+            config: { stiffness: 520, dampingRatio: 0.9, restDelta: 0.002, restSpeed: 0.02 },
+            onUpdate: (s) => {
+              bar.style.transform = `scaleY(${Math.max(0, Math.min(1, s)).toFixed(3)})`;
+            },
+            onRest: () => {
+              bar.style.transform = "";
+            },
+          });
+          springs.push(barSpring);
+          barSpring.setTarget(1);
+        }
+        if (icon) {
+          const iconSpring = new SpringAnimator({
+            initial: 0,
+            config: { stiffness: 760, dampingRatio: 0.7, restDelta: 0.002, restSpeed: 0.02 },
+            onUpdate: (p) => {
+              const sc = 0.55 + 0.45 * p;
+              const rot = (1 - p) * -14;
+              icon.style.transform = `scale(${sc.toFixed(3)}) rotate(${rot.toFixed(1)}deg)`;
+            },
+            onRest: () => {
+              icon.style.transform = "";
+            },
+          });
+          springs.push(iconSpring);
+          iconSpring.setTarget(1);
+        }
+      }
+    },
+    { threshold: 0.04, rootMargin: "0px 0px 60px 0px" },
+  );
+
+  for (const box of boxes) {
+    io.observe(box);
+  }
+
+  return () => {
+    io.disconnect();
+    for (const s of springs) s.stop();
   };
 }
 

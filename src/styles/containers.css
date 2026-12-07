@@ -1218,7 +1218,66 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   gap: 10px;
 }
 
-/* --- 5. Gallery --- */
+/* --- 5. Zero-Stretch Museum Mat Media Containers (Gallery, Split Feature & Markdown) ---
+ * Preserves every image's natural aspect ratio (ZERO forced stretching or destructive cropping)
+ * inside a concentric MD3 tonal safe-zone mat so images transition softly into the surface.
+ */
+.tp-media-mat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.45);
+  background:
+    radial-gradient(
+      90% 80% at 50% 0%,
+      rgba(var(--md-sys-color-primary-container-rgb), 0.24),
+      transparent 70%
+    ),
+    var(--md-sys-color-surface-container-high);
+  border-radius: var(--tp-radius-inner);
+  overflow: hidden;
+  cursor: zoom-in;
+  transform: scale(var(--tp-press-scale, 1));
+  transition: border-color 0.22s ease, background-color 0.22s ease;
+}
+
+.tp-media-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: max(8px, calc(var(--tp-radius-inner) - 10px));
+  overflow: hidden;
+}
+
+.tp-media-stage img {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 440px;
+  object-fit: contain;
+  display: block;
+  border-radius: max(8px, calc(var(--tp-radius-inner) - 10px));
+}
+
+.tp-media-stage--poly {
+  max-width: 280px;
+  margin-inline: auto;
+  padding: 6px;
+}
+
+.tp-media-stage--poly img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 0;
+}
+
 .tp-gallery-card {
   margin: 0;
   padding: var(--tp-pad-media);
@@ -1236,33 +1295,7 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 }
 
 .tp-gallery-trigger {
-  position: relative;
   width: 100%;
-  padding: 0;
-  border: 0;
-  background-color: var(--md-sys-color-surface-container);
-  border-radius: var(--tp-radius-inner);
-  overflow: hidden;
-  cursor: zoom-in;
-  display: block;
-}
-
-.tp-aspect--16-9 {
-  aspect-ratio: 16 / 9;
-}
-
-.tp-aspect--4-3 {
-  aspect-ratio: 4 / 3;
-}
-
-.tp-aspect--1-1 {
-  aspect-ratio: 1 / 1;
-}
-
-.tp-gallery-trigger img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .tp-gallery-caption {
@@ -1410,16 +1443,18 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   justify-content: center;
 }
 
-.tp-timeline-rail::after {
-  content: "";
+.tp-timeline-line {
   position: absolute;
   top: 26px;
   bottom: -14px;
   width: 2px;
-  background-color: rgba(var(--md-sys-color-outline-variant-rgb), 0.7);
+  border-radius: 2px;
+  background-color: rgba(var(--md-sys-color-outline-variant-rgb), 0.78);
+  transform-origin: top center;
+  will-change: transform;
 }
 
-.tp-timeline-item:last-child .tp-timeline-rail::after {
+.tp-timeline-item:last-child .tp-timeline-line {
   display: none;
 }
 
@@ -1431,6 +1466,14 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   background-color: var(--md-sys-color-primary);
   box-shadow: 0 0 0 4px var(--md-sys-color-surface);
   z-index: 1;
+  will-change: transform;
+  transition: box-shadow 0.24s ease;
+}
+
+.tp-timeline-item:hover .tp-timeline-dot {
+  box-shadow:
+    0 0 0 4px var(--md-sys-color-surface),
+    0 0 0 8px rgba(var(--md-sys-color-primary-rgb), 0.24);
 }
 
 .tp-dot--secondary {
@@ -1455,7 +1498,43 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0);
+  transform: translate3d(var(--tp-enter-x, 0px), calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0);
+  will-change: transform, opacity;
+  transition: border-color 0.22s ease;
+}
+
+/* Announcement & Callout Animated Left Accent Bar */
+.tp-md-callout {
+  position: relative;
+  overflow: hidden;
+}
+
+.tp-announcement-accent {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 6px;
+  width: 4px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-primary);
+  transform-origin: top center;
+  will-change: transform;
+}
+
+.tp-md-callout--warning .tp-announcement-accent,
+.tp-md-callout--caution .tp-announcement-accent {
+  background-color: var(--md-sys-color-error);
+}
+
+.tp-md-callout--tip .tp-announcement-accent,
+.tp-widget-card--announcement.tp-tone--tertiary .tp-announcement-accent {
+  background-color: var(--md-sys-color-tertiary);
+}
+
+.tp-announcement-icon {
+  display: inline-grid;
+  place-items: center;
+  will-change: transform;
 }
 
 .tp-timeline-meta {
@@ -1579,15 +1658,7 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 }
 
 .tp-split-media-btn {
-  position: relative;
-  display: block;
   width: 100%;
-  padding: 0;
-  border: 0;
-  background-color: var(--md-sys-color-surface-container);
-  border-radius: var(--tp-radius-inner);
-  overflow: hidden;
-  cursor: zoom-in;
 }
 
 .tp-split-text-col {
@@ -1597,6 +1668,66 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
+}
+
+/* --- MD3 Continuous Interactive Slider (Drag + Tap) --- */
+.tp-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tp-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.tp-md3-slider-track {
+  position: relative;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.tp-md3-slider-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-surface-container-highest);
+}
+
+.tp-md3-slider-fill {
+  position: absolute;
+  left: 0;
+  height: 12px;
+  width: 64%;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-primary);
+  pointer-events: none;
+  will-change: width;
+}
+
+.tp-md3-slider-thumb {
+  position: absolute;
+  left: 64%;
+  width: 10px;
+  height: 30px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-primary);
+  border: 3px solid var(--md-sys-color-surface);
+  transform: translateX(-50%);
+  pointer-events: none;
+  will-change: left, transform;
 }
 
 /* --- Expressive Loader, MD3 Switch & Segmented Control --- */

@@ -29,6 +29,85 @@ export type ContainerTone = "surface" | "primary" | "secondary" | "tertiary" | "
 
 export type WidthPreset = "narrow" | "standard" | "wide";
 
+export type ContainerWidthMode = "compact" | "comfort" | "wide" | "full";
+export type HeaderStyle = "floating" | "contained" | "full";
+export type FooterStyle = "simple" | "columns" | "editorial";
+export type SidebarMobileMode = "collapse" | "above" | "below" | "hidden";
+export type NoSidebarPreset = "editorial" | "balanced" | "showcase";
+export type SidebarWidgetType =
+  | "profile"
+  | "announcement"
+  | "nav"
+  | "links"
+  | "tags"
+  | "markdown";
+
+export interface SidebarLinkItem {
+  label: string;
+  href: string;
+  external?: boolean;
+}
+
+export interface SidebarWidget {
+  id: string;
+  type: SidebarWidgetType;
+  visible: boolean;
+  title: string;
+  tone?: ContainerTone;
+  badge?: string;
+  content?: string;
+  links?: SidebarLinkItem[];
+}
+
+export interface SidebarConfig {
+  enabled: boolean;
+  title: string;
+  widthPx: number;
+  sticky: boolean;
+  mobileMode: SidebarMobileMode;
+  widgets: SidebarWidget[];
+}
+
+export interface HeaderConfig {
+  style: HeaderStyle;
+  maxWidth: ContainerWidthMode;
+  sticky: boolean;
+  showLogo: boolean;
+  showSiteName: boolean;
+  showTagline: boolean;
+  showThemeToggle: boolean;
+  ctaLabel: string;
+  ctaHref: string;
+  ctaExternal?: boolean;
+}
+
+export interface FooterLinkGroup {
+  id: string;
+  title: string;
+  links: SidebarLinkItem[];
+}
+
+export interface FooterConfig {
+  style: FooterStyle;
+  maxWidth: ContainerWidthMode;
+  showBrandSummary: boolean;
+  copyrightText: string;
+  extraNote: string;
+  showRss: boolean;
+  showSitemap: boolean;
+  showBackToTop: boolean;
+  columns: FooterLinkGroup[];
+}
+
+export interface LayoutConfig {
+  contentMaxWidth: number;
+  noSidebarPreset: NoSidebarPreset;
+  header: HeaderConfig;
+  footer: FooterConfig;
+  leftSidebar: SidebarConfig;
+  rightSidebar: SidebarConfig;
+}
+
 export interface ThemeConfig {
   wallpaperMode: WallpaperMode;
   wallpaperUrl: string;
@@ -39,7 +118,9 @@ export interface ThemeConfig {
   contrastLevel: number;
   wallpaperBlurPx: number;
   wallpaperDim: number;
+  wallpaperOpacity: number;
   surfaceOpacity: number;
+  glassBlurPx: number;
   maxFps: MaxFpsSetting;
   hapticsEnabled: boolean;
   iosHapticsEnabled: boolean;
@@ -69,6 +150,7 @@ export interface SiteSettings {
   analyticsDomain: string;
   analyticsSiteId: string;
   theme: ThemeConfig;
+  layout: LayoutConfig;
   initialized: boolean;
   updatedAt: string;
 }
@@ -346,12 +428,91 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   candidateSeeds: ["#4f639a", "#3d6657", "#7d5260", "#6750a4"],
   variant: "expressive",
   contrastLevel: 0,
-  wallpaperBlurPx: 22,
+  wallpaperBlurPx: 18,
   wallpaperDim: 0.14,
+  wallpaperOpacity: 1,
   surfaceOpacity: 0.9,
+  glassBlurPx: 18,
   maxFps: "unlimited",
   hapticsEnabled: true,
   iosHapticsEnabled: true,
+};
+
+export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
+  contentMaxWidth: 920,
+  noSidebarPreset: "balanced",
+  header: {
+    style: "floating",
+    maxWidth: "wide",
+    sticky: true,
+    showLogo: true,
+    showSiteName: true,
+    showTagline: false,
+    showThemeToggle: true,
+    ctaLabel: "",
+    ctaHref: "",
+    ctaExternal: false,
+  },
+  footer: {
+    style: "editorial",
+    maxWidth: "wide",
+    showBrandSummary: true,
+    copyrightText: "",
+    extraNote: "",
+    showRss: true,
+    showSitemap: true,
+    showBackToTop: true,
+    columns: [],
+  },
+  leftSidebar: {
+    enabled: false,
+    title: "站点导览",
+    widthPx: 252,
+    sticky: true,
+    mobileMode: "collapse",
+    widgets: [
+      {
+        id: "w-left-profile",
+        type: "profile",
+        visible: true,
+        title: "站点名片",
+        tone: "primary",
+        content: "",
+      },
+      {
+        id: "w-left-nav",
+        type: "nav",
+        visible: true,
+        title: "快速导航",
+        tone: "surface",
+      },
+    ],
+  },
+  rightSidebar: {
+    enabled: false,
+    title: "动态与公告",
+    widthPx: 264,
+    sticky: true,
+    mobileMode: "below",
+    widgets: [
+      {
+        id: "w-right-notice",
+        type: "announcement",
+        visible: true,
+        title: "站点公告",
+        badge: "NOTICE",
+        tone: "tertiary",
+        content: "欢迎来到我的门户站点！你可以在后台「布局」面板自由定制左右侧边栏挂件与移动端展示方式。",
+      },
+      {
+        id: "w-right-tags",
+        type: "tags",
+        visible: true,
+        title: "分类标签",
+        tone: "surface",
+      },
+    ],
+  },
 };
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -370,6 +531,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   analyticsDomain: "",
   analyticsSiteId: "",
   theme: DEFAULT_THEME_CONFIG,
+  layout: DEFAULT_LAYOUT_CONFIG,
   initialized: false,
   updatedAt: new Date(0).toISOString(),
 };

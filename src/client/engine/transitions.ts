@@ -1,58 +1,14 @@
 /**
- * Tonalis Press — View Transitions Container Transform, Interactive Drag-to-Dismiss Lightbox
- * & Non-Conflicting Staggered Entrance
- * - Race-condition guard on document.startViewTransition: safely skips stale in-flight transition
- * - Google Photos-style interactive drag-to-dismiss with Spring2D rubber-band & velocity dismiss
- * - Keyboard Left/Right gallery stepping inside Lightbox + index counter
- * - Safari 26 compliance: hides lightbox with display:none (data-open="false") ONLY after close spring settles
- * - Non-conflicting CSS-variable Staggered Entrance preserving above-the-fold LCP
+ * Tonalis Press — Zero-Flash FLIP Spring Lightbox & Crisp Staggered Entrance
+ * - Smooth GPU FLIP open & close from exact source thumbnail rect -> centered stage -> back
+ *   (NEVER clears img src mid-close, NEVER snaps or flashes via conflicting View Transitions!)
+ * - Google Photos-style drag-to-dismiss with Spring2D rubber-band & velocity inheritance
+ * - Keyboard Left/Right gallery stepping inside Lightbox + counter
+ * - Safari 26 compliance: hides lightbox with display:none (data-open="false") ONLY after close settles
+ * - Crisp non-lagging Staggered Entrance preserving above-the-fold LCP
  */
 import { SPRING_PRESETS, Spring2D, SpringAnimator, globalScheduler } from "./spring";
 import { triggerHaptic } from "./haptics";
-
-interface ViewTransitionLike {
-  finished: Promise<void>;
-  skipTransition?: () => void;
-}
-
-type DocWithVT = Document & {
-  startViewTransition?: (update: () => void | Promise<void>) => ViewTransitionLike;
-};
-
-let activeTransition: ViewTransitionLike | null = null;
-
-export function runSafeViewTransition(updateDom: () => void): boolean {
-  const doc = document as DocWithVT;
-  if (typeof doc.startViewTransition !== "function" || globalScheduler.isReducedMotion()) {
-    updateDom();
-    return false;
-  }
-
-  if (activeTransition) {
-    try {
-      activeTransition.skipTransition?.();
-    } catch {
-      // ignore
-    }
-    activeTransition = null;
-  }
-
-  try {
-    const vt = doc.startViewTransition(() => {
-      updateDom();
-    });
-    activeTransition = vt;
-    vt.finished.finally(() => {
-      if (activeTransition === vt) {
-        activeTransition = null;
-      }
-    });
-    return true;
-  } catch {
-    updateDom();
-    return false;
-  }
-}
 
 export function mountLightbox(): () => void {
   const lightbox = document.getElementById("tp-lightbox");
@@ -70,9 +26,14 @@ export function mountLightbox(): () => void {
 
   let isOpen = false;
   let activeSourceImg: HTMLImageElement | null = null;
-  let activeVtName = "";
   let galleryTriggers: HTMLElement[] = [];
   let galleryIndex = -1;
+
+  // FLIP open/close geometry anchor
+  let flipFromX = 0;
+  let flipFromY = 18;
+  let flipFromScale = 0.88;
+  let flipActive = false;
 
   // Interactive drag-to-dismiss state
   let dragging = false;
@@ -82,60 +43,86 @@ export function mountLightbox(): () => void {
   let lastDragTime = 0;
   let dragVelocityY = 0;
 
-  const dragSpring = new Spring2D({
-    initialX: 0,
-    initialY: 0,
-    config: SPRING_PRESETS.spatialDefault,
-    onUpdate: (dx, dy) => {
-      const dist = Math.hypot(dx, dy);
-      const shrink = Math.max(0.84, 1 - dist / 1100);
-      frameEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${shrink.toFixed(4)})`;
-      if (isOpen) {
-        const bgAlpha = Math.max(0.35, 1 - dist / 460);
-        lightbox.style.opacity = bgAlpha.toFixed(3);
+  const computeFlipOffsetToSource = (): { dx: number; dy: number; scale: number } => {
+    const fallback = { dx: 0, dy: 20, scale: 0.9 };
+    if (!activeSourceImg || !document.body.contains(activeSourceImg)) return fallback;
+    const srcRect = activeSourceImg.getBoundingClientRect();
+    const dstRect = frameEl.getBoundingClientRect();
+    if (srcRect.width < 12 || srcRect.height < 12 || dstRect.width < 12 || dstRect.height < 12) {
+      return fallback;
+    }
+    // Check if source thumbnail is reasonably within viewport
+    const vw = window.innerWidth || 1000;
+    const vh = window.innerHeight || 800;
+    if (srcRect.bottom < -40 || srcRect.top > vh + 40 || srcRect.right < -40 || srcRect.left > vw + 40) {
+      return fallback;
+    }
+    const srcCx = srcRect.left + srcRect.width / 2;
+    const srcCy = srcRect.top + srcRect.height / 2;
+    const dstCx = dstRect.left + dstRect.width / 2;
+    const dstCy = dstRect.top + dstRect.height / 2;
+    const scale = Math.max(0.32, Math.min(0.95, Math.min(srcRect.width / dstRect.width, srcRect.height / dstRect.height)));
+    return {
+      dx: srcCx - dstCx,
+      dy: srcCy - dstCy,
+      scale,
+    };
+  };
+
+  const applyFlipFrame = (progress: number) => {
+    const p = Math.max(0, Math.min(1.06, progress));
+    const inv = 1 - p;
+    const tx = flipFromX * inv;
+    const ty = flipFromY * inv;
+    const sc = flipFromScale + (1 - flipFromScale) * p;
+    frameEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
+    lightbox.style.opacity = Math.max(0, Math.min(1, p)).toFixed(3);
+  };
+
+  const flipSpring = new SpringAnimator({
+    initial: 0,
+    config: { stiffness: 560, dampingRatio: 0.94, restDelta: 0.002, restSpeed: 0.02 },
+    onUpdate: (p) => {
+      if (flipActive) {
+        applyFlipFrame(p);
       }
     },
-    onRest: (dx, dy) => {
-      if (isOpen && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+    onRest: (p) => {
+      if (isOpen && p >= 0.99) {
+        flipActive = false;
         frameEl.style.transform = "";
         lightbox.style.opacity = "1";
-      }
-    },
-  });
-
-  const scaleSpring = new SpringAnimator({
-    initial: 0.92,
-    config: SPRING_PRESETS.spatialSlow,
-    onUpdate: (v) => {
-      frameEl.style.transform = `scale(${v.toFixed(4)})`;
-    },
-    onRest: (v) => {
-      if (isOpen && Math.abs(v - 1) < 0.002) {
-        frameEl.style.transform = "";
-      }
-    },
-  });
-
-  const opacitySpring = new SpringAnimator({
-    initial: 0,
-    config: SPRING_PRESETS.effectsDefault,
-    onUpdate: (op) => {
-      lightbox.style.opacity = op.toFixed(3);
-    },
-    onRest: (op) => {
-      // Safari 26 critical rule: display:none strictly once close animation settles to zero
-      if (!isOpen && op <= 0.01) {
+      } else if (!isOpen && p <= 0.01) {
+        // Safari 26 critical rule: hide & clear src strictly AFTER close animation finishes!
+        flipActive = false;
         lightbox.dataset.open = "false";
         lightbox.setAttribute("aria-hidden", "true");
         lightbox.style.opacity = "";
         frameEl.style.transform = "";
         imgEl.removeAttribute("src");
-        imgEl.style.viewTransitionName = "";
-        if (activeSourceImg && activeVtName) {
-          activeSourceImg.style.viewTransitionName = activeVtName;
-        }
         activeSourceImg = null;
-        activeVtName = "";
+      }
+    },
+  });
+
+  const dragSpring = new Spring2D({
+    initialX: 0,
+    initialY: 0,
+    config: SPRING_PRESETS.spatialDefault,
+    onUpdate: (dx, dy) => {
+      if (flipActive) return;
+      const dist = Math.hypot(dx, dy);
+      const shrink = Math.max(0.84, 1 - dist / 1100);
+      frameEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${shrink.toFixed(4)})`;
+      if (isOpen) {
+        const bgAlpha = Math.max(0.32, 1 - dist / 420);
+        lightbox.style.opacity = bgAlpha.toFixed(3);
+      }
+    },
+    onRest: (dx, dy) => {
+      if (isOpen && !flipActive && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        frameEl.style.transform = "";
+        lightbox.style.opacity = "1";
       }
     },
   });
@@ -149,50 +136,39 @@ export function mountLightbox(): () => void {
     }
   };
 
-  const showTriggerAt = (idx: number, useViewTransition: boolean) => {
+  const showTriggerAt = (idx: number, animateOpen: boolean) => {
     const trigger = galleryTriggers[idx];
     if (!trigger) return;
     const src = trigger.dataset.lightboxSrc;
     if (!src) return;
     const alt = trigger.dataset.lightboxAlt || "";
-    const vtName = trigger.dataset.vtName || "";
     const thumbImg = trigger.querySelector<HTMLImageElement>("img");
-
-    // Restore previous thumbnail's vtName if stepping inside gallery
-    if (activeSourceImg && activeVtName && activeSourceImg !== thumbImg) {
-      activeSourceImg.style.viewTransitionName = activeVtName;
-    }
 
     galleryIndex = idx;
     activeSourceImg = thumbImg;
-    activeVtName = vtName;
     syncGalleryNav();
 
-    const applyDom = () => {
-      if (thumbImg && vtName) {
-        thumbImg.style.viewTransitionName = "";
-        imgEl.style.viewTransitionName = vtName;
-      }
-      imgEl.src = src;
-      imgEl.alt = alt;
-      captionEl.textContent = alt || "图片预览";
-      lightbox.style.opacity = "1";
-      frameEl.style.transform = "";
-      lightbox.dataset.open = "true";
-      lightbox.setAttribute("aria-hidden", "false");
-    };
+    imgEl.src = src;
+    imgEl.alt = alt;
+    captionEl.textContent = alt || "图片预览";
+    lightbox.dataset.open = "true";
+    lightbox.setAttribute("aria-hidden", "false");
 
-    const usedVt = useViewTransition ? runSafeViewTransition(applyDom) : (applyDom(), false);
-    if (usedVt) {
-      scaleSpring.setImmediate(1);
-      opacitySpring.setImmediate(1);
+    if (animateOpen) {
+      dragSpring.stop();
       dragSpring.setImmediate(0, 0);
-    } else if (!isOpen) {
-      scaleSpring.setImmediate(0.92);
-      opacitySpring.setImmediate(0);
-      dragSpring.setImmediate(0, 0);
-      scaleSpring.setTarget(1);
-      opacitySpring.setTarget(1);
+      frameEl.style.transform = "";
+      // Measure target frame cleanly while transparent, then launch FLIP spring from thumbnail!
+      const geom = computeFlipOffsetToSource();
+      flipFromX = geom.dx;
+      flipFromY = geom.dy;
+      flipFromScale = geom.scale;
+      flipActive = true;
+      flipSpring.setImmediate(0);
+      flipSpring.setTarget(1);
+    } else {
+      flipActive = false;
+      lightbox.style.opacity = "1";
     }
   };
 
@@ -210,8 +186,7 @@ export function mountLightbox(): () => void {
     triggerHaptic("tap");
     const nextIdx = (galleryIndex + delta + galleryTriggers.length) % galleryTriggers.length;
     showTriggerAt(nextIdx, false);
-    // Subtle horizontal spring nudge on gallery step
-    dragSpring.setImmediate(delta * 26, 0);
+    dragSpring.setImmediate(delta * 24, 0);
     dragSpring.setTarget(0, 0);
   };
 
@@ -220,39 +195,39 @@ export function mountLightbox(): () => void {
     isOpen = false;
     dragging = false;
     triggerHaptic("tap");
+
+    const dragDx = dragSpring.x.position;
+    const dragDy = dragSpring.y.position;
     dragSpring.stop();
 
-    if (
-      typeof (document as DocWithVT).startViewTransition === "function" &&
-      activeSourceImg &&
-      activeVtName &&
-      !globalScheduler.isReducedMotion()
-    ) {
-      const source = activeSourceImg;
-      const vtName = activeVtName;
-      runSafeViewTransition(() => {
-        imgEl.style.viewTransitionName = "";
-        source.style.viewTransitionName = vtName;
-        lightbox.dataset.open = "false";
-        lightbox.setAttribute("aria-hidden", "true");
-        lightbox.style.opacity = "";
-        frameEl.style.transform = "";
-        imgEl.removeAttribute("src");
-      });
-      scaleSpring.setImmediate(0.92);
-      opacitySpring.setImmediate(0);
-      activeSourceImg = null;
-      activeVtName = "";
-      return;
-    }
+    // Measure destination thumbnail BEFORE resetting transform
+    frameEl.style.transform = "";
+    const geom = computeFlipOffsetToSource();
+    flipFromX = geom.dx;
+    flipFromY = geom.dy;
+    flipFromScale = geom.scale;
+    flipActive = true;
 
-    scaleSpring.setTarget(0.92);
-    opacitySpring.setTarget(0);
+    // Start close spring smoothly from current position (including any drag offset!)
+    if (Math.abs(dragDx) > 2 || Math.abs(dragDy) > 2) {
+      const dist = Math.hypot(dragDx, dragDy);
+      const currentProgress = Math.max(0.35, 1 - dist / 460);
+      flipFromX = dragDx * 1.4;
+      flipFromY = dragDy + (dragDy >= 0 ? 90 : -90);
+      flipFromScale = 0.82;
+      flipSpring.setImmediate(currentProgress);
+      flipSpring.setTarget(0);
+    } else {
+      flipSpring.setImmediate(1);
+      flipSpring.setTarget(0);
+    }
   };
 
   // Drag-to-dismiss gesture on the lightbox image
   const onImgPointerDown = (ev: PointerEvent) => {
     if (!isOpen || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    flipActive = false;
+    flipSpring.stop();
     dragging = true;
     dragStartX = ev.clientX;
     dragStartY = ev.clientY;
@@ -272,7 +247,7 @@ export function mountLightbox(): () => void {
     lastDragTime = now;
 
     const dx = (ev.clientX - dragStartX) * 0.45;
-    const dy = (ev.clientY - dragStartY) * 0.85;
+    const dy = (ev.clientY - dragStartY) * 0.88;
     dragSpring.setImmediate(dx, dy);
   };
 
@@ -280,10 +255,10 @@ export function mountLightbox(): () => void {
     if (!dragging || !isOpen) return;
     dragging = false;
     const dy = dragSpring.y.position;
-    if (Math.abs(dy) > 105 || Math.abs(dragVelocityY) > 780) {
+    if (Math.abs(dy) > 95 || Math.abs(dragVelocityY) > 720) {
       closeLightbox();
     } else {
-      dragSpring.setTarget(0, 0, 0, dragVelocityY * 0.2);
+      dragSpring.setTarget(0, 0, 0, dragVelocityY * 0.18);
     }
   };
 
@@ -330,8 +305,7 @@ export function mountLightbox(): () => void {
     imgEl.removeEventListener("pointerup", onImgPointerEnd);
     imgEl.removeEventListener("pointercancel", onImgPointerEnd);
     window.removeEventListener("keydown", onKeyDown);
-    scaleSpring.stop();
-    opacitySpring.stop();
+    flipSpring.stop();
     dragSpring.stop();
   };
 }
@@ -349,10 +323,10 @@ export function mountStaggeredEntrance(root: ParentNode = document): () => void 
 
   for (const el of items) {
     const rect = el.getBoundingClientRect();
-    if (rect.top > vh * 0.92) {
+    if (rect.top > vh * 0.96) {
       el.dataset.staggerPending = "true";
       el.style.opacity = "0";
-      el.style.setProperty("--tp-enter-y", "22px");
+      el.style.setProperty("--tp-enter-y", "14px");
     }
   }
 
@@ -369,12 +343,12 @@ export function mountStaggeredEntrance(root: ParentNode = document): () => void 
         }
         delete el.dataset.staggerPending;
 
-        const delayMs = Math.min(180, batchOrder * 28);
+        const delayMs = Math.min(84, batchOrder * 20);
         batchOrder++;
 
         window.setTimeout(() => {
           const ySpring = new SpringAnimator({
-            initial: 22,
+            initial: 14,
             config: SPRING_PRESETS.spatialDefault,
             onUpdate: (y) => {
               el.style.setProperty("--tp-enter-y", `${y.toFixed(2)}px`);
@@ -401,7 +375,7 @@ export function mountStaggeredEntrance(root: ParentNode = document): () => void 
         }, delayMs);
       }
     },
-    { threshold: 0.04, rootMargin: "0px 0px -12px 0px" },
+    { threshold: 0.01, rootMargin: "0px 0px 90px 0px" },
   );
 
   for (const el of items) {

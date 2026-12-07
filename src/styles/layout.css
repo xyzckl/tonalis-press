@@ -39,7 +39,7 @@
 }
 
 .tp-wallpaper-img[data-loaded="true"] {
-  opacity: 1;
+  opacity: var(--tp-wallpaper-opacity, 1);
 }
 
 /* Rich multi-lobe Monet tonal ambient canvas for solid wallpaper mode (zero hardcoded hex) */
@@ -76,22 +76,32 @@
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
-/* Top Sticky Navigation Bar:
- * Outer sticky wrapper stays transparent without direct backdrop-filter.
- * Single-layer backdrop-filter lives strictly on inner .tp-topbar-glass element.
- */
+/* Top Navigation Bar (Configurable: floating / contained / full & sticky / static) */
 .tp-topbar-wrap {
-  position: sticky;
-  top: calc(8px + env(safe-area-inset-top));
   z-index: 30;
   padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   margin-top: 8px;
   pointer-events: none;
 }
 
+.tp-topbar-wrap--sticky {
+  position: sticky;
+  top: calc(8px + env(safe-area-inset-top));
+}
+
+.tp-topbar-wrap--static {
+  position: relative;
+}
+
+.tp-topbar-wrap--full {
+  padding-inline: 0;
+  margin-top: 0;
+  top: 0;
+}
+
 .tp-topbar {
   position: relative;
-  max-width: var(--tp-max-wide);
+  max-width: var(--tp-header-max, var(--tp-max-wide));
   margin-inline: auto;
   border-radius: var(--tp-radius-outer);
   pointer-events: auto;
@@ -99,6 +109,19 @@
   box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
   overflow: hidden;
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tp-topbar--contained {
+  border-radius: var(--tp-radius-md);
+}
+
+.tp-topbar--full {
+  max-width: 100%;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
 }
 
 .tp-topbar[data-scrolled="true"] {
@@ -190,10 +213,19 @@
   height: 100%;
 }
 
-.tp-brand-logo-fg img {
+.tp-brand-logo-fg img,
+.tp-brand-logo-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+
+.tp-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.18;
 }
 
 .tp-brand-name {
@@ -203,6 +235,24 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tp-brand-tagline {
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-topbar-cta {
+  display: none;
+}
+
+@media (min-width: 600px) {
+  .tp-topbar-cta {
+    display: inline-flex;
+  }
 }
 
 .tp-nav-desktop {
@@ -341,16 +391,265 @@
   opacity: 0.78;
 }
 
-/* Main Content: Strict Section-First Vertical Stack */
-.tp-main {
+/* ==========================================================================
+ * Rebuilt Dynamic Responsive Workspace (0 / 1 / 2 WordPress-Style Sidebars)
+ * Keeps center content inside an optical reading comfort zone on ALL screens
+ * (desktop, ultrawide, tablet, and landscape mobile).
+ * ========================================================================== */
+.tp-workspace {
   flex: 1 0 auto;
   width: 100%;
+  max-width: 1520px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--tp-space-section);
+  gap: clamp(16px, 2vw, 26px);
   padding-top: clamp(16px, 2.2vw, 28px);
   padding-bottom: clamp(28px, 4vw, 48px);
   padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  min-width: 0;
+}
+
+/* Main Content Column: Container-Query Root for Smart Dynamic Grids */
+.tp-main,
+.tp-main-column {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: var(--tp-main-max, 940px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-section);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: tp-main;
+}
+
+/* Sidebars (Left & Right) */
+.tp-sidebar {
+  width: 100%;
+  max-width: var(--tp-main-max, 940px);
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.tp-sidebar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Mobile Portrait Sidebar Placement Rules (< 1100px) */
+.tp-sidebar--mobile-above {
+  order: -1;
+}
+
+.tp-sidebar--mobile-below {
+  order: 2;
+}
+
+.tp-sidebar--mobile-hidden {
+  display: none;
+}
+
+.tp-sidebar-desktop-stack {
+  display: none;
+}
+
+.tp-sidebar-mobile-drawer {
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
+  overflow: hidden;
+}
+
+.tp-sidebar-collapse-trigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.tp-sidebar-collapse-panel .tp-sidebar-stack {
+  padding: 4px 12px 14px;
+}
+
+/* Sidebar Widgets (Pure MD3 Monet Containers) */
+.tp-widget-card {
+  position: relative;
+  border-radius: var(--tp-radius-md);
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.54);
+  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.055);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0);
+}
+
+.tp-widget-card--announcement {
+  padding-left: 20px;
+}
+
+.tp-widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tp-widget-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tp-widget-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tp-widget-sub {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  opacity: 0.82;
+}
+
+.tp-widget-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.62;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+
+.tp-widget-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tp-widget-avatar {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.tp-widget-profile-meta {
+  min-width: 0;
+}
+
+.tp-widget-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tp-widget-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--tp-radius-sm);
+  background-color: rgba(var(--md-sys-color-surface-container-rgb), 0.65);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 550;
+  transform: scale(var(--tp-press-scale, 1));
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.tp-widget-link[aria-current="page"] {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 650;
+}
+
+.tp-widget-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tp-prose--compact {
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+/* Desktop Flanking Sidebars (>= 1100px) */
+@media (min-width: 1100px) {
+  .tp-workspace {
+    display: grid;
+    align-items: start;
+    justify-content: center;
+  }
+
+  .tp-workspace[data-has-left="false"][data-has-right="false"] {
+    grid-template-columns: minmax(0, var(--tp-main-max, 940px));
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="false"] {
+    grid-template-columns: minmax(210px, var(--tp-left-w, 252px)) minmax(0, var(--tp-main-max, 900px));
+  }
+
+  .tp-workspace[data-has-left="false"][data-has-right="true"] {
+    grid-template-columns: minmax(0, var(--tp-main-max, 900px)) minmax(210px, var(--tp-right-w, 264px));
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] {
+    grid-template-columns:
+      minmax(210px, var(--tp-left-w, 252px))
+      minmax(0, var(--tp-main-max, 820px))
+      minmax(210px, var(--tp-right-w, 264px));
+  }
+
+  .tp-main,
+  .tp-main-column {
+    max-width: 100%;
+    order: 0;
+  }
+
+  .tp-sidebar {
+    max-width: none;
+    margin-inline: 0;
+    order: 0 !important;
+    display: block !important;
+  }
+
+  .tp-sidebar--sticky {
+    position: sticky;
+    top: calc(86px + env(safe-area-inset-top));
+  }
+
+  .tp-sidebar-mobile-drawer {
+    display: none;
+  }
+
+  .tp-sidebar-desktop-stack {
+    display: flex;
+  }
 }
 
 .tp-section {
@@ -363,15 +662,15 @@
 }
 
 .tp-section--narrow {
-  max-width: var(--tp-max-narrow);
+  max-width: min(100%, var(--tp-max-narrow));
 }
 
 .tp-section--standard {
-  max-width: var(--tp-max-standard);
+  max-width: min(100%, var(--tp-max-standard));
 }
 
 .tp-section--wide {
-  max-width: var(--tp-max-wide);
+  max-width: 100%;
 }
 
 .tp-section-head {
@@ -400,27 +699,112 @@
   overflow-wrap: anywhere;
 }
 
-/* Footer */
+/* Configurable Footer (simple / columns / editorial) */
 .tp-footer {
   margin-top: auto;
-  padding: 20px max(16px, env(safe-area-inset-left)) 16px max(16px, env(safe-area-inset-right));
+  padding: 20px max(16px, env(safe-area-inset-left)) 18px max(16px, env(safe-area-inset-right));
 }
 
 .tp-footer-inner {
-  max-width: var(--tp-max-wide);
+  max-width: var(--tp-footer-max, var(--tp-max-wide));
   margin-inline: auto;
-  padding: 16px 20px;
+  padding: 18px 22px;
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container-low);
   border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
   box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.05);
   display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 0.875rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-footer-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.45);
+}
+
+@media (min-width: 720px) {
+  .tp-footer-top {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.tp-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tp-footer-brand-name {
+  font-size: 1.02rem;
+  font-weight: 750;
+  color: var(--md-sys-color-on-surface);
+}
+
+.tp-footer-brand-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.tp-footer-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+}
+
+.tp-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tp-footer-col-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.tp-footer-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tp-footer-col-link {
+  text-decoration: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.84rem;
+  transition: color 0.18s ease;
+}
+
+.tp-footer-col-link:hover {
+  color: var(--md-sys-color-primary);
+}
+
+.tp-footer-bottom {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 18px;
-  font-size: 0.875rem;
-  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-footer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tp-footer-note {
+  font-size: 0.78rem;
+  opacity: 0.78;
 }
 
 .tp-footer-links {
@@ -430,16 +814,20 @@
 }
 
 .tp-footer-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
+  border: 0;
   border-radius: var(--tp-radius-pill);
   background-color: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface-variant);
   text-decoration: none;
   font-weight: 600;
   font-size: 0.8rem;
+  cursor: pointer;
+  transform: scale(var(--tp-press-scale, 1));
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -448,7 +836,7 @@
   color: var(--md-sys-color-on-secondary-container);
 }
 
-/* MD3 Window Size Classes */
+/* MD3 Window Size Classes & Container-Aware Dynamic Grids */
 @media (max-width: 599px) {
   .tp-icon-btn {
     width: 48px;
@@ -456,8 +844,8 @@
   }
 }
 
-/* Medium (600px - 840px) */
-@media (min-width: 600px) {
+/* Dynamic Column Adaptation Based on ACTUAL Main Column Width (not just viewport!) */
+@container tp-main (min-width: 540px) {
   .tp-cols-2,
   .tp-cols-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -472,7 +860,17 @@
   }
 }
 
-/* Expanded (> 840px) */
+@container tp-main (min-width: 820px) {
+  .tp-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tp-bento--expand-last.tp-cols-3 .tp-bento-card:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Expanded Header Breakpoint (> 840px) */
 @media (min-width: 840px) {
   .tp-nav-desktop {
     display: flex;
@@ -485,18 +883,18 @@
   .tp-mobile-nav-panel {
     display: none !important;
   }
-
-  .tp-cols-3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .tp-bento--expand-last.tp-cols-3 .tp-bento-card:last-child:nth-child(3n + 1) {
-    grid-column: 1 / -1;
-  }
 }
 
-/* Short Landscape Viewport Protection (e.g., iPhone landscape max-height: 500px) */
-@media (max-height: 500px) and (orientation: landscape) {
+/* Landscape Mobile & Short Wide Viewport Protection:
+ * Keeps cards centered in an optical comfort zone instead of stretching edge-to-edge!
+ */
+@media (max-height: 540px) and (orientation: landscape) {
+  .tp-workspace {
+    max-width: min(100%, 760px);
+    padding-top: 12px;
+    padding-bottom: 20px;
+  }
+
   .tp-card--hero {
     padding: 16px 20px;
   }

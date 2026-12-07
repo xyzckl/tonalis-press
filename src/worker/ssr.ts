@@ -7,10 +7,24 @@
  * - Safari 26 full-bleed wallpaper & liquid glass bottom-bar compliance
  * - Visitor-side Apple-like restraint: ONLY the smart 2-state Light/Dark toggle
  */
-import type { PageRecord, SiteSettings, Taxonomy } from "../shared/types";
+import type {
+  ContainerWidthMode,
+  PageRecord,
+  SidebarConfig,
+  SidebarWidget,
+  SiteSettings,
+  Taxonomy,
+} from "../shared/types";
+import { DEFAULT_LAYOUT_CONFIG } from "../shared/types";
 import { generateMd3Tokens, generateThemeCssBlock } from "../shared/monet";
-import { getNeighborShape, getShapePath, renderExpressiveClipDefsSvg } from "../shared/shapes";
+import {
+  getNeighborShape,
+  getShapeCssPolygon,
+  getShapePath,
+  renderExpressiveClipDefsSvg,
+} from "../shared/shapes";
 import { renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
+import { renderMarkdownContainerized } from "../shared/markdown";
 import { renderIconSvg } from "../shared/icons";
 import { escapeHtml, sanitizeUrl, validateExternalHttpsUrl } from "../shared/validation";
 import { resolveSiteOrigin } from "./seo";
@@ -21,12 +35,26 @@ export interface SsrRenderOptions {
   currentPath: string;
   cspNonce: string;
   page?: PageRecord;
+  taxonomies?: Taxonomy[];
   customMainHtml?: string;
   titleOverride?: string;
   descriptionOverride?: string;
   noindex?: boolean;
   includeDesignPreviewLab?: boolean;
   ogSlug?: string;
+}
+
+function widthModeToPx(mode: ContainerWidthMode): string {
+  switch (mode) {
+    case "compact":
+      return "780px";
+    case "comfort":
+      return "960px";
+    case "wide":
+      return "1240px";
+    case "full":
+      return "100%";
+  }
 }
 
 function safeJsonScript(data: unknown): string {
@@ -90,10 +118,13 @@ function buildJsonLd(
 }
 
 function renderTopbar(settings: SiteSettings, currentPath: string): string {
+  const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
+  const header = layout.header ?? DEFAULT_LAYOUT_CONFIG.header;
   const visibleNav = settings.navItems.filter((n) => n.visible !== false);
   const logoSafe = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
   const logoShape = settings.logoShape || "cookie-8";
   const logoShapePath = getShapePath(logoShape);
+  const logoPolyClip = getShapeCssPolygon(logoShape);
   const logoNeighbor = getNeighborShape(logoShape);
 
   const desktopLinks = visibleNav
@@ -117,24 +148,41 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
     .join("");
 
   const brandLogoInner = logoSafe
-    ? `<img src="${escapeHtml(logoSafe)}" alt="" style="clip-path:url(#tp-clip-${logoShape})" />`
+    ? `<img class="tp-brand-logo-img" src="${escapeHtml(logoSafe)}" alt="${escapeHtml(settings.siteName || "Logo")}" style="clip-path:${logoPolyClip}" />`
     : escapeHtml((settings.siteName || "TP").slice(0, 2).toUpperCase());
 
+  const ctaHref = header.ctaHref ? sanitizeUrl(header.ctaHref, true) : "";
+  const ctaHtml =
+    header.ctaLabel?.trim() && ctaHref
+      ? `<a class="tp-btn tp-btn--filled tp-btn--sm tp-press-morph tp-ripple-host tp-topbar-cta" href="${escapeHtml(ctaHref)}"${header.ctaExternal || /^https?:\/\//i.test(ctaHref) ? ' target="_blank" rel="noopener noreferrer"' : ""} data-haptic="tap"><span>${escapeHtml(header.ctaLabel.trim())}</span></a>`
+      : "";
+
+  const wrapCls = [
+    "tp-topbar-wrap",
+    `tp-topbar-wrap--${header.style}`,
+    header.sticky ? "tp-topbar-wrap--sticky" : "tp-topbar-wrap--static",
+  ].join(" ");
+  const headerMaxW = header.style === "full" ? "100%" : widthModeToPx(header.maxWidth);
+
   return [
-    `<div class="tp-topbar-wrap">`,
-    `<header class="tp-topbar">`,
+    `<div class="${wrapCls}" style="--tp-header-max:${headerMaxW}">`,
+    `<header class="tp-topbar tp-topbar--${header.style}">`,
     `<div class="tp-topbar-glass" aria-hidden="true"></div>`,
     `<div class="tp-topbar-bar">`,
     `<a class="tp-brand" href="/">`,
-    `<span class="tp-brand-logo-wrap" data-icon-tray data-poly-shape="${logoShape}" data-morph-target="${logoNeighbor}" aria-hidden="true">`,
-    `<svg class="tp-poly-svg tp-brand-poly" viewBox="0 0 100 100"><path class="tp-poly-path" d="${logoShapePath}" /></svg>`,
-    `<span class="tp-brand-logo-fg">${brandLogoInner}</span>`,
-    `</span>`,
-    `<span class="tp-brand-name">${escapeHtml(settings.siteName || "Tonalis Press")}</span>`,
+    header.showLogo
+      ? `<span class="tp-brand-logo-wrap" data-icon-tray data-poly-shape="${logoShape}" data-morph-target="${logoNeighbor}" aria-hidden="true"><svg class="tp-poly-svg tp-brand-poly" viewBox="0 0 100 100"><path class="tp-poly-path" d="${logoShapePath}" /></svg><span class="tp-brand-logo-fg">${brandLogoInner}</span></span>`
+      : "",
+    header.showSiteName || (header.showTagline && settings.siteTagline)
+      ? `<span class="tp-brand-text">${header.showSiteName ? `<span class="tp-brand-name">${escapeHtml(settings.siteName || "Tonalis Press")}</span>` : ""}${header.showTagline && settings.siteTagline ? `<span class="tp-brand-tagline">${escapeHtml(settings.siteTagline)}</span>` : ""}</span>`
+      : "",
     `</a>`,
     desktopLinks ? `<nav class="tp-nav-desktop" aria-label="主导航">${desktopLinks}</nav>` : "",
     `<div class="tp-topbar-actions">`,
-    `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-theme-toggle aria-label="切换明暗模式" title="切换明暗模式"><span class="tp-theme-icon-slot" data-theme-icon aria-hidden="true">${renderIconSvg("moon", 20)}</span></button>`,
+    ctaHtml,
+    header.showThemeToggle
+      ? `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host" data-theme-toggle aria-label="切换明暗模式" title="切换明暗模式"><span class="tp-theme-icon-slot" data-theme-icon aria-hidden="true">${renderIconSvg("moon", 20)}</span></button>`
+      : "",
     mobileLinks
       ? `<button type="button" class="tp-icon-btn tp-menu-toggle tp-press-morph tp-ripple-host" data-mobile-menu-toggle data-haptic="tap" aria-expanded="false" aria-label="展开导航菜单">${renderIconSvg("menu_morph", 20)}</button>`
       : "",
@@ -146,6 +194,222 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
     `<div id="tp-reading-progress" class="tp-reading-progress" aria-hidden="true"></div>`,
     `</header>`,
     `</div>`,
+  ].join("");
+}
+
+function renderSidebarWidget(
+  widget: SidebarWidget,
+  settings: SiteSettings,
+  currentPath: string,
+  taxonomies: readonly Taxonomy[],
+): string {
+  if (!widget.visible) return "";
+  const tone = widget.tone ?? "surface";
+
+  if (widget.type === "profile") {
+    const logoSafe = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
+    const logoShape = settings.logoShape || "cookie-8";
+    const avatarInner = logoSafe
+      ? `<img class="tp-brand-logo-img" src="${escapeHtml(logoSafe)}" alt="${escapeHtml(settings.siteName)}" style="clip-path:${getShapeCssPolygon(logoShape)}" />`
+      : `<span>${escapeHtml((settings.siteName || "TP").slice(0, 2).toUpperCase())}</span>`;
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      `<div class="tp-widget-profile-head">`,
+      `<span class="tp-widget-avatar" data-icon-tray data-poly-shape="${logoShape}" data-morph-target="${getNeighborShape(logoShape)}">`,
+      `<svg class="tp-poly-svg tp-brand-poly" viewBox="0 0 100 100" aria-hidden="true"><path class="tp-poly-path" d="${getShapePath(logoShape)}" /></svg>`,
+      `<span class="tp-brand-logo-fg">${avatarInner}</span>`,
+      `</span>`,
+      `<div class="tp-widget-profile-meta">`,
+      `<strong class="tp-widget-title">${escapeHtml(widget.title || settings.siteName)}</strong>`,
+      settings.siteTagline ? `<p class="tp-widget-sub">${escapeHtml(settings.siteTagline)}</p>` : "",
+      `</div>`,
+      `</div>`,
+      widget.content ? `<p class="tp-widget-text">${escapeHtml(widget.content)}</p>` : "",
+      `</div>`,
+    ].join("");
+  }
+
+  if (widget.type === "announcement") {
+    return [
+      `<div class="tp-widget-card tp-widget-card--announcement tp-tone--${tone} tp-glass-surface" data-announcement data-stagger-item>`,
+      `<span class="tp-announcement-accent" aria-hidden="true"></span>`,
+      `<div class="tp-widget-head">`,
+      `<span class="tp-widget-title-row"><span class="tp-announcement-icon" aria-hidden="true">${renderIconSvg("sparkles", 16)}</span><strong class="tp-widget-title">${escapeHtml(widget.title || "站点公告")}</strong></span>`,
+      widget.badge ? `<span class="tp-chip tp-chip--surface tp-mono">${escapeHtml(widget.badge)}</span>` : "",
+      `</div>`,
+      widget.content ? `<p class="tp-widget-text">${escapeHtml(widget.content)}</p>` : "",
+      `</div>`,
+    ].join("");
+  }
+
+  if (widget.type === "nav") {
+    const navItems = settings.navItems.filter((n) => n.visible !== false);
+    if (navItems.length === 0) return "";
+    const linksHtml = navItems
+      .map((item) => {
+        const href = sanitizeUrl(item.href, true);
+        if (!href) return "";
+        const active = href === currentPath;
+        const rel = item.external || /^https?:\/\//i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
+        return `<a class="tp-widget-link tp-press-morph tp-ripple-host" href="${escapeHtml(href)}"${active ? ' aria-current="page"' : ""}${rel} data-haptic="tap"><span>${escapeHtml(item.label)}</span><span class="tp-bento-arrow" aria-hidden="true">${renderIconSvg(item.external ? "open_in_new" : "arrow_forward", 15)}</span></a>`;
+      })
+      .join("");
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+      `<nav class="tp-widget-links" aria-label="${escapeHtml(widget.title || "侧栏导航")}">${linksHtml}</nav>`,
+      `</div>`,
+    ].join("");
+  }
+
+  if (widget.type === "links") {
+    const items = (widget.links ?? []).filter((l) => l.label.trim() && sanitizeUrl(l.href, true));
+    if (items.length === 0) return "";
+    const linksHtml = items
+      .map((item) => {
+        const href = sanitizeUrl(item.href, true);
+        const ext = Boolean(item.external || /^https?:\/\//i.test(href));
+        const rel = ext ? ' target="_blank" rel="noopener noreferrer"' : "";
+        return `<a class="tp-widget-link tp-press-morph tp-ripple-host" href="${escapeHtml(href)}"${rel} data-haptic="tap"><span>${escapeHtml(item.label)}</span><span class="tp-bento-arrow" aria-hidden="true">${renderIconSvg(ext ? "open_in_new" : "arrow_forward", 15)}</span></a>`;
+      })
+      .join("");
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+      `<div class="tp-widget-links">${linksHtml}</div>`,
+      `</div>`,
+    ].join("");
+  }
+
+  if (widget.type === "tags") {
+    if (taxonomies.length === 0) return "";
+    const chips = taxonomies
+      .map(
+        (t) =>
+          `<a class="tp-chip tp-chip--secondary tp-press-morph tp-ripple-host" href="/tags/${escapeHtml(t.slug)}" data-haptic="tap"># ${escapeHtml(t.name)}</a>`,
+      )
+      .join("");
+    return [
+      `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+      widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+      `<div class="tp-widget-tags">${chips}</div>`,
+      `</div>`,
+    ].join("");
+  }
+
+  // markdown widget
+  const md = renderMarkdownContainerized(widget.content || "");
+  return [
+    `<div class="tp-widget-card tp-tone--${tone} tp-glass-surface" data-stagger-item>`,
+    widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
+    `<div class="tp-prose tp-prose--compact">${md.html}</div>`,
+    `</div>`,
+  ].join("");
+}
+
+function renderSidebar(
+  side: "left" | "right",
+  sidebar: SidebarConfig,
+  settings: SiteSettings,
+  currentPath: string,
+  taxonomies: readonly Taxonomy[],
+): string {
+  if (!sidebar.enabled) return "";
+  const cardsHtml = sidebar.widgets
+    .map((w) => renderSidebarWidget(w, settings, currentPath, taxonomies))
+    .filter(Boolean)
+    .join("");
+  if (!cardsHtml) return "";
+
+  const label = sidebar.title || (side === "left" ? "左侧边栏" : "右侧边栏");
+  const isCollapse = sidebar.mobileMode === "collapse";
+  const asideCls = [
+    "tp-sidebar",
+    `tp-sidebar--${side}`,
+    sidebar.sticky ? "tp-sidebar--sticky" : "",
+    `tp-sidebar--mobile-${sidebar.mobileMode}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (isCollapse) {
+    return [
+      `<aside class="${asideCls}" aria-label="${escapeHtml(label)}">`,
+      `<div class="tp-sidebar-mobile-drawer" data-accordion-item data-open="false">`,
+      `<button type="button" class="tp-sidebar-collapse-trigger tp-press-morph tp-ripple-host" data-accordion-trigger data-haptic="tap" aria-expanded="false">`,
+      `<span class="tp-toc-trigger-label">${renderIconSvg("layers", 17)}<span>${escapeHtml(label)}</span></span>`,
+      `<span class="tp-accordion-chevron" aria-hidden="true">${renderIconSvg("chevron_down", 17)}</span>`,
+      `</button>`,
+      `<div class="tp-accordion-panel tp-sidebar-collapse-panel" data-accordion-panel>`,
+      `<div class="tp-accordion-content"><div class="tp-sidebar-stack">${cardsHtml}</div></div>`,
+      `</div>`,
+      `</div>`,
+      `<div class="tp-sidebar-desktop-stack tp-sidebar-stack">${cardsHtml}</div>`,
+      `</aside>`,
+    ].join("");
+  }
+
+  return `<aside class="${asideCls}" aria-label="${escapeHtml(label)}"><div class="tp-sidebar-stack">${cardsHtml}</div></aside>`;
+}
+
+function renderFooter(settings: SiteSettings): string {
+  const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
+  const footer = layout.footer ?? DEFAULT_LAYOUT_CONFIG.footer;
+  const copyright = footer.copyrightText?.trim() || settings.footerText || `Powered by ${settings.siteName}`;
+  const footerMaxW = widthModeToPx(footer.maxWidth);
+
+  const columnsHtml =
+    footer.style !== "simple" && footer.columns.length > 0
+      ? `<div class="tp-footer-columns">${footer.columns
+          .map((col) => {
+            const links = col.links
+              .filter((l) => l.label.trim() && sanitizeUrl(l.href, true))
+              .map((l) => {
+                const href = sanitizeUrl(l.href, true);
+                const ext = Boolean(l.external || /^https?:\/\//i.test(href));
+                const rel = ext ? ' target="_blank" rel="noopener noreferrer"' : "";
+                return `<a class="tp-footer-col-link" href="${escapeHtml(href)}"${rel}>${escapeHtml(l.label)}</a>`;
+              })
+              .join("");
+            if (!links) return "";
+            return `<div class="tp-footer-col"><strong class="tp-footer-col-title">${escapeHtml(col.title)}</strong><div class="tp-footer-col-list">${links}</div></div>`;
+          })
+          .filter(Boolean)
+          .join("")}</div>`
+      : "";
+
+  const brandBlock =
+    footer.style === "editorial" && footer.showBrandSummary
+      ? `<div class="tp-footer-brand"><strong class="tp-footer-brand-name">${escapeHtml(settings.siteName)}</strong>${settings.siteTagline ? `<p class="tp-footer-brand-desc">${escapeHtml(settings.siteTagline)}</p>` : ""}</div>`
+      : "";
+
+  const topBody =
+    brandBlock || columnsHtml ? `<div class="tp-footer-top">${brandBlock}${columnsHtml}</div>` : "";
+
+  const utilityPills = [
+    footer.showRss
+      ? `<a class="tp-footer-pill tp-press-morph tp-ripple-host" href="/rss.xml" data-haptic="tap">${renderIconSvg("rss", 14)}<span>RSS</span></a>`
+      : "",
+    footer.showSitemap
+      ? `<a class="tp-footer-pill tp-press-morph tp-ripple-host" href="/sitemap.xml" data-haptic="tap">${renderIconSvg("sitemap", 14)}<span>Sitemap</span></a>`
+      : "",
+    footer.showBackToTop
+      ? `<button type="button" class="tp-footer-pill tp-press-morph tp-ripple-host" data-back-to-top data-haptic="tap" aria-label="返回顶部">${renderIconSvg("arrow_up", 14)}<span>顶部</span></button>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+
+  return [
+    `<footer class="tp-footer tp-footer--${footer.style}" style="--tp-footer-max:${footerMaxW}">`,
+    `<div class="tp-footer-inner tp-glass-surface">`,
+    topBody,
+    `<div class="tp-footer-bottom">`,
+    `<div class="tp-footer-copy"><span>${escapeHtml(copyright)}</span>${footer.extraNote?.trim() ? `<span class="tp-footer-note">${escapeHtml(footer.extraNote.trim())}</span>` : ""}</div>`,
+    utilityPills ? `<div class="tp-footer-links">${utilityPills}</div>` : "",
+    `</div>`,
+    `</div>`,
+    `</footer>`,
   ].join("");
 }
 
@@ -243,6 +507,28 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   const hasWallpaper =
     settings.theme.wallpaperMode !== "solid" && Boolean(sanitizeUrl(settings.theme.wallpaperUrl?.trim() || "", true));
 
+  const layout = settings.layout ?? DEFAULT_LAYOUT_CONFIG;
+  const taxonomies = options.taxonomies ?? [];
+  const leftSidebarHtml = renderSidebar("left", layout.leftSidebar, settings, currentPath, taxonomies);
+  const rightSidebarHtml = renderSidebar("right", layout.rightSidebar, settings, currentPath, taxonomies);
+  const hasLeft = Boolean(leftSidebarHtml);
+  const hasRight = Boolean(rightSidebarHtml);
+
+  const presetComfortWidth =
+    layout.noSidebarPreset === "editorial"
+      ? 780
+      : layout.noSidebarPreset === "showcase"
+        ? 1120
+        : 940;
+  const configuredMainWidth = Math.max(
+    640,
+    Math.min(1200, Number(layout.contentMaxWidth) || presetComfortWidth),
+  );
+  // Keep center content inside an optical comfort zone when flanked by sidebars
+  const effectiveMainMax = hasLeft && hasRight ? Math.min(configuredMainWidth, 840) : configuredMainWidth;
+  const leftW = Math.max(210, Math.min(310, Number(layout.leftSidebar.widthPx) || 252));
+  const rightW = Math.max(210, Math.min(310, Number(layout.rightSidebar.widthPx) || 264));
+
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -277,18 +563,14 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   ${renderWallpaperLayer(settings)}
   <div class="tp-page-shell">
     ${renderTopbar(settings, currentPath)}
-    <main class="tp-main">
-      ${mainContent}
-    </main>
-    <footer class="tp-footer">
-      <div class="tp-footer-inner">
-        <span>${escapeHtml(settings.footerText || `Powered by ${settings.siteName}`)}</span>
-        <div class="tp-footer-links">
-          <a class="tp-footer-pill" href="/rss.xml">${renderIconSvg("rss", 14)}<span>RSS</span></a>
-          <a class="tp-footer-pill" href="/sitemap.xml">${renderIconSvg("sitemap", 14)}<span>Sitemap</span></a>
-        </div>
-      </div>
-    </footer>
+    <div class="tp-workspace" data-has-left="${hasLeft}" data-has-right="${hasRight}" data-no-sidebar-preset="${layout.noSidebarPreset}" style="--tp-main-max:${effectiveMainMax}px;--tp-left-w:${leftW}px;--tp-right-w:${rightW}px;">
+      ${leftSidebarHtml}
+      <main class="tp-main tp-main-column">
+        ${mainContent}
+      </main>
+      ${rightSidebarHtml}
+    </div>
+    ${renderFooter(settings)}
   </div>
   <div id="tp-lightbox" class="tp-lightbox" data-open="false" aria-hidden="true" role="dialog" aria-modal="true" aria-label="图片放大预览">
     <div class="tp-lightbox-frame">

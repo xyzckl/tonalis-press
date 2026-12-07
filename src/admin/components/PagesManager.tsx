@@ -33,6 +33,7 @@ export function PagesManager({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
   const [showRevisions, setShowRevisions] = useState(false);
+  const [showMeta, setShowMeta] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newSlug, setNewSlug] = useState("");
@@ -217,125 +218,139 @@ export function PagesManager({
           </div>
         ) : null}
 
-        {/* Page Metadata & SEO */}
+        {/* Compact Page Header Bar + Collapsible SEO & Metadata */}
         <div className="adm-card">
-          <h3 className="tp-card-title">页面属性、路由与 SEO</h3>
-          <div className="adm-field-grid adm-field-grid--2">
-            <label className="adm-field">
-              <span className="adm-label">页面标题</span>
+          <div className="adm-row adm-row--between">
+            <div className="adm-row" style={{ flex: "1 1 220px" }}>
               <input
                 className="adm-input"
+                style={{ flex: "1 1 180px", fontWeight: 700 }}
+                aria-label="页面标题"
                 value={editing.title}
                 onChange={(e) => setEditing({ ...editing, title: e.target.value })}
               />
-            </label>
-            <label className="adm-field">
-              <span className="adm-label">语义路径 Slug（仅小写字母/数字/连字符）</span>
-              <input
-                className="adm-input tp-mono"
-                disabled={isSpecial}
-                value={editing.slug}
-                onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
-              />
-            </label>
-            <label className="adm-field">
-              <span className="adm-label">页面类型</span>
               <select
                 className="adm-select"
-                disabled={isSpecial}
-                value={editing.pageType}
-                onChange={(e) => setEditing({ ...editing, pageType: e.target.value as PageType })}
-              >
-                <option value="page">独立页面 (Page)</option>
-                <option value="post">发布 / 文章 (Post)</option>
-                {editing.pageType === "home" ? <option value="home">门户首页 (Home)</option> : null}
-                {editing.pageType === "error_404" ? <option value="error_404">自定义 404</option> : null}
-              </select>
-            </label>
-            <label className="adm-field">
-              <span className="adm-label">发布状态</span>
-              <select
-                className="adm-select"
+                style={{ width: "auto", minWidth: 120 }}
+                aria-label="发布状态"
                 value={editing.status}
                 onChange={(e) => setEditing({ ...editing, status: e.target.value as PageStatus })}
               >
-                <option value="published">已发布 (Published)</option>
-                <option value="draft">草稿 (Draft · 不公开、不进 Sitemap)</option>
-                <option value="archived">归档 (Archived)</option>
+                <option value="published">已发布</option>
+                <option value="draft">草稿</option>
+                <option value="archived">归档</option>
               </select>
-            </label>
-          </div>
-
-          <div className="adm-field-grid adm-field-grid--2">
-            <label className="adm-field">
-              <span className="adm-label">SEO 标题（可选，留空自动使用页面标题）</span>
-              <input
-                className="adm-input"
-                value={editing.seoTitle}
-                onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })}
-              />
-            </label>
-            <label className="adm-field">
-              <span className="adm-label">自定义 OG 分享封面图 URL（留空自动动态生成 MD3 OG 图）</span>
-              <input
-                className="adm-input"
-                value={editing.ogImage}
-                onChange={(e) => setEditing({ ...editing, ogImage: e.target.value })}
-              />
-            </label>
-          </div>
-
-          <label className="adm-field">
-            <span className="adm-label">页面摘要 / SEO Description</span>
-            <input
-              className="adm-input"
-              value={editing.seoDescription || editing.excerpt}
-              onChange={(e) =>
-                setEditing({ ...editing, excerpt: e.target.value, seoDescription: e.target.value })
-              }
-            />
-          </label>
-
-          {taxonomies.length > 0 && !isSpecial ? (
-            <div className="adm-field">
-              <span className="adm-label">关联分类标签</span>
-              <div className="adm-row">
-                {taxonomies.map((t) => {
-                  const active = selectedTagIds.includes(t.id);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className="adm-icon-chip-btn"
-                      style={
-                        active
-                          ? {
-                              backgroundColor: "var(--md-sys-color-primary-container)",
-                              color: "var(--md-sys-color-on-primary-container)",
-                            }
-                          : undefined
-                      }
-                      onClick={() =>
-                        setSelectedTagIds((prev) =>
-                          prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id],
-                        )
-                      }
-                    >
-                      # {t.name}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
-          ) : null}
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => setShowMeta((v) => !v)}
+              aria-expanded={showMeta}
+            >
+              {showMeta ? "收起路径与 SEO ▴" : "路径 / 标签 / SEO 设置 ▾"}
+            </button>
+          </div>
 
-          {!isSpecial ? (
-            <Md3Switch
-              checked={editing.noindex}
-              onChange={(v) => setEditing({ ...editing, noindex: v })}
-              label="禁止搜索引擎收录 (noindex)"
-              description="开启后该页将输出 noindex 并不再进入 sitemap.xml。"
-            />
+          {showMeta ? (
+            <>
+              <div className="adm-field-grid adm-field-grid--2">
+                <label className="adm-field">
+                  <span className="adm-label">语义路径 Slug（仅小写字母/数字/连字符）</span>
+                  <input
+                    className="adm-input tp-mono"
+                    disabled={isSpecial}
+                    value={editing.slug}
+                    onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
+                  />
+                </label>
+                <label className="adm-field">
+                  <span className="adm-label">页面类型</span>
+                  <select
+                    className="adm-select"
+                    disabled={isSpecial}
+                    value={editing.pageType}
+                    onChange={(e) => setEditing({ ...editing, pageType: e.target.value as PageType })}
+                  >
+                    <option value="page">独立页面 (Page)</option>
+                    <option value="post">发布 / 文章 (Post)</option>
+                    {editing.pageType === "home" ? <option value="home">门户首页 (Home)</option> : null}
+                    {editing.pageType === "error_404" ? <option value="error_404">自定义 404</option> : null}
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-field-grid adm-field-grid--2">
+                <label className="adm-field">
+                  <span className="adm-label">SEO 标题（可选，留空自动使用页面标题）</span>
+                  <input
+                    className="adm-input"
+                    value={editing.seoTitle}
+                    onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })}
+                  />
+                </label>
+                <label className="adm-field">
+                  <span className="adm-label">自定义 OG 分享封面图 URL（留空自动生成）</span>
+                  <input
+                    className="adm-input"
+                    value={editing.ogImage}
+                    onChange={(e) => setEditing({ ...editing, ogImage: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <label className="adm-field">
+                <span className="adm-label">页面摘要 / SEO Description</span>
+                <input
+                  className="adm-input"
+                  value={editing.seoDescription || editing.excerpt}
+                  onChange={(e) =>
+                    setEditing({ ...editing, excerpt: e.target.value, seoDescription: e.target.value })
+                  }
+                />
+              </label>
+
+              {taxonomies.length > 0 && !isSpecial ? (
+                <div className="adm-field">
+                  <span className="adm-label">关联分类标签</span>
+                  <div className="adm-row">
+                    {taxonomies.map((t) => {
+                      const active = selectedTagIds.includes(t.id);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className="adm-icon-chip-btn"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--md-sys-color-primary-container)",
+                                  color: "var(--md-sys-color-on-primary-container)",
+                                }
+                              : undefined
+                          }
+                          onClick={() =>
+                            setSelectedTagIds((prev) =>
+                              prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id],
+                            )
+                          }
+                        >
+                          # {t.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {!isSpecial ? (
+                <Md3Switch
+                  checked={editing.noindex}
+                  onChange={(v) => setEditing({ ...editing, noindex: v })}
+                  label="禁止搜索引擎收录 (noindex)"
+                  description="开启后该页将输出 noindex 并不再进入 sitemap.xml。"
+                />
+              ) : null}
+            </>
           ) : null}
         </div>
 

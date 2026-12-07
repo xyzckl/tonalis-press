@@ -81,7 +81,13 @@
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.adm-nav-btn:active {
+  transform: scale(0.94);
 }
 
 @media (min-width: 880px) {
@@ -320,6 +326,13 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.adm-icon-chip-btn:active {
+  transform: scale(0.93);
 }
 
 .adm-icon-chip-btn--danger {

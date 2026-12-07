@@ -122,7 +122,7 @@ export function createDefaultBlock(type: BlockType): PageBlock {
             src: "/og/home.svg",
             alt: "图片说明",
             caption: "点击可放大灯箱预览",
-            aspect: "16/9",
+            aspect: "auto",
             shape: "concentric",
           },
         ],
@@ -227,10 +227,18 @@ export function BlockEditor({
     return init;
   });
   const [showPicker, setShowPicker] = useState(false);
+  const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
   const [mdPreviewMap, setMdPreviewMap] = useState<Record<string, boolean>>({});
 
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const allExpanded = blocks.length > 0 && blocks.every((b) => Boolean(expandedIds[b.id]));
+  const toggleAllBlocks = () => {
+    const nextState: Record<string, boolean> = {};
+    for (const b of blocks) nextState[b.id] = !allExpanded;
+    setExpandedIds(nextState);
+  };
 
   const updateBlock = (index: number, nextBlock: PageBlock) => {
     const copy = [...blocks];
@@ -265,9 +273,16 @@ export function BlockEditor({
 
   const addBlock = (type: BlockType) => {
     const created = createDefaultBlock(type);
-    onChange([...blocks, created]);
+    if (insertAtIndex !== null && insertAtIndex >= 0 && insertAtIndex <= blocks.length) {
+      const copy = [...blocks];
+      copy.splice(insertAtIndex, 0, created);
+      onChange(copy);
+    } else {
+      onChange([...blocks, created]);
+    }
     setExpandedIds((prev) => ({ ...prev, [created.id]: true }));
     setShowPicker(false);
+    setInsertAtIndex(null);
   };
 
   const handleR2Upload = async (
@@ -286,8 +301,89 @@ export function BlockEditor({
 
   return (
     <div className="adm-list">
+      {/* Quick Visual Outline Strip + One-Click Expand/Collapse */}
+      <div className="adm-row adm-row--between">
+        <strong>页面内容区块流（共 {blocks.length} 个）</strong>
+        <div className="adm-row" style={{ gap: 6 }}>
+          {blocks.length > 1 ? (
+            <button type="button" className="adm-icon-chip-btn" onClick={toggleAllBlocks}>
+              {allExpanded ? "全部收起" : "全部展开"}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="tp-btn tp-btn--filled tp-btn--sm"
+            onClick={() => {
+              setInsertAtIndex(null);
+              setShowPicker((v) => !v);
+            }}
+          >
+            {showPicker ? "关闭区块库" : "+ 添加内容区块"}
+          </button>
+        </div>
+      </div>
+
+      {blocks.length > 1 ? (
+        <div className="adm-row" style={{ gap: 6 }}>
+          {blocks.map((blk, i) => {
+            const active = Boolean(expandedIds[blk.id]);
+            const label = BLOCK_PRESETS.find((p) => p.type === blk.type)?.label.split(" ")[0] ?? blk.type;
+            return (
+              <button
+                key={blk.id}
+                type="button"
+                className="adm-icon-chip-btn"
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--md-sys-color-primary-container)",
+                        color: "var(--md-sys-color-on-primary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => {
+                  setExpandedIds((prev) => ({ ...prev, [blk.id]: true }));
+                  document.getElementById(`adm-blk-${blk.id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }}
+              >
+                {i + 1}. {label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {showPicker ? (
+        <div className="adm-card adm-card--tonal">
+          <div className="adm-row adm-row--between">
+            <strong>
+              {insertAtIndex !== null ? `在第 ${insertAtIndex} 个区块后插入：` : "选择要添加的 MD3 内容容器："}
+            </strong>
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => {
+                setShowPicker(false);
+                setInsertAtIndex(null);
+              }}
+            >
+              取消
+            </button>
+          </div>
+          <div className="adm-preset-grid">
+            {BLOCK_PRESETS.map((p) => (
+              <button key={p.type} type="button" className="adm-preset-btn" onClick={() => addBlock(p.type)}>
+                <strong style={{ fontSize: "0.88rem" }}>{p.label}</strong>
+                <span style={{ fontSize: "0.76rem", opacity: 0.78 }}>{p.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {blocks.length === 0 ? (
-        <div className="adm-notice">当前页面还没有任何区块，点击下方按钮添加第一个 MD3 容器。</div>
+        <div className="adm-notice">当前页面还没有任何区块，点击上方「+ 添加内容区块」开始自由搭积木。</div>
       ) : null}
 
       {blocks.map((block, idx) => {
@@ -299,7 +395,12 @@ export function BlockEditor({
           presetLabel;
 
         return (
-          <div key={block.id} className="adm-block-card" data-hidden={block.visible === false ? "true" : "false"}>
+          <div
+            id={`adm-blk-${block.id}`}
+            key={block.id}
+            className="adm-block-card"
+            data-hidden={block.visible === false ? "true" : "false"}
+          >
             <div className="adm-block-head">
               <div className="adm-block-head-left">
                 <button
@@ -342,6 +443,17 @@ export function BlockEditor({
                   title="下移"
                 >
                   ↓
+                </button>
+                <button
+                  type="button"
+                  className="adm-icon-chip-btn"
+                  onClick={() => {
+                    setInsertAtIndex(idx + 1);
+                    setShowPicker(true);
+                  }}
+                  title="在此区块下方插入新区块"
+                >
+                  +下插
                 </button>
                 <button
                   type="button"

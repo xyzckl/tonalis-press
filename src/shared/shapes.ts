@@ -183,6 +183,7 @@ export function interpolateShapePoints(
 const SHAPE_POINTS_CACHE = new Map<ExpressiveShape, Point2D[]>();
 const SHAPE_PATH_CACHE = new Map<ExpressiveShape, string>();
 const SHAPE_UNIT_PATH_CACHE = new Map<ExpressiveShape, string>();
+const SHAPE_CSS_POLYGON_CACHE = new Map<ExpressiveShape, string>();
 
 export function getShapePoints(shape: ExpressiveShape): Point2D[] {
   let pts = SHAPE_POINTS_CACHE.get(shape);
@@ -209,6 +210,21 @@ export function getShapeClipPath(shape: ExpressiveShape): string {
     SHAPE_UNIT_PATH_CACHE.set(shape, path);
   }
   return path;
+}
+
+/**
+ * Generates a pure CSS `polygon(x% y%, ...)` clip-path directly from the 64-point shape contour.
+ * Unlike SVG `url(#clipPath)` on 0x0 hidden SVGs, CSS `polygon()` works 100% reliably on iOS Safari,
+ * macOS Safari, Chrome, and Firefox without ever hiding Logo or Avatar images.
+ */
+export function getShapeCssPolygon(shape: ExpressiveShape): string {
+  let poly = SHAPE_CSS_POLYGON_CACHE.get(shape);
+  if (!poly) {
+    const pts = getShapePoints(shape);
+    poly = `polygon(${pts.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(",")})`;
+    SHAPE_CSS_POLYGON_CACHE.set(shape, poly);
+  }
+  return poly;
 }
 
 export function getNeighborShape(shape: ExpressiveShape): ExpressiveShape {

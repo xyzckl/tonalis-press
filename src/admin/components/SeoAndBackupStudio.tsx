@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type {
   ExpressiveShape,
   NavItem,
@@ -8,7 +8,7 @@ import type {
   VerificationFile,
 } from "../../shared/types";
 import { adminApi } from "../api";
-import { ShapeSelector } from "./Md3Controls";
+import { Md3Switch, ShapeSelector } from "./Md3Controls";
 
 export function SeoAndBackupStudio({
   settings,
@@ -28,7 +28,12 @@ export function SeoAndBackupStudio({
   onToast: (msg: string) => void;
 }) {
   const [draft, setDraft] = useState<SiteSettings>(() => structuredClone(settings));
+  const [syncHomeHero, setSyncHomeHero] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraft(structuredClone(settings));
+  }, [settings]);
 
   // Taxonomy form
   const [taxName, setTaxName] = useState("");
@@ -61,9 +66,11 @@ export function SeoAndBackupStudio({
         indexNowKey: draft.indexNowKey,
         analyticsDomain: draft.analyticsDomain,
         analyticsSiteId: draft.analyticsSiteId,
-      });
+        ...(syncHomeHero ? { syncHomeHero: true } : {}),
+      } as Partial<SiteSettings>);
       onSettingsSaved(res.settings);
-      onToast("站点信息、导航与 SEO 配置已保存");
+      await onReload();
+      onToast("站点名称、Logo、导航与 SEO 配置已保存并刷新全站");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -120,14 +127,41 @@ export function SeoAndBackupStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">Logo URL（可选）</span>
-            <input
-              className="adm-input"
-              value={draft.logoUrl}
-              onChange={(e) => setDraft({ ...draft, logoUrl: e.target.value })}
-            />
+            <span className="adm-label">Logo URL（支持 https:// 或 /media/...，实时预览）</span>
+            <div className="adm-row">
+              {draft.logoUrl.trim() ? (
+                <img
+                  src={draft.logoUrl.trim()}
+                  alt="Logo 预览"
+                  style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover", flexShrink: 0 }}
+                />
+              ) : null}
+              <input
+                className="adm-input"
+                style={{ flex: 1 }}
+                value={draft.logoUrl}
+                onChange={(e) => setDraft({ ...draft, logoUrl: e.target.value })}
+                placeholder="https://example.com/logo.png"
+              />
+            </div>
           </label>
         </div>
+
+        <label className="adm-field">
+          <span className="adm-label">站点副标题 / 一句话简介（显示于页眉副标题、页脚与侧边栏名片）</span>
+          <input
+            className="adm-input"
+            value={draft.siteTagline}
+            onChange={(e) => setDraft({ ...draft, siteTagline: e.target.value })}
+          />
+        </label>
+
+        <Md3Switch
+          checked={syncHomeHero}
+          onChange={setSyncHomeHero}
+          label="保存时同步站点名称与 Logo 到首页 Hero 区块"
+          description="开启后，修改站名、Logo 或外框形状会一并更新首页首屏名片，避免顶栏变了但首页主标题仍是旧名称。"
+        />
 
         <label className="adm-field">
           <span className="adm-label">默认 SEO 描述</span>

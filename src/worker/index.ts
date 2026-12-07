@@ -501,9 +501,22 @@ app.post("/api/admin/setup", async (c) => {
 
   const savedSettings = await saveSiteSettings(c.env.DB, nextSettings);
 
-  // Create initial Home page if none exists
+  // Create initial Home page if none exists — hydrate Hero with user's actual siteName/logo/tagline!
   const existingHome = await getHomePage(c.env.DB, false);
   if (!existingHome) {
+    const hydratedBlocks: PageBlock[] = structuredClone(chosenTemplate.blocks).map((blk, idx) => {
+      if (idx === 0 && blk.type === "hero") {
+        return {
+          ...blk,
+          title: siteName,
+          subtitle: savedSettings.siteTagline || blk.subtitle,
+          avatarUrl: savedSettings.logoUrl || blk.avatarUrl,
+          avatarText: siteName.slice(0, 2).toUpperCase(),
+          avatarShape: savedSettings.logoShape || blk.avatarShape,
+        };
+      }
+      return blk;
+    });
     await upsertPage(
       c.env.DB,
       {
@@ -512,7 +525,7 @@ app.post("/api/admin/setup", async (c) => {
         title: siteName,
         excerpt: savedSettings.siteTagline,
         coverUrl: "",
-        blocks: chosenTemplate.blocks,
+        blocks: hydratedBlocks,
         seoTitle: siteName,
         seoDescription: savedSettings.defaultSeoDescription,
         ogImage: "",
@@ -550,13 +563,13 @@ app.post("/api/admin/setup", async (c) => {
   }
 
   const origin = new URL(c.req.url).origin;
-  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, ["home", "error-404"]));
+  await purgePageRelatedCaches(origin, ["home", "error-404"]);
   return c.json({ ok: true, settings: savedSettings });
 });
 
 app.put("/api/admin/settings", async (c) => {
   const current = await getSiteSettings(c.env.DB);
-  const patch = (await c.req.json()) as Partial<SiteSettings>;
+  const patch = (await c.req.json()) as Partial<SiteSettings> & { syncHomeHero?: boolean };
 
   const nextTheme = {
     ...current.theme,
@@ -569,18 +582,106 @@ app.put("/api/admin/settings", async (c) => {
     nextTheme.seedColor = current.theme.seedColor;
   }
 
+  const nextLayout = patch.layout
+    ? {
+        ...current.layout,
+        ...patch.layout,
+        header: {
+          ...current.layout.header,
+          ...(patch.layout.header ?? {}),
+          ctaHref:
+            patch.layout.header?.ctaHref !== undefined
+              ? sanitizeUrl(patch.layout.header.ctaHref, true)
+              : current.layout.header.ctaHref,
+        },
+        footer: {
+          ...current.layout.footer,
+          ...(patch.layout.footer ?? {}),
+          columns: Array.isArray(patch.layout.footer?.columns)
+            ? patch.layout.footer.columns
+            : current.layout.footer.columns,
+        },
+        leftSidebar: {
+          ...current.layout.leftSidebar,
+          ...(patch.layout.leftSidebar ?? {}),
+          widgets: Array.isArray(patch.layout.leftSidebar?.widgets)
+            ? patch.layout.leftSidebar.widgets
+            : current.layout.leftSidebar.widgets,
+        },
+        rightSidebar: {
+          ...current.layout.rightSidebar,
+          ...(patch.layout.rightSidebar ?? {}),
+          widgets: Array.isArray(patch.layout.rightSidebar?.widgets)
+            ? patch.layout.rightSidebar.widgets
+            : current.layout.rightSidebar.widgets,
+        },
+      }
+    : current.layout;
+
+  const trimmedSiteName =
+    patch.siteName !== undefined ? patch.siteName.trim().slice(0, 80) || current.siteName : current.siteName;
+  const nextLogoUrl = patch.logoUrl !== undefined ? sanitizeUrl(patch.logoUrl.trim(), true) : current.logoUrl;
+  const nextLogoShape = patch.logoShape ?? current.logoShape;
+
   const next: SiteSettings = {
     ...current,
     ...patch,
     id: "default",
-    logoUrl: patch.logoUrl !== undefined ? sanitizeUrl(patch.logoUrl, true) : current.logoUrl,
+    siteName: trimmedSiteName,
+    siteTagline: patch.siteTagline !== undefined ? patch.siteTagline.trim().slice(0, 160) : current.siteTagline,
+    siteUrl: patch.siteUrl !== undefined ? patch.siteUrl.trim().replace(/\/+$/, "") : current.siteUrl,
+    logoUrl: nextLogoUrl,
+    logoShape: nextLogoShape,
     defaultOgImage:
       patch.defaultOgImage !== undefined ? sanitizeUrl(patch.defaultOgImage, true) : current.defaultOgImage,
     theme: nextTheme,
+    layout: nextLayout,
     initialized: current.initialized || Boolean(patch.initialized),
   };
 
   const saved = await saveSiteSettings(c.env.DB, next);
+
+  // Keep Home Page Hero brand identity in sync when requested or when Hero still mirrors old siteName/default
+  const brandChanged =
+    patch.syncHomeHero === true ||
+    saved.siteName !== current.siteName ||
+    saved.logoUrl !== current.logoUrl ||
+    saved.logoShape !== current.logoShape;
+  if (brandChanged) {
+    const home = await getHomePage(c.env.DB, false);
+    if (home && home.blocks[0]?.type === "hero") {
+      const hero = home.blocks[0];
+      const heroTitleMatchesOldBrand =
+        patch.syncHomeHero === true ||
+        hero.title === current.siteName ||
+        hero.title === "Tonalis Press" ||
+        hero.title.startsWith("Tonalis Press");
+      const heroAvatarMatchesOldBrand =
+        patch.syncHomeHero === true ||
+        !hero.avatarUrl ||
+        hero.avatarUrl === current.logoUrl;
+      if (heroTitleMatchesOldBrand || heroAvatarMatchesOldBrand || saved.logoShape !== current.logoShape) {
+        const updatedBlocks = [...home.blocks];
+        updatedBlocks[0] = {
+          ...hero,
+          title: heroTitleMatchesOldBrand ? saved.siteName : hero.title,
+          avatarUrl: heroAvatarMatchesOldBrand ? saved.logoUrl : hero.avatarUrl,
+          avatarText: heroTitleMatchesOldBrand ? saved.siteName.slice(0, 2).toUpperCase() : hero.avatarText,
+          avatarShape: saved.logoShape,
+        };
+        await upsertPage(
+          c.env.DB,
+          {
+            ...home,
+            title: home.title === current.siteName ? saved.siteName : home.title,
+            blocks: updatedBlocks,
+          },
+          false,
+        );
+      }
+    }
+  }
+
   const allPages = await listPages(c.env.DB);
   const origin = new URL(c.req.url).origin;
   await purgePageRelatedCaches(
@@ -1118,12 +1219,14 @@ app.get("/design-preview", async (c) => {
     updatedAt: new Date().toISOString(),
   };
 
+  const taxonomies = await listTaxonomies(c.env.DB);
   const html = renderSsrDocument({
     settings: previewSettings,
     requestUrl: c.req.url,
     currentPath: "/design-preview",
     cspNonce: nonce,
     page: previewPage,
+    taxonomies,
     noindex: true,
     includeDesignPreviewLab: true,
     ogSlug: "design-preview",
@@ -1284,13 +1387,14 @@ app.get("*", async (c) => {
     return renderCustom404Response(c, settings);
   }
 
-  const nonce = generateNonce();
+  const [nonce, taxonomies] = [generateNonce(), await listTaxonomies(c.env.DB)];
   const html = renderSsrDocument({
     settings,
     requestUrl: c.req.url,
     currentPath: pathname === "/" ? "/" : `/${page.slug}`,
     cspNonce: nonce,
     page,
+    taxonomies,
     noindex: page.noindex || isAdminPreview,
   });
 

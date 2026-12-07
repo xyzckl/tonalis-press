@@ -482,6 +482,65 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(randomHtml).toContain('data-proxy-src="/api/wallpaper"');
     expect(randomHtml).not.toContain('crossorigin="anonymous"');
 
+    // Sidebars, Header/Footer Designer, Wallpaper Opacity, Safari-safe CSS polygon Logo & Zero-Stretch Mat
+    const layoutHtml = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        siteName: "Nova Studio",
+        siteTagline: "Custom Expressive Portal",
+        logoUrl: "https://cdn.example.com/logo.png",
+        theme: {
+          ...DEFAULT_SITE_SETTINGS.theme,
+          wallpaperOpacity: 0.72,
+          glassBlurPx: 20,
+        },
+        layout: {
+          ...DEFAULT_SITE_SETTINGS.layout,
+          contentMaxWidth: 820,
+          header: {
+            ...DEFAULT_SITE_SETTINGS.layout.header,
+            style: "contained",
+            showTagline: true,
+            ctaLabel: "立即联系",
+            ctaHref: "/contact",
+          },
+          footer: {
+            ...DEFAULT_SITE_SETTINGS.layout.footer,
+            style: "editorial",
+            copyrightText: "© 2026 Nova Studio",
+            extraNote: "All rights reserved",
+            showBackToTop: true,
+            columns: [{ id: "c1", title: "文档", links: [{ label: "首页", href: "/" }] }],
+          },
+          leftSidebar: {
+            ...DEFAULT_SITE_SETTINGS.layout.leftSidebar,
+            enabled: true,
+            mobileMode: "collapse",
+          },
+          rightSidebar: {
+            ...DEFAULT_SITE_SETTINGS.layout.rightSidebar,
+            enabled: true,
+            mobileMode: "below",
+          },
+        },
+      },
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce456",
+    });
+    expect(layoutHtml).toContain("Nova Studio");
+    expect(layoutHtml).toContain("Custom Expressive Portal");
+    expect(layoutHtml).toContain("clip-path:polygon(");
+    expect(layoutHtml).toContain("--tp-wallpaper-opacity:0.720");
+    expect(layoutHtml).toContain("--tp-glass-blur:20px");
+    expect(layoutHtml).toContain('data-has-left="true"');
+    expect(layoutHtml).toContain('data-has-right="true"');
+    expect(layoutHtml).toContain("tp-sidebar--mobile-collapse");
+    expect(layoutHtml).toContain("tp-sidebar--mobile-below");
+    expect(layoutHtml).toContain("tp-topbar--contained");
+    expect(layoutHtml).toContain("© 2026 Nova Studio");
+    expect(layoutHtml).toContain("data-back-to-top");
+
     // Critical Cloudflare One-Click Deploy safeguard:
     // .dev.vars.example MUST NOT pre-fill any value for ADMIN_PASSWORD or SESSION_SECRET!
     const devVarsExample = readFileSync(resolve(process.cwd(), ".dev.vars.example"), "utf8");

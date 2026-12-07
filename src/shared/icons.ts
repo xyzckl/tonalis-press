@@ -46,6 +46,8 @@ export type IconName =
   | "sitemap"
   | "tag"
   | "clock"
+  | "arrow_up"
+  | "layout"
   | "menu_morph";
 
 const ICON_PATHS: Record<Exclude<IconName, "menu_morph">, string> = {
@@ -88,6 +90,8 @@ const ICON_PATHS: Record<Exclude<IconName, "menu_morph">, string> = {
   rocket: '<path d="M14.5 4.5c3.5-.5 5 1 4.5 4.5-.6 3.5-3.2 6.5-6.5 8.2L9.8 14.5c1.7-3.3 4.7-5.9 4.7-10ZM9.8 14.5 6.5 14l-2 2.5 3 .8.8 3 2.5-2-.5-3.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   rss: '<circle cx="6.2" cy="17.8" r="1.8" fill="currentColor"/><path d="M5 11.5a7.5 7.5 0 0 1 7.5 7.5M5 5.5a13.5 13.5 0 0 1 13.5 13.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
   sitemap: '<rect x="9.5" y="3.5" width="5" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="3.5" y="16.5" width="5" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="15.5" y="16.5" width="5" height="4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12M6 16.5V12h12v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  arrow_up: '<path d="M12 19V5.5M6.5 11 12 5.5 17.5 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+  layout: '<rect x="3.5" y="4" width="17" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 9h17M9.5 9v11" fill="none" stroke="currentColor" stroke-width="1.9"/>',
   tag: '<path d="M4.5 11.2V5.8A1.3 1.3 0 0 1 5.8 4.5h5.4l8.3 8.3a1.8 1.8 0 0 1 0 2.5l-4.2 4.2a1.8 1.8 0 0 1-2.5 0l-8.3-8.3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.8" cy="8.8" r="1.2" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };

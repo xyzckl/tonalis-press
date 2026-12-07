@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type {
   MaxFpsSetting,
   MonetVariant,
@@ -33,6 +33,10 @@ export function VisualStudio({
   const [theme, setTheme] = useState<ThemeConfig>({ ...settings.theme });
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setTheme({ ...settings.theme });
+  }, [settings.theme]);
 
   const patchTheme = (partial: Partial<ThemeConfig>) => {
     const next = { ...theme, ...partial };
@@ -275,6 +279,18 @@ export function VisualStudio({
           />
         </label>
         <label className="adm-field">
+          <span className="adm-label">壁纸不透明度：{Math.round((theme.wallpaperOpacity ?? 1) * 100)}%（调节壁纸可见度与氛围融合感）</span>
+          <input
+            type="range"
+            className="adm-range"
+            min={0.1}
+            max={1}
+            step={0.02}
+            value={theme.wallpaperOpacity ?? 1}
+            onChange={(e) => patchTheme({ wallpaperOpacity: Number(e.target.value) })}
+          />
+        </label>
+        <label className="adm-field">
           <span className="adm-label">壁纸暗化强度：{Math.round(theme.wallpaperDim * 100)}%（通过 filter: brightness，绝无黑遮罩污染 Safari 底栏）</span>
           <input
             type="range"
@@ -291,11 +307,23 @@ export function VisualStudio({
           <input
             type="range"
             className="adm-range"
-            min={0.65}
+            min={0.6}
             max={1}
             step={0.02}
             value={theme.surfaceOpacity}
             onChange={(e) => patchTheme({ surfaceOpacity: Number(e.target.value) })}
+          />
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">单层毛玻璃模糊半径：{theme.glassBlurPx ?? 18}px</span>
+          <input
+            type="range"
+            className="adm-range"
+            min={0}
+            max={36}
+            step={1}
+            value={theme.glassBlurPx ?? 18}
+            onChange={(e) => patchTheme({ glassBlurPx: Number(e.target.value) })}
           />
         </label>
       </div>

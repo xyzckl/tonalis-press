@@ -16,12 +16,12 @@ export interface SpringConfig {
 }
 
 export const SPRING_PRESETS = {
-  // Spatial Springs (mild overshoot, tactile & organic)
-  spatialFast: { stiffness: 1400, dampingRatio: 0.88, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
-  spatialDefault: { stiffness: 700, dampingRatio: 0.82, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
-  spatialSlow: { stiffness: 300, dampingRatio: 0.88, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  // Spatial Springs (crisp, tactile & responsive with controlled organic overshoot)
+  spatialFast: { stiffness: 1500, dampingRatio: 0.88, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  spatialDefault: { stiffness: 860, dampingRatio: 0.84, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  spatialSlow: { stiffness: 520, dampingRatio: 0.9, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
   // Effects Spring (critical damping = 1.0, STRICTLY zero overshoot)
-  effectsDefault: { stiffness: 1600, dampingRatio: 1.0, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  effectsDefault: { stiffness: 1200, dampingRatio: 1.0, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
 } as const;
 
 type FrameCallback = (dtSeconds: number, nowMs: number) => void;
@@ -74,7 +74,8 @@ export class FrameScheduler {
   subscribe(cb: FrameCallback): () => void {
     this.callbacks.add(cb);
     if (!this.pausedByVisibility && this.rafId === null && typeof requestAnimationFrame !== "undefined") {
-      this.lastTickMs = 0;
+      // Seed lastTickMs immediately so the very first RAF frame steps smoothly without a 1-frame stall
+      this.lastTickMs = typeof performance !== "undefined" ? performance.now() : 0;
       this.rafId = requestAnimationFrame(this.loop);
     }
     return () => {
@@ -91,12 +92,10 @@ export class FrameScheduler {
     if (this.pausedByVisibility || this.callbacks.size === 0) return;
 
     if (this.lastTickMs === 0) {
-      this.lastTickMs = nowMs;
-      this.rafId = requestAnimationFrame(this.loop);
-      return;
+      this.lastTickMs = nowMs - 16;
     }
 
-    const elapsedMs = nowMs - this.lastTickMs;
+    const elapsedMs = Math.max(1, nowMs - this.lastTickMs);
     if (this.maxFps !== "unlimited") {
       const minInterval = (1000 / this.maxFps) * 0.92;
       if (elapsedMs < minInterval) {

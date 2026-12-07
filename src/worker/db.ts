@@ -3,9 +3,11 @@
  * STRICT RULE: 100% parameterized queries via prepare().bind(). ZERO SQL string concatenation.
  */
 import {
+  DEFAULT_LAYOUT_CONFIG,
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
   type AccessRule,
+  type LayoutConfig,
   type NavItem,
   type PageBlock,
   type PageRecord,
@@ -114,11 +116,49 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
-  const theme = {
-    ...DEFAULT_THEME_CONFIG,
-    ...safeJsonParse<Partial<ThemeConfig>>(row.theme_json, {}),
+function mergeLayoutConfig(raw?: Partial<LayoutConfig>): LayoutConfig {
+  return {
+    contentMaxWidth: raw?.contentMaxWidth ?? DEFAULT_LAYOUT_CONFIG.contentMaxWidth,
+    noSidebarPreset: raw?.noSidebarPreset ?? DEFAULT_LAYOUT_CONFIG.noSidebarPreset,
+    header: {
+      ...DEFAULT_LAYOUT_CONFIG.header,
+      ...(raw?.header ?? {}),
+    },
+    footer: {
+      ...DEFAULT_LAYOUT_CONFIG.footer,
+      ...(raw?.footer ?? {}),
+      columns: Array.isArray(raw?.footer?.columns)
+        ? raw.footer.columns
+        : DEFAULT_LAYOUT_CONFIG.footer.columns,
+    },
+    leftSidebar: {
+      ...DEFAULT_LAYOUT_CONFIG.leftSidebar,
+      ...(raw?.leftSidebar ?? {}),
+      widgets: Array.isArray(raw?.leftSidebar?.widgets)
+        ? raw.leftSidebar.widgets
+        : DEFAULT_LAYOUT_CONFIG.leftSidebar.widgets,
+    },
+    rightSidebar: {
+      ...DEFAULT_LAYOUT_CONFIG.rightSidebar,
+      ...(raw?.rightSidebar ?? {}),
+      widgets: Array.isArray(raw?.rightSidebar?.widgets)
+        ? raw.rightSidebar.widgets
+        : DEFAULT_LAYOUT_CONFIG.rightSidebar.widgets,
+    },
   };
+}
+
+function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
+  const parsedThemeBlob = safeJsonParse<Partial<ThemeConfig> & { __layout?: Partial<LayoutConfig> }>(
+    row.theme_json,
+    {},
+  );
+  const { __layout, ...themeRest } = parsedThemeBlob;
+  const theme: ThemeConfig = {
+    ...DEFAULT_THEME_CONFIG,
+    ...themeRest,
+  };
+  const layout = mergeLayoutConfig(__layout);
   return {
     id: row.id,
     siteName: row.site_name || "Tonalis Press",
@@ -135,6 +175,7 @@ function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
     analyticsDomain: row.analytics_domain ?? "",
     analyticsSiteId: row.analytics_site_id ?? "",
     theme,
+    layout,
     initialized: row.initialized === 1,
     updatedAt: row.updated_at,
   };
@@ -168,7 +209,11 @@ export async function getSiteSettings(db: D1Database): Promise<SiteSettings> {
     .first<SiteSettingsRow>();
 
   if (!row) {
-    return { ...DEFAULT_SITE_SETTINGS, theme: { ...DEFAULT_THEME_CONFIG } };
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      theme: { ...DEFAULT_THEME_CONFIG },
+      layout: mergeLayoutConfig(),
+    };
   }
   return mapSettingsRow(row);
 }
@@ -222,7 +267,7 @@ export async function saveSiteSettings(db: D1Database, settings: SiteSettings): 
       next.indexNowKey,
       next.analyticsDomain,
       next.analyticsSiteId,
-      JSON.stringify(next.theme),
+      JSON.stringify({ ...next.theme, __layout: mergeLayoutConfig(next.layout) }),
       next.initialized ? 1 : 0,
       next.updatedAt,
     )

@@ -7,11 +7,12 @@ import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/e
 import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
 import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
 import { PagesManager } from "./components/PagesManager";
+import { LayoutStudio } from "./components/LayoutStudio";
 import { VisualStudio } from "./components/VisualStudio";
 import { SecurityAccessStudio } from "./components/SecurityAccessStudio";
 import { SeoAndBackupStudio } from "./components/SeoAndBackupStudio";
 
-type AdminTab = "pages" | "visual" | "security" | "seo" | "preview";
+type AdminTab = "pages" | "layout" | "visual" | "security" | "seo";
 
 export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
@@ -123,7 +124,16 @@ export function App() {
       {/* Responsive Navigation Rail (Desktop) / Single-Hand Bottom Bar (Mobile) */}
       <nav className="adm-rail" aria-label="后台导航">
         <div className="adm-rail-brand">
-          <strong style={{ fontSize: "1.05rem" }}>{data.settings.siteName}</strong>
+          {data.settings.logoUrl ? (
+            <img
+              src={data.settings.logoUrl}
+              alt=""
+              style={{ width: 28, height: 28, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
+            />
+          ) : null}
+          <strong style={{ fontSize: "1.02rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {data.settings.siteName}
+          </strong>
         </div>
 
         <button
@@ -137,6 +147,16 @@ export function App() {
         >
           <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layers" size={19} /></span>
           <span>页面</span>
+        </button>
+
+        <button
+          type="button"
+          className="adm-nav-btn"
+          aria-current={tab === "layout" ? "page" : undefined}
+          onClick={() => setTab("layout")}
+        >
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="layout" size={19} /></span>
+          <span>布局</span>
         </button>
 
         <button
@@ -165,22 +185,21 @@ export function App() {
           aria-current={tab === "seo" ? "page" : undefined}
           onClick={() => setTab("seo")}
         >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="globe" size={19} /></span>
-          <span>SEO</span>
+          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="settings" size={19} /></span>
+          <span>设置</span>
         </button>
 
-        <a
-          className="adm-nav-btn"
-          href="/"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ textDecoration: "none" }}
-        >
-          <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="open_in_new" size={19} /></span>
-          <span>前台</span>
-        </a>
-
         <div className="adm-rail-footer">
+          <a
+            className="adm-icon-chip-btn"
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ textDecoration: "none" }}
+          >
+            <MaterialIcon name="open_in_new" size={16} />
+            <span>访问前台</span>
+          </a>
           <button type="button" className="adm-icon-chip-btn" onClick={toggleLightDark}>
             <MaterialIcon name={themeMode === "dark" ? "sun" : "moon"} size={16} />
             <span>{themeMode === "dark" ? "切换浅色" : "切换深色"}</span>
@@ -217,6 +236,14 @@ export function App() {
             r2Enabled={data.r2Enabled}
             initialEditId={editPageId}
             onReload={loadBootstrap}
+            onToast={showToast}
+          />
+        ) : null}
+
+        {tab === "layout" ? (
+          <LayoutStudio
+            settings={data.settings}
+            onSaved={(next) => setData((prev) => (prev ? { ...prev, settings: next } : prev))}
             onToast={showToast}
           />
         ) : null}

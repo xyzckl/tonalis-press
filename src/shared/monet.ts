@@ -177,12 +177,14 @@ export function generateThemeCssBlock(theme: ThemeConfig): string {
 
   const blurPx = Math.max(0, Math.min(48, Number(theme.wallpaperBlurPx) || 0));
   const dim = Math.max(0, Math.min(0.75, Number(theme.wallpaperDim) || 0));
+  const wpOpacity = Math.max(0.08, Math.min(1, theme.wallpaperOpacity ?? 1)).toFixed(3);
   const brightness = Math.max(0.25, 1 - dim).toFixed(3);
   const opacity = Math.max(0.6, Math.min(1, Number(theme.surfaceOpacity) || 0.9)).toFixed(3);
+  const glassBlur = Math.max(0, Math.min(36, theme.glassBlurPx ?? 18));
 
   return [
-    `:root,:root[data-theme="light"]{${serializeDeclarations(lightTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${brightness};--tp-surface-opacity:${opacity};}`,
-    `:root[data-theme="dark"]{${serializeDeclarations(darkTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${Math.max(0.22, Number(brightness) - 0.14).toFixed(3)};--tp-surface-opacity:${opacity};}`,
+    `:root,:root[data-theme="light"]{${serializeDeclarations(lightTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${brightness};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;}`,
+    `:root[data-theme="dark"]{${serializeDeclarations(darkTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${Math.max(0.22, Number(brightness) - 0.14).toFixed(3)};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${serializeDeclarations(darkTokens)}}}`,
   ].join("\n");
 }

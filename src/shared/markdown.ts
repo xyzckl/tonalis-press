@@ -198,7 +198,7 @@ export function renderMarkdownContainerized(markdown: string): RenderedMarkdown 
           cleanedBody = body.replace(alertMatch[0], "<p>");
         }
 
-        return `<aside class="tp-md-callout tp-md-callout--${variant}" role="note"><div class="tp-md-callout-head"><span class="tp-md-callout-icon" aria-hidden="true">${renderIconSvg(icon, 16)}</span><span class="tp-md-callout-label">${label}</span></div><div class="tp-md-callout-body">${cleanedBody}</div></aside>\n`;
+        return `<aside class="tp-md-callout tp-md-callout--${variant}" data-announcement role="note"><span class="tp-announcement-accent" aria-hidden="true"></span><div class="tp-md-callout-head"><span class="tp-md-callout-icon tp-announcement-icon" aria-hidden="true">${renderIconSvg(icon, 16)}</span><span class="tp-md-callout-label">${label}</span></div><div class="tp-md-callout-body">${cleanedBody}</div></aside>\n`;
       },
 
       code(token: Tokens.Code): string {
@@ -262,17 +262,18 @@ function renderAutoMediaFigure(
   href: string,
   alt: string,
   title: string,
-  index: number,
+  _index: number,
 ): string {
   const safeSrc = sanitizeUrl(href, true);
   if (!safeSrc) return "";
   const safeAlt = escapeHtml(alt || "");
   const caption = title || alt;
-  const vtId = `md-media-${index}`;
   return [
     `<figure class="tp-md-media">`,
-    `<button type="button" class="tp-media-trigger tp-ripple-host" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${safeAlt}" data-vt-name="${vtId}" aria-label="查看大图：${safeAlt}">`,
-    `<img class="tp-media-img" src="${escapeHtml(safeSrc)}" alt="${safeAlt}" loading="lazy" decoding="async" style="view-transition-name:${vtId}" />`,
+    `<button type="button" class="tp-media-trigger tp-media-mat tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${safeAlt}" data-haptic="tap" aria-label="查看大图：${safeAlt}">`,
+    `<span class="tp-media-stage">`,
+    `<img class="tp-media-img" src="${escapeHtml(safeSrc)}" alt="${safeAlt}" loading="lazy" decoding="async" />`,
+    `</span>`,
     `<span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span>`,
     `</button>`,
     caption ? `<figcaption class="tp-media-caption">${escapeHtml(caption)}</figcaption>` : "",

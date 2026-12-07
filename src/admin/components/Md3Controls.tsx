@@ -48,6 +48,16 @@ export function Md3Switch({
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   const xSpringRef = useRef<SpringAnimator | null>(null);
   const sizeSpringRef = useRef<SpringAnimator | null>(null);
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    suppressClick: false,
+    startX: 0,
+    startPos: 0,
+    lastX: 0,
+    lastT: 0,
+    vel: 0,
+  });
 
   useEffect(() => {
     const render = (x: number, v: number, baseScale: number) => {
@@ -97,10 +107,74 @@ export function Md3Switch({
         role="switch"
         aria-checked={checked}
         className="tp-md3-switch"
-        onPointerDown={() => sizeSpringRef.current?.setTarget(1.12)}
-        onPointerUp={() => sizeSpringRef.current?.setTarget(checked ? 1 : 0.82)}
-        onPointerLeave={() => sizeSpringRef.current?.setTarget(checked ? 1 : 0.82)}
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          dragRef.current = {
+            active: true,
+            moved: false,
+            suppressClick: false,
+            startX: e.clientX,
+            startPos: xSpringRef.current?.position ?? (checked ? 24 : 0),
+            lastX: e.clientX,
+            lastT: performance.now(),
+            vel: 0,
+          };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          xSpringRef.current?.stop();
+          sizeSpringRef.current?.setTarget(1.14);
+        }}
+        onPointerMove={(e) => {
+          const d = dragRef.current;
+          if (!d.active) return;
+          const dx = e.clientX - d.startX;
+          if (Math.abs(dx) > 4) d.moved = true;
+          const now = performance.now();
+          d.vel = ((e.clientX - d.lastX) / Math.max(1, now - d.lastT)) * 1000;
+          d.lastX = e.clientX;
+          d.lastT = now;
+          const clamped = Math.max(0, Math.min(24, d.startPos + dx));
+          if (xSpringRef.current) {
+            xSpringRef.current.position = clamped;
+          }
+          if (thumbRef.current) {
+            const stretchX = Math.min(1.25, 1 + Math.abs(d.vel) * 0.0003);
+            const squashY = Math.max(0.86, 1 / Math.sqrt(stretchX));
+            const s = sizeSpringRef.current?.position ?? 1.1;
+            thumbRef.current.style.transform = `translateX(${clamped.toFixed(2)}px) scale(${(s * stretchX).toFixed(3)}, ${(s * squashY).toFixed(3)})`;
+          }
+        }}
+        onPointerUp={(e) => {
+          const d = dragRef.current;
+          if (!d.active) return;
+          d.active = false;
+          try {
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+          } catch {
+            // ignore
+          }
+          if (d.moved) {
+            d.suppressClick = true;
+            window.setTimeout(() => {
+              dragRef.current.suppressClick = false;
+            }, 120);
+            const pos = xSpringRef.current?.position ?? (checked ? 24 : 0);
+            const next = d.vel > 240 ? true : d.vel < -240 ? false : pos >= 12;
+            sizeSpringRef.current?.setTarget(next ? 1 : 0.82);
+            xSpringRef.current?.setTarget(next ? 24 : 0);
+            if (next !== checked) {
+              triggerHaptic("switch");
+              onChange(next);
+            }
+          } else {
+            sizeSpringRef.current?.setTarget(checked ? 1 : 0.82);
+          }
+        }}
         onClick={() => {
+          if (dragRef.current.suppressClick) {
+            dragRef.current.suppressClick = false;
+            return;
+          }
           triggerHaptic("switch");
           onChange(!checked);
         }}

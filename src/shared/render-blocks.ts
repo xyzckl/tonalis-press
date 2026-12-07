@@ -20,7 +20,7 @@ import type {
   ReleaseCardBlock,
   SplitFeatureBlock,
 } from "./types";
-import { EXPRESSIVE_SHAPES, SHAPE_LABELS, getNeighborShape, getShapePath } from "./shapes";
+import { EXPRESSIVE_SHAPES, SHAPE_LABELS, getNeighborShape, getShapeCssPolygon, getShapePath } from "./shapes";
 import { highlightCodeSafe, renderMarkdownContainerized, renderNumberedCodeLines } from "./markdown";
 import { renderIconSvg, type IconName } from "./icons";
 import { escapeHtml, extractDomain, sanitizeUrl } from "./validation";
@@ -93,7 +93,7 @@ function renderHeroBlock(block: HeroBlock): string {
   const safeAvatar = block.avatarUrl ? sanitizeUrl(block.avatarUrl, true) : "";
   const neighbor = getNeighborShape(block.avatarShape);
   const avatarInner = safeAvatar
-    ? `<img class="tp-hero-avatar-img" src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(block.title)}" style="clip-path:url(#tp-clip-${block.avatarShape})" />`
+    ? `<img class="tp-hero-avatar-img" src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(block.title)}" style="clip-path:${getShapeCssPolygon(block.avatarShape)}" />`
     : `<span class="tp-hero-avatar-text">${escapeHtml(block.avatarText || block.title.slice(0, 2).toUpperCase())}</span>`;
 
   const actionsHtml = block.actions
@@ -273,15 +273,15 @@ function renderGalleryBlock(block: GalleryBlock): string {
     .map((item, idx) => {
       const safeSrc = sanitizeUrl(item.src, true);
       if (!safeSrc) return "";
-      const vtName = `gal-${block.id}-${item.id}`.replace(/[^a-zA-Z0-9_-]/g, "");
-      const aspectClass = item.aspect && item.aspect !== "auto" ? `tp-aspect--${item.aspect.replace("/", "-")}` : "";
       const isPolygon = item.shape && item.shape !== "concentric";
-      const clipStyle = isPolygon ? `clip-path:url(#tp-clip-${item.shape});` : "";
+      const clipStyle = isPolygon ? `clip-path:${getShapeCssPolygon(item.shape as ExpressiveShape)};` : "";
 
       return [
         `<figure class="tp-gallery-card" data-stagger-item data-stagger-index="${idx}">`,
-        `<button type="button" class="tp-gallery-trigger tp-press-morph tp-ripple-host ${aspectClass}" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${escapeHtml(item.alt)}" data-vt-name="${vtName}" data-haptic="tap" aria-label="放大查看：${escapeHtml(item.alt)}">`,
-        `<img class="tp-gallery-img ${isPolygon ? "tp-gallery-img--poly" : ""}" src="${escapeHtml(safeSrc)}" alt="${escapeHtml(item.alt)}" loading="lazy" decoding="async" style="${clipStyle}view-transition-name:${vtName}" />`,
+        `<button type="button" class="tp-gallery-trigger tp-media-mat tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${escapeHtml(item.alt)}" data-haptic="tap" aria-label="放大查看：${escapeHtml(item.alt)}">`,
+        `<span class="tp-media-stage ${isPolygon ? "tp-media-stage--poly" : ""}">`,
+        `<img class="tp-gallery-img ${isPolygon ? "tp-gallery-img--poly" : ""}" src="${escapeHtml(safeSrc)}" alt="${escapeHtml(item.alt)}" loading="lazy" decoding="async" style="${clipStyle}" />`,
+        `</span>`,
         `<span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span>`,
         `</button>`,
         item.caption ? `<figcaption class="tp-gallery-caption">${escapeHtml(item.caption)}</figcaption>` : "",
@@ -367,9 +367,9 @@ function renderChangelogBlock(block: ChangelogBlock): string {
     .map((item, idx) => {
       const chipClass = item.level === "tertiary" ? "tp-chip--surface" : `tp-chip--${item.level}`;
       return [
-        `<li class="tp-timeline-item" data-stagger-item data-stagger-index="${idx}">`,
-        `<div class="tp-timeline-rail" aria-hidden="true"><span class="tp-timeline-dot tp-dot--${item.level}"></span></div>`,
-        `<div class="tp-timeline-card tp-tone--${item.level}">`,
+        `<li class="tp-timeline-item" data-timeline-entry data-timeline-index="${idx}">`,
+        `<div class="tp-timeline-rail" aria-hidden="true"><span class="tp-timeline-line" data-timeline-line></span><span class="tp-timeline-dot tp-dot--${item.level}" data-timeline-dot></span></div>`,
+        `<div class="tp-timeline-card tp-tone--${item.level}" data-timeline-card>`,
         `<div class="tp-timeline-meta">`,
         `<time class="tp-timeline-date tp-mono">${escapeHtml(item.date)}</time>`,
         item.badge ? `<span class="tp-chip ${chipClass}">${escapeHtml(item.badge)}</span>` : "",
@@ -382,7 +382,7 @@ function renderChangelogBlock(block: ChangelogBlock): string {
     })
     .join("");
 
-  return `<ol class="tp-timeline">${entries}</ol>`;
+  return `<ol class="tp-timeline" data-timeline>${entries}</ol>`;
 }
 
 function renderFaqBlock(block: FaqBlock): string {
@@ -416,9 +416,8 @@ function renderFaqBlock(block: FaqBlock): string {
 
 function renderSplitFeatureBlock(block: SplitFeatureBlock): string {
   const safeUrl = sanitizeUrl(block.mediaUrl, true);
-  const vtName = `split-${block.id}`.replace(/[^a-zA-Z0-9_-]/g, "");
   const isPoly = block.mediaShape && block.mediaShape !== "concentric";
-  const clipStyle = isPoly ? `clip-path:url(#tp-clip-${block.mediaShape});` : "";
+  const clipStyle = isPoly ? `clip-path:${getShapeCssPolygon(block.mediaShape as ExpressiveShape)};` : "";
   const reverseClass = block.mediaPosition === "right" ? "tp-split--media-right" : "";
 
   const bullets = block.bullets
@@ -433,7 +432,7 @@ function renderSplitFeatureBlock(block: SplitFeatureBlock): string {
     `<div class="tp-card tp-card--split tp-tone--${block.tone} tp-glass-surface ${reverseClass}" data-stagger-item>`,
     `<div class="tp-split-media-col">`,
     safeUrl
-      ? `<button type="button" class="tp-split-media-btn tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeUrl)}" data-lightbox-alt="${escapeHtml(block.mediaAlt)}" data-vt-name="${vtName}" data-haptic="tap" aria-label="放大查看：${escapeHtml(block.mediaAlt)}"><img class="tp-split-img" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(block.mediaAlt)}" loading="lazy" decoding="async" style="${clipStyle}view-transition-name:${vtName}" /><span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span></button>`
+      ? `<button type="button" class="tp-split-media-btn tp-media-mat tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeUrl)}" data-lightbox-alt="${escapeHtml(block.mediaAlt)}" data-haptic="tap" aria-label="放大查看：${escapeHtml(block.mediaAlt)}"><span class="tp-media-stage ${isPoly ? "tp-media-stage--poly" : ""}"><img class="tp-split-img ${isPoly ? "tp-gallery-img--poly" : ""}" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(block.mediaAlt)}" loading="lazy" decoding="async" style="${clipStyle}" /></span><span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span></button>`
       : `<div class="tp-split-placeholder">MD3 MEDIA</div>`,
     `</div>`,
     `<div class="tp-split-text-col">`,
@@ -549,9 +548,16 @@ export function renderDesignPreviewLabHtml(): string {
     `<p class="tp-card-desc">快速连续点击 Switch、分段滑块或色块，体验按压胀大、速度拉伸与 HCT 色彩空间无灰段平滑过渡。</p>`,
     `<div class="tp-lab-controls-stack">`,
     `<label class="tp-switch-row">`,
-    `<span>MD3 Expressive Switch</span>`,
+    `<span>MD3 Expressive Switch（支持点击或左右拖动）</span>`,
     `<button type="button" role="switch" aria-checked="true" class="tp-md3-switch" data-md3-switch data-haptic="switch"><span class="tp-md3-switch-track"><span class="tp-md3-switch-thumb"><span class="tp-md3-switch-icon" aria-hidden="true">${renderIconSvg("check", 14)}</span></span></span></button>`,
     `</label>`,
+    `<div class="tp-slider-row" data-md3-slider data-value="64">`,
+    `<div class="tp-slider-head"><span>MD3 连续物理滑块（支持手指拖动与轻点跳转）</span><span class="tp-chip tp-chip--secondary tp-mono" data-md3-slider-val>64%</span></div>`,
+    `<div class="tp-md3-slider-track" data-md3-slider-track role="slider" tabindex="0" aria-label="MD3 连续物理滑块" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64">`,
+    `<div class="tp-md3-slider-fill" data-md3-slider-fill></div>`,
+    `<span class="tp-md3-slider-thumb" data-md3-slider-thumb></span>`,
+    `</div>`,
+    `</div>`,
     `<div class="tp-segmented" role="radiogroup" aria-label="Monet 算法预览" data-segmented-control data-preview-variant-picker>`,
     `<div class="tp-segmented-indicator" data-segmented-indicator aria-hidden="true"></div>`,
     `<button type="button" class="tp-segmented-btn" role="radio" aria-checked="true" data-value="expressive" data-haptic="tap">Expressive</button>`,
