@@ -1,10 +1,11 @@
 /**
  * Tonalis Press — Cross-Platform Subtle Haptic Feedback
  * - Respects admin-configured global `hapticsEnabled` and independent `iosHapticsEnabled`
- * - iOS Safari (17.4 / 18+): Uses visually hidden (sr-only, NEVER display:none)
- *   native `<input type="checkbox" switch>` + `<label>` invoked synchronously inside user gesture
- * - Android Chrome: Subtle 10ms `navigator.vibrate(10)`
- * - Silently no-ops on unsupported desktop/browsers
+ * - iOS Safari (17.4 / 18 / 26+): Mounts a full-layout-size native `<input type="checkbox" switch>`
+ *   inside an off-screen `.tp-ios-haptic-host` (NO display:none, NO clip-path/1px) so WebKit
+ *   synchronously fires Taptic Engine on `label.click()` inside user gestures.
+ * - Android Chrome: Crisp 15–20ms `navigator.vibrate()` pulse inside user gestures.
+ * - Silently no-ops on unsupported desktop/browsers, with 45ms deduplication.
  */
 
 export interface HapticsConfig {
@@ -19,6 +20,7 @@ let config: HapticsConfig = {
 
 let iosSwitchLabel: HTMLLabelElement | null = null;
 let cachedIsIos: boolean | null = null;
+let lastTriggerMs = 0;
 
 function isIosDevice(): boolean {
   if (cachedIsIos !== null) return cachedIsIos;
@@ -30,7 +32,7 @@ function isIosDevice(): boolean {
 }
 
 function ensureIosSwitchNode(): HTMLLabelElement | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === "undefined" || !document.body) return null;
   if (iosSwitchLabel && document.body.contains(iosSwitchLabel)) {
     return iosSwitchLabel;
   }
@@ -41,22 +43,27 @@ function ensureIosSwitchNode(): HTMLLabelElement | null {
     return existing;
   }
 
+  // Keep native WebKit switch dimensions intact off-screen (NO clip-path or 1x1 clipping!)
+  const host = document.createElement("div");
+  host.id = "tp-ios-haptic-host";
+  host.className = "tp-ios-haptic-host";
+  host.setAttribute("aria-hidden", "true");
+
   const input = document.createElement("input");
   input.type = "checkbox";
   input.id = "tp-ios-haptic-input";
   input.setAttribute("switch", "");
   input.setAttribute("aria-hidden", "true");
   input.tabIndex = -1;
-  input.className = "tp-sr-only";
 
   const label = document.createElement("label");
   label.id = "tp-ios-haptic-label";
   label.htmlFor = input.id;
   label.setAttribute("aria-hidden", "true");
-  label.className = "tp-sr-only";
+  label.appendChild(input);
 
-  document.body.appendChild(input);
-  document.body.appendChild(label);
+  host.appendChild(label);
+  document.body.appendChild(host);
   iosSwitchLabel = label;
   return label;
 }
@@ -72,6 +79,10 @@ export function configureHaptics(next: Partial<HapticsConfig>): void {
 export function triggerHaptic(kind: "tap" | "switch" | "toggle" = "tap"): void {
   if (!config.enabled) return;
 
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+  if (now - lastTriggerMs < 45) return;
+  lastTriggerMs = now;
+
   try {
     if (isIosDevice()) {
       if (!config.iosEnabled) return;
@@ -81,7 +92,7 @@ export function triggerHaptic(kind: "tap" | "switch" | "toggle" = "tap"): void {
     }
 
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      const duration = kind === "switch" ? 12 : 10;
+      const duration = kind === "switch" ? 20 : kind === "toggle" ? 18 : 15;
       navigator.vibrate(duration);
     }
   } catch {
@@ -89,15 +100,39 @@ export function triggerHaptic(kind: "tap" | "switch" | "toggle" = "tap"): void {
   }
 }
 
+const HAPTIC_TARGET_SELECTOR = [
+  "[data-haptic]",
+  "button",
+  "a.tp-btn",
+  "a.tp-nav-link",
+  "a.tp-mobile-nav-link",
+  "a.tp-bento-card",
+  "a.tp-bookmark-card",
+  '[role="switch"]',
+].join(", ");
+
 export function bindHapticTriggers(root: ParentNode = document): () => void {
+  if (config.enabled && config.iosEnabled && isIosDevice()) {
+    ensureIosSwitchNode();
+  }
+
   const onClick = (ev: Event) => {
     const target = ev.target as HTMLElement | null;
-    const host = target?.closest<HTMLElement>("[data-haptic]");
+    if (!target) return;
+    // Never recurse on our own synthetic iOS haptic switch click
+    if (target.closest("#tp-ios-haptic-host")) return;
+
+    const host = target.closest<HTMLElement>(HAPTIC_TARGET_SELECTOR);
     if (!host) return;
-    const kind = (host.dataset.haptic as "tap" | "switch" | "toggle") || "tap";
+    if ((host as HTMLButtonElement).disabled || host.getAttribute("aria-disabled") === "true") {
+      return;
+    }
+
+    const explicit = host.dataset.haptic as "tap" | "switch" | "toggle" | undefined;
+    const kind = explicit || (host.getAttribute("role") === "switch" ? "switch" : "tap");
     triggerHaptic(kind);
   };
 
-  root.addEventListener("click", onClick);
-  return () => root.removeEventListener("click", onClick);
+  root.addEventListener("click", onClick, true);
+  return () => root.removeEventListener("click", onClick, true);
 }

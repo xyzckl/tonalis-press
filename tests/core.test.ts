@@ -40,6 +40,7 @@ import {
   shouldUseSitemapIndex,
 } from "../src/worker/seo";
 import { renderDynamicOgSvg } from "../src/worker/og";
+import { renderSsrDocument } from "../src/worker/ssr";
 import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
@@ -430,6 +431,56 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(containersCss).not.toMatch(/\.tp-btn\s*>\s*\*\s*\{/);
     expect(containersCss).toContain(".tp-btn > :not(.tp-ripple-wave)");
     expect(containersCss).toContain(".tp-ripple-host > .tp-ripple-wave");
+
+    // Mobile zoom prevention safeguard (viewport + >= 16px inputs)
+    const adminHtml = readFileSync(resolve(process.cwd(), "admin.html"), "utf8");
+    expect(adminHtml).toContain("maximum-scale=1, user-scalable=no");
+    const adminCss = readFileSync(resolve(process.cwd(), "src/admin/admin.css"), "utf8");
+    expect(adminCss).toMatch(/\.adm-input,[\s\S]*?font-size:\s*16px/);
+
+    // iOS Safari native switch haptics must NOT clip switch to 1x1 via tp-sr-only
+    const hapticsTs = readFileSync(resolve(process.cwd(), "src/client/engine/haptics.ts"), "utf8");
+    expect(hapticsTs).toContain("tp-ios-haptic-host");
+    expect(hapticsTs).not.toContain("tp-sr-only");
+
+    // Wallpaper SSR rendering (both static_url and random_api):
+    // MUST NOT emit crossorigin="anonymous" (which breaks non-CORS hosts) and MUST use /api/wallpaper
+    const staticHtml = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        theme: {
+          ...DEFAULT_SITE_SETTINGS.theme,
+          wallpaperMode: "static_url",
+          wallpaperUrl: "https://images.example.com/wall.jpg",
+        },
+      },
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce123",
+    });
+    expect(staticHtml).toContain("maximum-scale=1, user-scalable=no");
+    expect(staticHtml).toContain('data-wallpaper-active="true"');
+    expect(staticHtml).toContain('src="/api/wallpaper?v=');
+    expect(staticHtml).toContain('data-direct-src="https://images.example.com/wall.jpg"');
+    expect(staticHtml).not.toContain('crossorigin="anonymous"');
+
+    const randomHtml = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        theme: {
+          ...DEFAULT_SITE_SETTINGS.theme,
+          wallpaperMode: "random_api",
+          wallpaperUrl: "https://api.example.com/random-wallpaper",
+        },
+      },
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce123",
+    });
+    expect(randomHtml).toContain('data-wallpaper-active="true"');
+    expect(randomHtml).toContain('data-wallpaper-mode="random_api"');
+    expect(randomHtml).toContain('data-proxy-src="/api/wallpaper"');
+    expect(randomHtml).not.toContain('crossorigin="anonymous"');
 
     // Critical Cloudflare One-Click Deploy safeguard:
     // .dev.vars.example MUST NOT pre-fill any value for ADMIN_PASSWORD or SESSION_SECRET!

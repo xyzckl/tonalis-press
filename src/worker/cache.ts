@@ -39,7 +39,7 @@ export async function writeEdgeCache(
   if (!cache) return;
   try {
     const cloned = new Response(response.clone().body, response);
-    cloned.headers.set("Cache-Control", `public, max-age=60, s-maxage=${ttlSeconds}`);
+    cloned.headers.set("Cache-Control", `public, max-age=0, must-revalidate, s-maxage=${ttlSeconds}`);
     await cache.put(buildCacheKey(origin, pathname), cloned);
   } catch {
     // Ignore cache write errors in local/unbacked environments
@@ -74,6 +74,7 @@ export async function purgePageRelatedCaches(
     "/robots.txt",
     "/rss.xml",
     "/design-preview",
+    "/api/wallpaper",
   ];
 
   for (const slug of slugs) {

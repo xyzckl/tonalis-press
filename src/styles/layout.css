@@ -26,6 +26,9 @@
 }
 
 .tp-wallpaper-img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -43,6 +46,7 @@
 .tp-wallpaper-ambient {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background:
     radial-gradient(
       68% 54% at 14% 10%,

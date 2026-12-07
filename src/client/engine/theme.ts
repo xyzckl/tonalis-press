@@ -250,9 +250,11 @@ export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
 }
 
 /**
- * Loads the wallpaper image (if static_url or random_api), marks it loaded smoothly,
- * and if dynamicExtractEnabled is true, runs QuantizerCelebi + Score.score in browser
- * to smoothly apply real Monet tokens from the wallpaper.
+ * Loads the wallpaper image (static_url or random_api), marks it loaded smoothly,
+ * falls back automatically to direct URL if same-origin edge proxy fails, and runs
+ * visitor-side QuantizerCelebi + Score.score in browser to smoothly crossfade Monet tokens.
+ * In `random_api` mode, every visitor fetches their own unique random wallpaper and
+ * extracts a personalized Monet palette directly in their browser.
  */
 export function hydrateWallpaperMonet(theme: ThemeConfig): void {
   const img = document.getElementById("tp-wallpaper-img") as HTMLImageElement | null;
@@ -260,9 +262,19 @@ export function hydrateWallpaperMonet(theme: ThemeConfig): void {
     return;
   }
 
-  const handleLoaded = () => {
-    img.dataset.loaded = "true";
-    if (!theme.dynamicExtractEnabled) return;
+  const isRandom = theme.wallpaperMode === "random_api" || img.dataset.wallpaperMode === "random_api";
+  const directSrc = img.dataset.directSrc || theme.wallpaperUrl.trim();
+  const proxySrc = img.dataset.proxySrc || "/api/wallpaper";
+  const visitNonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let fellBackToDirect = false;
+  let extracted = false;
+
+  const extractAndApplyMonet = () => {
+    if (extracted) return;
+    // Random wallpaper ALWAYS extracts per-visitor palette unless explicitly disabled;
+    // static wallpaper extracts when dynamicExtractEnabled is true.
+    const shouldExtract = isRandom ? theme.dynamicExtractEnabled !== false : Boolean(theme.dynamicExtractEnabled);
+    if (!shouldExtract) return;
 
     try {
       const canvas = document.createElement("canvas");
@@ -277,18 +289,52 @@ export function hydrateWallpaperMonet(theme: ThemeConfig): void {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const candidates = extractCandidateSeedsFromRgba(imageData.data, 4, theme.seedColor);
       const bestSeed = candidates[0];
+      extracted = true;
       if (bestSeed && bestSeed.toLowerCase() !== currentSeed.toLowerCase()) {
         applyMonetTokensSmoothly(bestSeed, currentVariant, currentContrast, false);
       }
     } catch {
-      // Cross-origin canvas taint fallback: keep SSR Monet fallback tokens cleanly
+      // Cross-origin canvas taint fallback (only possible if proxy failed and direct URL lacked CORS):
+      // wallpaper still displays cleanly while retaining SSR Monet fallback tokens.
     }
   };
 
-  if (img.complete && img.naturalWidth > 0) {
-    handleLoaded();
-  } else {
-    img.addEventListener("load", handleLoaded, { once: true });
+  const handleLoaded = () => {
+    if (img.naturalWidth <= 0) return;
+    img.dataset.loaded = "true";
+    extractAndApplyMonet();
+  };
+
+  const handleError = () => {
+    if (fellBackToDirect || !directSrc) return;
+    fellBackToDirect = true;
+    // Remove crossorigin if any, and load direct wallpaper URL so image ALWAYS displays
+    img.removeAttribute("crossorigin");
+    if (isRandom) {
+      const sep = directSrc.includes("?") ? "&" : "?";
+      img.src = `${directSrc}${sep}_tp=${visitNonce}`;
+    } else {
+      img.src = directSrc;
+    }
+  };
+
+  img.addEventListener("load", handleLoaded);
+  img.addEventListener("error", handleError);
+
+  if (isRandom) {
+    // Trigger per-visitor unique random image fetch via same-origin proxy (Canvas-safe!)
+    const sep = proxySrc.includes("?") ? "&" : "?";
+    img.src = `${proxySrc}${sep}r=${visitNonce}`;
+    return;
+  }
+
+  // Static wallpaper: check if already finished loading or failed before JS hydrated
+  if (img.complete) {
+    if (img.naturalWidth > 0) {
+      handleLoaded();
+    } else {
+      handleError();
+    }
   }
 }
 

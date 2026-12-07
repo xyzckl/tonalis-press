@@ -134,7 +134,13 @@ export function VisualStudio({
             <select
               className="adm-select"
               value={theme.wallpaperMode}
-              onChange={(e) => patchTheme({ wallpaperMode: e.target.value as WallpaperMode })}
+              onChange={(e) => {
+                const mode = e.target.value as WallpaperMode;
+                patchTheme({
+                  wallpaperMode: mode,
+                  ...(mode === "random_api" ? { dynamicExtractEnabled: true } : {}),
+                });
+              }}
             >
               <option value="solid">纯色 Monet 氛围画布</option>
               <option value="static_url">静态壁纸 URL</option>
@@ -159,7 +165,9 @@ export function VisualStudio({
 
         {theme.wallpaperMode !== "solid" ? (
           <label className="adm-field">
-            <span className="adm-label">壁纸图片 / 接口 URL</span>
+            <span className="adm-label">
+              {theme.wallpaperMode === "random_api" ? "随机壁纸接口 URL（支持 302 跳转直出图片）" : "固定壁纸图片 URL"}
+            </span>
             <div className="adm-row">
               <input
                 className="adm-input"
@@ -168,27 +176,40 @@ export function VisualStudio({
                 onChange={(e) => patchTheme({ wallpaperUrl: e.target.value })}
                 placeholder="https://..."
               />
-              <button
-                type="button"
-                className="tp-btn tp-btn--tonal tp-btn--sm"
-                disabled={extracting}
-                onClick={extractSeedsFromWallpaper}
-              >
-                {extracting ? "QuantizerCelebi 提取中..." : "从壁纸提取 4 个候选色"}
-              </button>
+              {theme.wallpaperMode === "static_url" ? (
+                <button
+                  type="button"
+                  className="tp-btn tp-btn--tonal tp-btn--sm"
+                  disabled={extracting}
+                  onClick={extractSeedsFromWallpaper}
+                >
+                  {extracting ? "QuantizerCelebi 提取中..." : "从固定壁纸提取 4 个候选色"}
+                </button>
+              ) : null}
             </div>
           </label>
+        ) : null}
+
+        {theme.wallpaperMode === "random_api" ? (
+          <div className="adm-notice">
+            <strong>访客端独立实时取色已就绪：</strong>
+            随机壁纸模式下每位访客加载的图片均不相同，因此不在后台预取固定色。每位访客打开页面时，浏览器会自动通过同源 <code>/api/wallpaper</code> 拉取专属随机壁纸，并在访客端实时运行 Google Monet（QuantizerCelebi + Score）提取主色、以 HCT 感知弹簧平滑过渡全站配色；下方种子色仅作为首屏 SSR 与网络异常时的兜底色。
+          </div>
         ) : null}
 
         <Md3Switch
           checked={theme.dynamicExtractEnabled}
           onChange={(v) => patchTheme({ dynamicExtractEnabled: v })}
-          label="启用前台动态壁纸实时取色"
-          description="开启后，访客端壁纸加载完毕自动通过 QuantizerCelebi + Score.score 平滑过渡配色；首屏始终带 SSR 兜底色防闪烁。"
+          label={theme.wallpaperMode === "random_api" ? "启用访客端随机壁纸自动取色（推荐开启）" : "启用前台壁纸实时取色"}
+          description="开启后，访客浏览器在壁纸加载完毕时自动运行 QuantizerCelebi + Score.score 平滑过渡配色；首屏始终带 SSR 兜底色防闪烁。"
         />
 
         <div className="adm-field">
-          <span className="adm-label">候选种子色（类 Pixel 壁纸设置点选）与任意手动选色</span>
+          <span className="adm-label">
+            {theme.wallpaperMode === "random_api"
+              ? "首屏 SSR 兜底种子色（随机壁纸加载前使用）"
+              : "候选种子色（类 Pixel 壁纸设置点选）与任意手动选色"}
+          </span>
           <div className="adm-swatch-row">
             {theme.candidateSeeds.map((hex) => (
               <button

@@ -149,13 +149,34 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
   ].join("");
 }
 
+function shortUrlHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
 function renderWallpaperLayer(settings: SiteSettings): string {
   const { wallpaperMode, wallpaperUrl } = settings.theme;
-  const safeWp = wallpaperUrl ? sanitizeUrl(wallpaperUrl, true) : "";
+  const safeWp = wallpaperUrl ? sanitizeUrl(wallpaperUrl.trim(), true) : "";
   if (wallpaperMode === "solid" || !safeWp) {
     return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div></div>`;
   }
-  return `<div class="tp-wallpaper-layer" aria-hidden="true"><img id="tp-wallpaper-img" class="tp-wallpaper-img" src="${escapeHtml(safeWp)}" alt="" crossorigin="anonymous" decoding="async" fetchpriority="low" /></div>`;
+
+  const isLocal = safeWp.startsWith("/");
+  if (wallpaperMode === "random_api") {
+    // Random wallpaper: every visitor fetches a fresh unique image via same-origin /api/wallpaper?r=<nonce>
+    // (hydrated client-side so cached SSR HTML never pins all visitors to the same image)
+    const proxySrc = isLocal ? safeWp : "/api/wallpaper";
+    return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" data-wallpaper-mode="random_api" data-proxy-src="${escapeHtml(proxySrc)}" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="low" /></div>`;
+  }
+
+  // Static wallpaper: served via same-origin /api/wallpaper?v=<hash> (zero CORS failures, enables Canvas Monet)
+  // with automatic direct-src fallback if upstream blocks Worker fetch.
+  const imgSrc = isLocal ? safeWp : `/api/wallpaper?v=${shortUrlHash(safeWp)}`;
+  return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" src="${escapeHtml(imgSrc)}" data-wallpaper-mode="static_url" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="low" /></div>`;
 }
 
 export function renderSsrDocument(options: SsrRenderOptions): string {
@@ -219,12 +240,14 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
       ].join("\n");
 
   const antiFoucScript = `(function(){try{var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;}catch(e){}})();`;
+  const hasWallpaper =
+    settings.theme.wallpaperMode !== "solid" && Boolean(sanitizeUrl(settings.theme.wallpaperUrl?.trim() || "", true));
 
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <script nonce="${escapeHtml(cspNonce)}">${antiFoucScript}</script>
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
@@ -249,7 +272,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   ${jsonLd}
   ${analyticsTag}
 </head>
-<body>
+<body data-wallpaper-active="${hasWallpaper ? "true" : "false"}">
   ${renderExpressiveClipDefsSvg()}
   ${renderWallpaperLayer(settings)}
   <div class="tp-page-shell">

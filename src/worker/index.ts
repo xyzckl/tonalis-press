@@ -222,6 +222,76 @@ app.get("/media/:key{.+}", async (c) => {
 });
 
 // =========================================================================
+// 2b. Public Same-Origin Wallpaper Proxy (/api/wallpaper)
+// SSRF-safe: ONLY fetches the admin-configured wallpaperUrl stored in D1.
+// Enables reliable display + visitor-side Canvas Monet extraction for BOTH
+// fixed wallpapers (cached) and random wallpaper APIs (unique per visitor).
+// =========================================================================
+app.get("/api/wallpaper", async (c) => {
+  const settings = await getSiteSettings(c.env.DB);
+  const { wallpaperMode, wallpaperUrl } = settings.theme;
+  if (wallpaperMode === "solid" || !wallpaperUrl) {
+    return c.text("No wallpaper configured", 404);
+  }
+
+  const safeWp = sanitizeUrl(wallpaperUrl.trim(), true);
+  if (!safeWp) {
+    return c.text("Invalid wallpaper URL", 400);
+  }
+
+  if (safeWp.startsWith("/media/") && c.env.MEDIA) {
+    const key = safeWp.slice("/media/".length);
+    const obj = await c.env.MEDIA.get(key);
+    if (!obj) return c.text("Not Found", 404);
+    const headers = new Headers();
+    obj.writeHttpMetadata(headers);
+    headers.set("Cache-Control", "public, max-age=3600, s-maxage=3600");
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(obj.body, { headers });
+  }
+
+  const check = validateExternalHttpsUrl(safeWp);
+  if (!check.valid || !check.url) {
+    return c.text(check.reason || "Blocked wallpaper URL", 400);
+  }
+
+  try {
+    const isRandom = wallpaperMode === "random_api";
+    const upstream = await fetch(check.url.toString(), {
+      redirect: "follow",
+      headers: {
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; TonalisPress/1.0)",
+        ...(isRandom ? { "Cache-Control": "no-cache" } : {}),
+      },
+      ...(isRandom ? { cf: { cacheTtl: 0, cacheEverything: false } } : {}),
+    } as RequestInit);
+
+    if (!upstream.ok) {
+      return c.text(`Upstream returned ${upstream.status}`, 502);
+    }
+
+    const contentType = (upstream.headers.get("Content-Type") || "").toLowerCase();
+    if (!contentType.startsWith("image/")) {
+      return c.text("Upstream URL did not return an image", 400);
+    }
+
+    const headers = new Headers();
+    headers.set("Content-Type", contentType);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set(
+      "Cache-Control",
+      isRandom
+        ? "no-store, no-cache, must-revalidate, private"
+        : "public, max-age=3600, s-maxage=3600",
+    );
+    return new Response(upstream.body, { headers });
+  } catch {
+    return c.text("Failed to fetch wallpaper", 502);
+  }
+});
+
+// =========================================================================
 // 3. Admin SPA Shell (/admin & /admin/*) — Exempt from visitor access rules
 // =========================================================================
 app.get("/admin", async (c) => serveAdminSpa(c));
@@ -492,6 +562,9 @@ app.put("/api/admin/settings", async (c) => {
     ...current.theme,
     ...(patch.theme ?? {}),
   };
+  if (patch.theme?.wallpaperUrl !== undefined) {
+    nextTheme.wallpaperUrl = sanitizeUrl(patch.theme.wallpaperUrl.trim(), true);
+  }
   if (!isValidHexColor(nextTheme.seedColor)) {
     nextTheme.seedColor = current.theme.seedColor;
   }
@@ -510,11 +583,9 @@ app.put("/api/admin/settings", async (c) => {
   const saved = await saveSiteSettings(c.env.DB, next);
   const allPages = await listPages(c.env.DB);
   const origin = new URL(c.req.url).origin;
-  c.executionCtx.waitUntil(
-    purgePageRelatedCaches(
-      origin,
-      allPages.map((p) => p.slug),
-    ),
+  await purgePageRelatedCaches(
+    origin,
+    allPages.map((p) => p.slug),
   );
 
   return c.json({ settings: saved });

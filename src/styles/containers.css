@@ -65,7 +65,10 @@
     scale(var(--tp-press-scale, 1));
 }
 
-.tp-glass-surface {
+.tp-glass-surface,
+body[data-wallpaper-active="true"] .tp-card,
+body[data-wallpaper-active="true"] .tp-bento-card,
+body[data-wallpaper-active="true"] .tp-bookmark-card {
   background-color: rgba(var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)), var(--tp-surface-opacity));
   backdrop-filter: blur(var(--tp-glass-blur));
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));

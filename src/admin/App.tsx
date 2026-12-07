@@ -3,7 +3,7 @@ import { adminApi, type AdminBootstrapData, type AuthStatus } from "./api";
 import { DEFAULT_THEME_CONFIG } from "../shared/types";
 import { applyMonetTokensSmoothly, getActiveTheme } from "../client/engine/theme";
 import { globalScheduler } from "../client/engine/spring";
-import { configureHaptics, triggerHaptic } from "../client/engine/haptics";
+import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/engine/haptics";
 import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
 import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
 import { PagesManager } from "./components/PagesManager";
@@ -55,6 +55,10 @@ export function App() {
       await loadBootstrap();
     }
   }, [loadBootstrap]);
+
+  useEffect(() => {
+    return bindHapticTriggers(document);
+  }, []);
 
   useEffect(() => {
     refreshAuth().catch(() => {
