@@ -1,4 +1,5 @@
 import type { PageBlock } from "./types";
+import { formatLocalDateInputValue } from "./date";
 
 export interface StarterTemplate {
   id: string;
@@ -155,7 +156,7 @@ export function createStarterTemplates(): StarterTemplate[] {
             {
               id: "log-1",
               visible: true,
-              date: "2026-12-07",
+              date: formatLocalDateInputValue(),
               title: "站点完成初始化上线",
               summary: "已启用 Cloudflare Workers 边缘 SSR 与官方 Monet 动态取色引擎。",
               level: "tertiary",
@@ -375,7 +376,7 @@ export function createDesignPreviewBlocks(): PageBlock[] {
       visible: true,
       width: "wide",
       sectionTitle: "1. Bento 服务与项目网格（严禁 dense 乱序 · 同行等高拉伸）",
-      sectionSubtitle: "悬停卡片观察多边形图标托盘的 15° 微旋 + 邻近钝角形变，快速移入移出验证速度继承与零跳变打断",
+      sectionSubtitle: "悬停卡片观察多边形图标托盘的轻微旋转与邻近钝角形变，快速移入移出验证平滑接管",
       columnsDesktop: 3,
       tailBehavior: "align-left",
       items: [

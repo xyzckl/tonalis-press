@@ -22,6 +22,7 @@ import {
   validateVerificationPath,
 } from "../src/shared/validation";
 import { renderMarkdownContainerized } from "../src/shared/markdown";
+import { renderPageBlocks } from "../src/shared/render-blocks";
 import { SPRING_PRESETS, Spring2D, SpringAnimator } from "../src/client/engine/spring";
 import {
   createSessionToken,
@@ -40,11 +41,12 @@ import {
   shouldUseSitemapIndex,
 } from "../src/worker/seo";
 import { renderDynamicOgSvg } from "../src/worker/og";
-import { renderSsrDocument } from "../src/worker/ssr";
+import { renderSiteFaviconSvg, renderSsrDocument } from "../src/worker/ssr";
 import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
   type AccessRule,
+  type ChangelogBlock,
   type PageRecord,
 } from "../src/shared/types";
 
@@ -111,6 +113,41 @@ describe("Expressive SVG Polygon Library", () => {
     }
   });
 
+  describe("Changelog timeline ordering", () => {
+    it("renders latest dates first without rewriting stored timeline dates", () => {
+      const block: ChangelogBlock = {
+        id: "timeline",
+        type: "changelog",
+        visible: true,
+        items: [
+          {
+            id: "older",
+            visible: true,
+            date: "2026-12-06",
+            title: "Older update",
+            summary: "",
+            level: "secondary",
+          },
+          {
+            id: "newer",
+            visible: true,
+            date: "2026-12-07",
+            title: "Newer update",
+            summary: "",
+            level: "primary",
+          },
+        ],
+      };
+      const datesBeforeRender = block.items.map((item) => item.date);
+
+      const html = renderPageBlocks([block]);
+
+      expect(html.indexOf("2026-12-07")).toBeLessThan(html.indexOf("2026-12-06"));
+      expect(html).toContain('datetime="2026-12-07"');
+      expect(block.items.map((item) => item.date)).toEqual(datesBeforeRender);
+    });
+  });
+
   it("smoothly interpolates between any two polygon shapes mid-flight", () => {
     const a = getShapePoints("soft-burst");
     const b = getShapePoints("cookie-12");
@@ -118,6 +155,74 @@ describe("Expressive SVG Polygon Library", () => {
     expect(mid.length).toBe(a.length);
     const d = pointsToSvgPath(mid, 1);
     expect(d).not.toContain("NaN");
+  });
+});
+
+describe("Browser tab branding", () => {
+  it("rebrands inherited default SEO titles and exposes the configured logo as the favicon", () => {
+    const settings = {
+      ...DEFAULT_SITE_SETTINGS,
+      siteName: "XYZCKL",
+      logoUrl: "/media/brand.svg",
+      defaultSeoTitle: "Tonalis Press",
+      updatedAt: "2026-12-07T10:00:00.000Z",
+    };
+    const home: PageRecord = {
+      id: "home",
+      slug: "home",
+      pageType: "home",
+      title: "XYZCKL",
+      excerpt: "",
+      coverUrl: "",
+      blocks: [],
+      seoTitle: "Tonalis Press",
+      seoDescription: "",
+      ogImage: "",
+      noindex: false,
+      status: "published",
+      sortOrder: 0,
+      publishedAt: null,
+      updatedAt: settings.updatedAt,
+    };
+    const html = renderSsrDocument({
+      settings,
+      requestUrl: "https://portal.example/",
+      currentPath: "/",
+      cspNonce: "test-nonce",
+      page: home,
+    });
+
+    expect(html).toContain("<title>XYZCKL</title>");
+    expect(html).toContain('<link rel="icon" href="/media/brand.svg" />');
+
+    const designPage = {
+      ...home,
+      id: "design",
+      slug: "design-preview",
+      pageType: "page" as const,
+      seoTitle: "Tonalis Press · Material Design 3 Component Museum",
+    };
+    const designHtml = renderSsrDocument({
+      settings,
+      requestUrl: "https://portal.example/design-preview",
+      currentPath: "/design-preview",
+      cspNonce: "test-nonce",
+      page: designPage,
+    });
+    expect(designHtml).toContain(
+      "<title>XYZCKL · Material Design 3 Component Museum</title>",
+    );
+  });
+
+  it("generates an escaped, themed monogram favicon when no logo is configured", () => {
+    const svg = renderSiteFaviconSvg({
+      ...DEFAULT_SITE_SETTINGS,
+      siteName: "<ACME>",
+      logoUrl: "",
+    });
+    expect(svg).toContain("&lt;A");
+    expect(svg).not.toContain("<ACME>");
+    expect(svg).toContain("<svg");
   });
 });
 

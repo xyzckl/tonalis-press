@@ -1,9 +1,9 @@
 /**
  * Tonalis Press — Expressive Polygon Rotation & Continuous Shape Morphing
  * - Android 16 Expressive Loading Indicator:
- *   Signature pulsed spring angular kicks + continuous organic drift + rhythmic shape morph + elastic breath!
- * - Hero Avatar / Logo ambient slow rotation + interruptible hover speedup/morph + tap-to-cycle on touch devices!
- * - Bento Icon Tray & Release Badge hover micro-rotation (16 deg) + neighbor polygon morph + gentle scale pop
+ *   Bounded spring pulses + slow ambient drift + rhythmic shape morph + elastic breath.
+ * - Hero Avatar / Logo calm rotation + interruptible hover morph + tap-to-cycle on touch devices.
+ * - Bento Icon Tray & Release Badge restrained hover rotation + neighbor polygon morph + gentle scale pop.
  * - Topbar Brand Polygon subtle hover twist + morph
  */
 import type { ExpressiveShape } from "../../shared/types";
@@ -37,7 +37,9 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
 
     let shapeIdx = 0;
     let baseDriftDeg = 0;
-    let stepAngleTarget = 0;
+    let pulseDirection = 1;
+    let pulseAngle = 0;
+    let pulseAngleTarget = 0;
     let elapsedSinceSwitch = 0;
     let fromPoints = getShapePoints(LOADER_SEQUENCE[0]!);
     let toPoints = getShapePoints(LOADER_SEQUENCE[1]!);
@@ -54,11 +56,6 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
     });
 
     // Signature Android 16 pulsed rotational impulse on every morph step
-    const pulseAngleSpring = new SpringAnimator({
-      initial: 0,
-      config: { stiffness: 340, dampingRatio: 0.78, restDelta: 0.05, restSpeed: 0.1 },
-    });
-
     // Subtle organic breathing scale pulse synchronized with morph
     const breathSpring = new SpringAnimator({
       initial: 1,
@@ -69,14 +66,16 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
       if (globalScheduler.isReducedMotion()) {
         return;
       }
-      baseDriftDeg += dt * 28;
-      const totalAngle = (baseDriftDeg + pulseAngleSpring.position) % 360;
+      baseDriftDeg = (baseDriftDeg + dt * 6) % 360;
+      const pulseDelta = pulseAngleTarget - pulseAngle;
+      pulseAngle += Math.max(-dt * 8, Math.min(dt * 8, pulseDelta));
+      const totalAngle = (baseDriftDeg + pulseAngle + 360) % 360;
       const scale = breathSpring.position;
       svg.style.transform = `rotate(${totalAngle.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
 
       elapsedSinceSwitch += dt;
       if (elapsedSinceSwitch >= 0.92) {
-        elapsedSinceSwitch = 0;
+        elapsedSinceSwitch -= 0.92;
         const currentBlended = interpolateShapePoints(
           fromPoints,
           toPoints,
@@ -90,18 +89,17 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
         morphSpring.velocity = 0.6;
         morphSpring.setTarget(1);
 
-        stepAngleTarget += 68;
-        pulseAngleSpring.setTarget(stepAngleTarget);
+        pulseDirection *= -1;
+        pulseAngleTarget = pulseDirection * 3;
 
         // Quick joyful elastic breath pop
-        breathSpring.setTarget(1, 2.2);
+        breathSpring.setTarget(1, 0.65);
       }
     });
 
     cleanups.push(() => {
       unsub();
       morphSpring.stop();
-      pulseAngleSpring.stop();
       breathSpring.stop();
     });
   });
@@ -136,9 +134,9 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
 
     const morphSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 580, dampingRatio: 0.78, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 420, dampingRatio: 0.88, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(fromPoints, toPoints, t);
+        const blended = interpolateShapePoints(fromPoints, toPoints, Math.max(0, Math.min(1, t)));
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
@@ -150,8 +148,8 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
     });
 
     const onEnter = () => {
-      speedSpring.setTarget(42);
-      scaleSpring.setTarget(1.055);
+      speedSpring.setTarget(10);
+      scaleSpring.setTarget(1.04);
       morphSpring.setTarget(1);
     };
     const onLeave = () => {
@@ -172,8 +170,8 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
       toPoints = getShapePoints(EXPRESSIVE_SHAPES[baseIdx]!);
       morphSpring.position = 0;
       morphSpring.setTarget(1);
-      speedSpring.velocity += 95;
-      scaleSpring.setTarget(1, -2.4);
+      speedSpring.setTarget(8);
+      scaleSpring.setTarget(1);
     };
 
     host.style.cursor = "pointer";
@@ -214,7 +212,7 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
 
     const rotateSpring = new SpringAnimator({
       initial: 0,
-      config: SPRING_PRESETS.spatialFast,
+      config: { stiffness: 420, dampingRatio: 0.9, restDelta: 0.01, restSpeed: 0.05 },
       onUpdate: (deg) => {
         const scale = 1 + Math.abs(deg) * 0.0042;
         svg.style.transform = `rotate(${deg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
@@ -223,15 +221,15 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
 
     const morphSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 900, dampingRatio: 0.8, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 360, dampingRatio: 0.9, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(basePoints, targetPoints, t);
+        const blended = interpolateShapePoints(basePoints, targetPoints, Math.max(0, Math.min(1, t)));
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
 
     const activate = () => {
-      rotateSpring.setTarget(16);
+      rotateSpring.setTarget(12);
       morphSpring.setTarget(1);
     };
     const deactivate = () => {

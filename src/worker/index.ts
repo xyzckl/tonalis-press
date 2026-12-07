@@ -107,6 +107,7 @@ import { renderDynamicOgSvg } from "./og";
 import {
   renderSsrDocument,
   renderHttpErrorHtml,
+  renderSiteFaviconSvg,
   renderTagArchiveHtml,
   renderUnsupportedBrowserHtml,
   renderUninitializedLandingHtml,
@@ -435,6 +436,28 @@ app.get("/unsupported-browser", async (c) => {
       "X-Robots-Tag": "noindex, nofollow",
       "Cache-Control": "no-store",
       ...buildSecurityHeaders({ requestUrl: c.req.url, cspNonce: nonce }),
+    },
+  });
+});
+
+app.get("/favicon.svg", async (c) => {
+  let settings = DEFAULT_SITE_SETTINGS;
+  try {
+    settings = await getSiteSettings(c.env.DB);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "failed to load site settings for favicon",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+
+  return new Response(renderSiteFaviconSvg(settings), {
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 });
@@ -830,6 +853,15 @@ app.put("/api/admin/settings", async (c) => {
     ...patch,
     id: "default",
     siteName: trimmedSiteName,
+    defaultSeoTitle:
+      patch.defaultSeoTitle !== undefined
+        ? patch.defaultSeoTitle.trim().slice(0, 160)
+        : trimmedSiteName !== current.siteName &&
+            (!current.defaultSeoTitle ||
+              current.defaultSeoTitle === current.siteName ||
+              current.defaultSeoTitle === DEFAULT_SITE_SETTINGS.defaultSeoTitle)
+          ? trimmedSiteName
+          : current.defaultSeoTitle,
     siteTagline: patch.siteTagline !== undefined ? patch.siteTagline.trim().slice(0, 160) : current.siteTagline,
     siteUrl: patch.siteUrl !== undefined ? patch.siteUrl.trim().replace(/\/+$/, "") : current.siteUrl,
     logoUrl: nextLogoUrl,
@@ -885,6 +917,41 @@ app.put("/api/admin/settings", async (c) => {
   }
 
   const allPages = await listPages(c.env.DB);
+  if (saved.siteName !== current.siteName) {
+    const previousNames = [
+      ...new Set([
+        current.siteName,
+        current.defaultSeoTitle,
+        DEFAULT_SITE_SETTINGS.siteName,
+        DEFAULT_SITE_SETTINGS.defaultSeoTitle,
+      ]),
+    ].filter(Boolean);
+
+    for (const page of allPages) {
+      if (!page.seoTitle) continue;
+      let seoTitle = page.seoTitle;
+
+      for (const previousName of previousNames) {
+        if (seoTitle === previousName) {
+          seoTitle = saved.siteName;
+          break;
+        }
+        if (seoTitle.startsWith(`${previousName} · `)) {
+          seoTitle = `${saved.siteName}${seoTitle.slice(previousName.length)}`;
+          break;
+        }
+        if (seoTitle.endsWith(` · ${previousName}`)) {
+          seoTitle = `${seoTitle.slice(0, -previousName.length)}${saved.siteName}`;
+          break;
+        }
+      }
+
+      if (seoTitle !== page.seoTitle) {
+        await upsertPage(c.env.DB, { ...page, seoTitle }, false);
+      }
+    }
+  }
+
   const origin = new URL(c.req.url).origin;
   await purgePageRelatedCaches(
     origin,

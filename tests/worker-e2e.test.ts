@@ -151,6 +151,12 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(landingHtml).toContain("viewport-fit=cover");
     expect(landingHtml).toContain("Tonalis Press 站点待初始化");
     expect(landingHtml).toContain("--md-sys-color-primary:");
+    expect(landingHtml).toContain('type="image/svg+xml" href="/favicon.svg?v=');
+
+    const faviconRes = await call("/favicon.svg");
+    expect(faviconRes.status).toBe(200);
+    expect(faviconRes.headers.get("Content-Type")).toContain("image/svg+xml");
+    expect(await faviconRes.text()).toContain(">TP</text>");
 
     const robotsPre = await call("/robots.txt");
     expect(await robotsPre.text()).toContain("Disallow: /");
@@ -293,8 +299,20 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(homeRes.headers.get("X-Robots-Tag")).toBeNull();
     const homeHtml = await homeRes.text();
     expect(homeHtml).toContain("Tonalis Studio");
+    expect(homeHtml).toContain("<title>Tonalis Studio</title>");
     expect(homeHtml).toContain('"@type":"WebSite"');
     expect(homeHtml).toContain(`<link rel="canonical" href="${ORIGIN}/" />`);
+
+    const updateBrand = await call("/api/admin/settings", {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({ siteName: "XYZCKL", logoUrl: "/brand.svg" }),
+    });
+    expect(updateBrand.status).toBe(200);
+    const rebrandedHome = await call("/");
+    const rebrandedHomeHtml = await rebrandedHome.text();
+    expect(rebrandedHomeHtml).toContain("<title>XYZCKL</title>");
+    expect(rebrandedHomeHtml).toContain('<link rel="icon" href="/brand.svg" />');
 
     // 4. Create Tag + Page + Reserved Slug Guard + Revision Rollback
     const badSlugRes = await call("/api/admin/pages", {

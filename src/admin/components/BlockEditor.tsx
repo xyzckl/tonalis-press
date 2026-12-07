@@ -20,6 +20,7 @@ import type {
   SplitFeatureBlock,
   WidthPreset,
 } from "../../shared/types";
+import { formatLocalDateInputValue } from "../../shared/date";
 import { renderMarkdownContainerized } from "../../shared/markdown";
 import { adminApi } from "../api";
 import { ShapeSelector } from "./Md3Controls";
@@ -135,7 +136,7 @@ export function createDefaultBlock(type: BlockType): PageBlock {
         width: "standard",
         version: "v1.0.0",
         versionShape: "cookie-8",
-        releaseDate: new Date().toISOString().slice(0, 10),
+        releaseDate: formatLocalDateInputValue(),
         title: "新版本发布",
         summary: "主要更新内容概述。",
         highlights: ["更新亮点 1", "更新亮点 2"],
@@ -166,7 +167,7 @@ export function createDefaultBlock(type: BlockType): PageBlock {
           {
             id: `log-${crypto.randomUUID().slice(0, 6)}`,
             visible: true,
-            date: new Date().toISOString().slice(0, 10),
+            date: formatLocalDateInputValue(),
             title: "新动态标题",
             summary: "详细说明内容。",
             level: "secondary",
@@ -1348,6 +1349,7 @@ function ChangelogFields({
           <div className="adm-row">
             <input
               className="adm-input tp-mono"
+              type="date"
               style={{ maxWidth: 140 }}
               value={item.date}
               onChange={(e) => updateItem(i, { ...item, date: e.target.value })}
@@ -1390,7 +1392,7 @@ function ChangelogFields({
               {
                 id: `log-${crypto.randomUUID().slice(0, 6)}`,
                 visible: true,
-                date: new Date().toISOString().slice(0, 10),
+                date: formatLocalDateInputValue(),
                 title: "新动态",
                 summary: "",
                 level: "secondary",

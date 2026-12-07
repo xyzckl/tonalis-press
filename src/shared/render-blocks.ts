@@ -360,7 +360,9 @@ function renderCodeCardBlock(block: CodeCardBlock): string {
 }
 
 function renderChangelogBlock(block: ChangelogBlock): string {
-  const visibleItems = block.items.filter((i) => i.visible !== false);
+  const visibleItems = block.items
+    .filter((i) => i.visible !== false)
+    .sort((a, b) => b.date.localeCompare(a.date));
   if (visibleItems.length === 0) return "";
 
   const entries = visibleItems
@@ -371,7 +373,7 @@ function renderChangelogBlock(block: ChangelogBlock): string {
         `<div class="tp-timeline-rail" aria-hidden="true"><span class="tp-timeline-line" data-timeline-line></span><span class="tp-timeline-dot tp-dot--${item.level}" data-timeline-dot></span></div>`,
         `<div class="tp-timeline-card tp-tone--${item.level}" data-timeline-card>`,
         `<div class="tp-timeline-meta">`,
-        `<time class="tp-timeline-date tp-mono">${escapeHtml(item.date)}</time>`,
+        `<time class="tp-timeline-date tp-mono" datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time>`,
         item.badge ? `<span class="tp-chip ${chipClass}">${escapeHtml(item.badge)}</span>` : "",
         `</div>`,
         `<h3 class="tp-card-title">${escapeHtml(item.title)}</h3>`,
@@ -522,7 +524,7 @@ export function renderDesignPreviewLabHtml(): string {
     `<h3 class="tp-card-title">Android 16 脉冲形变加载器</h3>`,
     `<span class="tp-chip tp-chip--tertiary tp-mono">64-PT BEZIER</span>`,
     `</div>`,
-    `<p class="tp-card-desc">在 6 款钝角几何间执行脉冲角加速、弹性缩放呼吸与连续样条路径插值。</p>`,
+    `<p class="tp-card-desc">在 6 款钝角几何间执行受限角度轻脉冲、轻柔缩放呼吸与连续样条路径插值。</p>`,
     `<div class="tp-loader-stage">`,
     `<div class="tp-expressive-loader" data-expressive-loader role="status" aria-label="Expressive Loading">`,
     `<svg class="tp-loader-svg" viewBox="0 0 100 100"><path class="tp-loader-path" d="${getShapePath("soft-burst")}" /></svg>`,
