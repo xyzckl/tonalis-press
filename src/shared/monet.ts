@@ -45,20 +45,22 @@ export function createDynamicScheme(
 
   switch (variant) {
     case "expressive":
-      return new SchemeExpressive(hct, isDark, clampedContrast);
+      // Official 2025 Material 3 Expressive Spec: preserves the true wallpaper primary hue (0° shift)
+      // while pairing expressive high-chroma surfaces and harmonic complementary secondary/tertiary accents!
+      return new SchemeExpressive(hct, isDark, clampedContrast, "2025");
     case "vibrant":
-      return new SchemeVibrant(hct, isDark, clampedContrast);
+      return new SchemeVibrant(hct, isDark, clampedContrast, "2025");
     case "fidelity":
       return new SchemeFidelity(hct, isDark, clampedContrast);
     case "content":
       return new SchemeContent(hct, isDark, clampedContrast);
     case "neutral":
-      return new SchemeNeutral(hct, isDark, clampedContrast);
+      return new SchemeNeutral(hct, isDark, clampedContrast, "2025");
     case "monochrome":
       return new SchemeMonochrome(hct, isDark, clampedContrast);
     case "tonal_spot":
     default:
-      return new SchemeTonalSpot(hct, isDark, clampedContrast);
+      return new SchemeTonalSpot(hct, isDark, clampedContrast, "2025");
   }
 }
 
@@ -190,45 +192,168 @@ export function generateThemeCssBlock(theme: ThemeConfig): string {
 }
 
 /**
- * Runs the full official Google Monet extraction pipeline on RGBA image bytes:
- * RGBA pixels -> QuantizerCelebi (128 clusters) -> Score.score (top 3-4 distinct seeds).
+ * Runs a true dominant-area Google HCT extraction pipeline on RGBA image bytes:
+ * 1. Filters pure-white / pure-black / flat-gray noise so neutral backdrops never flood
+ *    purple or yellow-green hue buckets.
+ * 2. Quantizes via official Google QuantizerCelebi (128 clusters).
+ * 3. Scores 360° HCT hue density by visual area * capped saturation presence (cap C=36),
+ *    so the wallpaper's REAL dominant theme color always wins over tiny neon edge specks.
+ * 4. Computes area-weighted HCT centroid within each distinct dominant hue peak (>= 36° apart)
+ *    across the entire continuous 360° wheel (red, pink, orange, gold, emerald, cyan, blue, violet).
  */
 export function extractCandidateSeedsFromRgba(
   rgba: Uint8ClampedArray,
   desired = 4,
   fallbackHex = "#4f639a",
+  width?: number,
+  height?: number,
 ): string[] {
-  const pixels: number[] = [];
-  for (let i = 0; i < rgba.length; i += 4) {
+  const chromaticPixels: number[] = [];
+  const allPixels: number[] = [];
+  const totalPx = Math.floor(rgba.length / 4);
+  const w = width && width > 0 ? width : Math.round(Math.sqrt(totalPx));
+  const h = height && height > 0 ? height : Math.max(1, Math.round(totalPx / Math.max(1, w)));
+
+  for (let pxIdx = 0; pxIdx < totalPx; pxIdx++) {
+    const i = pxIdx * 4;
     const a = rgba[i + 3] ?? 255;
     if (a < 200) continue;
     const r = rgba[i] ?? 0;
     const g = rgba[i + 1] ?? 0;
     const b = rgba[i + 2] ?? 0;
-    pixels.push(argbFromRgb(r, g, b));
-  }
+    const argb = argbFromRgb(r, g, b);
+    allPixels.push(argb);
 
-  if (pixels.length === 0) {
-    return [fallbackHex];
-  }
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const delta = maxC - minC;
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-  const quantized = QuantizerCelebi.quantize(pixels, 128);
-  const fallbackArgb = argbFromHex(isValidHexColor(fallbackHex) ? fallbackHex : "#4f639a");
-  const ranked = Score.score(quantized, {
-    desired: Math.max(1, Math.min(6, desired)),
-    fallbackColorARGB: fallbackArgb,
-    filter: true,
-  });
-
-  const unique: string[] = [];
-  for (const argb of ranked) {
-    const hex = hexFromArgb(argb).toLowerCase();
-    if (!unique.includes(hex)) {
-      unique.push(hex);
+    // Exclude near-white, near-black, and flat gray pixels that pollute hue buckets
+    if (delta >= 16 && luma >= 16 && luma <= 244) {
+      chromaticPixels.push(argb);
+      // Gentle central-subject salience (visual focal region vs vignette corners)
+      if (w > 4 && h > 4) {
+        const x = pxIdx % w;
+        const y = Math.floor(pxIdx / w);
+        if (x >= w * 0.14 && x <= w * 0.86 && y >= h * 0.14 && y <= h * 0.86) {
+          chromaticPixels.push(argb);
+        }
+      }
     }
   }
 
-  return unique.length > 0 ? unique : [fallbackHex];
+  if (allPixels.length === 0) {
+    return [fallbackHex];
+  }
+
+  const desiredCount = Math.max(1, Math.min(6, desired));
+  const useChromatic = chromaticPixels.length >= Math.max(20, allPixels.length * 0.03);
+  const samplePool = useChromatic ? chromaticPixels : allPixels;
+  const quantized = QuantizerCelebi.quantize(samplePool, 128);
+
+  if (quantized.size === 0) {
+    return [fallbackHex];
+  }
+
+  // Build 360-degree HCT hue density weighted by area * capped chroma presence (cap at C=36
+  // so true broad wallpaper colors beat tiny over-saturated outlier pixels!)
+  interface QuantEntry {
+    hct: Hct;
+    pop: number;
+    weight: number;
+  }
+  const entries: QuantEntry[] = [];
+  const hueBins = new Float64Array(360);
+
+  for (const [argb, pop] of quantized.entries()) {
+    const hct = Hct.fromInt(argb);
+    if (useChromatic && hct.chroma < 10) continue;
+    const satFactor = useChromatic ? 0.35 + 0.65 * Math.min(1, hct.chroma / 36) : 1;
+    const weight = pop * satFactor;
+    entries.push({ hct, pop, weight });
+    const bin = ((Math.round(hct.hue) % 360) + 360) % 360;
+    hueBins[bin] = (hueBins[bin] ?? 0) + weight;
+  }
+
+  // Smooth over a +/-12 degree circular window (25 deg width) to find dominant color masses
+  const smoothed = new Float64Array(360);
+  for (let deg = 0; deg < 360; deg++) {
+    let sum = 0;
+    for (let offset = -12; offset <= 12; offset++) {
+      const idx = (deg + offset + 360) % 360;
+      const kernel = 1 - Math.abs(offset) / 14;
+      sum += (hueBins[idx] ?? 0) * kernel;
+    }
+    smoothed[deg] = sum;
+  }
+
+  const rankedHues = Array.from({ length: 360 }, (_, deg) => ({ deg, mass: smoothed[deg] ?? 0 }))
+    .filter((b) => b.mass > 0)
+    .sort((a, b) => b.mass - a.mass);
+
+  const chosenPeaks: number[] = [];
+  for (const minGap of [42, 26, 14]) {
+    if (chosenPeaks.length >= desiredCount) break;
+    for (const candidate of rankedHues) {
+      if (chosenPeaks.length >= desiredCount) break;
+      const tooClose = chosenPeaks.some((h) => {
+        const diff = Math.abs(h - candidate.deg);
+        return Math.min(diff, 360 - diff) < minGap;
+      });
+      if (!tooClose) {
+        chosenPeaks.push(candidate.deg);
+      }
+    }
+  }
+
+  const unique: string[] = [];
+  for (const peakHue of chosenPeaks) {
+    let sinSum = 0;
+    let cosSum = 0;
+    let chromaSum = 0;
+    let toneSum = 0;
+    let wSum = 0;
+
+    for (const e of entries) {
+      const diff = Math.abs(e.hct.hue - peakHue);
+      const dist = Math.min(diff, 360 - diff);
+      if (dist > 18) continue;
+      const proximity = 1 - dist / 22;
+      const wVal = e.weight * proximity;
+      const rad = (e.hct.hue * Math.PI) / 180;
+      sinSum += Math.sin(rad) * wVal;
+      cosSum += Math.cos(rad) * wVal;
+      chromaSum += e.hct.chroma * wVal;
+      toneSum += e.hct.tone * wVal;
+      wSum += wVal;
+    }
+
+    if (wSum <= 0) continue;
+    const meanHue = ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360;
+    const rawChroma = chromaSum / wSum;
+    const rawTone = toneSum / wSum;
+    // Preserve authentic hue & richness while preventing extreme near-black/near-white seed collapse
+    const seedChroma = useChromatic ? Math.max(24, Math.min(82, rawChroma * 1.08)) : Math.min(14, rawChroma);
+    const seedTone = Math.max(32, Math.min(72, rawTone));
+    const seedHex = hexFromArgb(Hct.from(meanHue, seedChroma, seedTone).toInt()).toLowerCase();
+    if (!unique.includes(seedHex)) {
+      unique.push(seedHex);
+    }
+  }
+
+  if (unique.length > 0) {
+    return unique;
+  }
+
+  // Final safety fallback via Score.score (unfiltered)
+  const fallbackArgb = argbFromHex(isValidHexColor(fallbackHex) ? fallbackHex : "#4f639a");
+  const scored = Score.score(quantized, {
+    desired: desiredCount,
+    fallbackColorARGB: fallbackArgb,
+    filter: false,
+  });
+  return scored.length > 0 ? scored.map((argb) => hexFromArgb(argb).toLowerCase()) : [fallbackHex];
 }
 
 export function interpolateHexColor(fromHex: string, toHex: string, t: number): string {

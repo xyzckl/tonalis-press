@@ -14,29 +14,35 @@
         position: fixed;
         inset: 0;
         z-index: 200;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-        background-color: var(--md-sys-color-surface);
+        background-color: var(--md-sys-color-surface-container-low);
         color: var(--md-sys-color-on-surface-variant);
         font-family: system-ui, -apple-system, sans-serif;
-        font-size: 0.86rem;
+        font-size: 0.84rem;
       }
       #tp-admin-boot-loader .adm-boot-box {
-        width: 104px;
-        height: 104px;
-        border-radius: 34px;
-        background-color: var(--md-sys-color-surface-container-high);
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 112px;
+        height: 112px;
+        border-radius: 36px;
+        background-color: var(--md-sys-color-primary-container);
         display: grid;
         place-items: center;
+      }
+      #tp-admin-boot-loader .adm-boot-label {
+        position: fixed;
+        left: 50%;
+        top: calc(50% + 92px);
+        transform: translateX(-50%);
+        white-space: nowrap;
       }
       #tp-admin-boot-loader svg {
         width: 64px;
         height: 64px;
-        fill: var(--md-sys-color-primary);
-        animation: tp-adm-spin 4.2s linear infinite;
+        fill: var(--md-sys-color-on-primary-container);
+        animation: tp-adm-spin 3.8s linear infinite;
       }
     </style>
     <script>
@@ -61,7 +67,7 @@
             <path d="M92,50 C92,57 82,61 80,67 C78,73 84,82 78,87 C73,92 64,86 58,88 C52,90 48,96 42,95 C36,94 33,85 27,82 C21,79 12,83 8,77 C4,71 11,63 10,56 C9,49 2,44 4,37 C6,30 16,29 19,23 C22,17 18,8 25,5 C32,2 38,10 45,10 C52,10 58,2 65,5 C72,8 69,17 74,23 C79,29 89,29 91,36 C93,43 92,46 92,50 Z" />
           </svg>
         </div>
-        <span>正在加载管理后台...</span>
+        <span class="adm-boot-label">正在加载管理后台...</span>
       </div>
     </div>
     <script type="module" src="/src/admin/main.tsx"></script>

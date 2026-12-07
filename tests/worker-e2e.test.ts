@@ -161,6 +161,14 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(faviconRes.headers.get("Content-Type")).toContain("image/svg+xml");
     expect(await faviconRes.text()).toContain(">TP</text>");
 
+    const publicCssRes = await call("/assets/public.css?v=bust123");
+    expect(publicCssRes.status).toBe(200);
+    expect(publicCssRes.headers.get("Cache-Control")).toContain("must-revalidate");
+
+    const missingAssetRes = await call("/assets/nonexistent.css");
+    expect(missingAssetRes.status).toBe(404);
+    expect(missingAssetRes.headers.get("Cache-Control")).toBe("no-store");
+
     const robotsPre = await call("/robots.txt");
     expect(await robotsPre.text()).toContain("Disallow: /");
 

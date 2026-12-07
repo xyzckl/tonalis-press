@@ -16,12 +16,12 @@ export interface SpringConfig {
 }
 
 export const SPRING_PRESETS = {
-  // Spatial Springs (crisp, tactile & responsive with controlled organic overshoot)
-  spatialFast: { stiffness: 1500, dampingRatio: 0.88, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
-  spatialDefault: { stiffness: 860, dampingRatio: 0.84, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
-  spatialSlow: { stiffness: 520, dampingRatio: 0.9, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
-  // Effects Spring (critical damping = 1.0, STRICTLY zero overshoot)
-  effectsDefault: { stiffness: 1200, dampingRatio: 1.0, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  // Official Material Design 3 Expressive Spatial Springs (lively, tactile Q-bounce overshoot)
+  spatialFast: { stiffness: 780, dampingRatio: 0.62, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  spatialDefault: { stiffness: 420, dampingRatio: 0.64, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  spatialSlow: { stiffness: 240, dampingRatio: 0.72, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
+  // Effects Spring (critical damping = 1.0, STRICTLY zero overshoot for opacity & color)
+  effectsDefault: { stiffness: 1000, dampingRatio: 1.0, mass: 1, restDelta: 0.001, restSpeed: 0.01 } as SpringConfig,
 } as const;
 
 type FrameCallback = (dtSeconds: number, nowMs: number) => void;

@@ -25,9 +25,18 @@ const WP_SESSION_ID_KEY = "tp_wp_session_id";
 const WP_SESSION_SEED_KEY = "tp_wp_session_seed";
 const WP_CACHE_NAME = "tp-wallpaper-session-v1";
 
-function getOrCreateWallpaperSessionId(): string {
+function isHardReloadNavigation(): boolean {
   try {
-    let id = sessionStorage.getItem(WP_SESSION_ID_KEY);
+    const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === "reload";
+  } catch {
+    return false;
+  }
+}
+
+function getOrCreateWallpaperSessionId(forceRotate = false): string {
+  try {
+    let id = forceRotate ? null : sessionStorage.getItem(WP_SESSION_ID_KEY);
     if (!id) {
       id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       sessionStorage.setItem(WP_SESSION_ID_KEY, id);
@@ -326,8 +335,9 @@ export function hydrateWallpaperMonet(
   const persistSession = isRandom && theme.randomWallpaperPersistence !== "per_load";
   const directSrc = img.dataset.directSrc || theme.wallpaperUrl.trim();
   const proxySrc = img.dataset.proxySrc || "/api/wallpaper";
+  const reloaded = isHardReloadNavigation();
   const visitNonce = persistSession
-    ? getOrCreateWallpaperSessionId()
+    ? getOrCreateWallpaperSessionId(reloaded)
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const cacheKey = `${location.origin}/__tp_wp_session__/${encodeURIComponent(visitNonce)}/${encodeURIComponent(directSrc)}`;
   let fellBackToDirect = false;
@@ -335,9 +345,10 @@ export function hydrateWallpaperMonet(
   let objectUrlToRevoke: string | null = null;
 
   // Apply cached session seed immediately to prevent intra-site color flash
+  const seedCacheKey = `${WP_SESSION_SEED_KEY}:${visitNonce}:${directSrc}`;
   if (persistSession && theme.dynamicExtractEnabled !== false) {
     try {
-      const cachedSeed = sessionStorage.getItem(`${WP_SESSION_SEED_KEY}:${visitNonce}`);
+      const cachedSeed = sessionStorage.getItem(seedCacheKey);
       if (cachedSeed && /^#[0-9a-f]{6}$/i.test(cachedSeed) && cachedSeed.toLowerCase() !== currentSeed.toLowerCase()) {
         applyMonetTokensSmoothly(cachedSeed, currentVariant, currentContrast, true);
       }
@@ -354,7 +365,7 @@ export function hydrateWallpaperMonet(
 
     try {
       const canvas = document.createElement("canvas");
-      const maxDim = 96;
+      const maxDim = 128;
       const ratio = Math.min(maxDim / (img.naturalWidth || maxDim), maxDim / (img.naturalHeight || maxDim), 1);
       canvas.width = Math.max(16, Math.round((img.naturalWidth || maxDim) * ratio));
       canvas.height = Math.max(16, Math.round((img.naturalHeight || maxDim) * ratio));
@@ -370,12 +381,18 @@ export function hydrateWallpaperMonet(
       }
 
       if (shouldExtract) {
-        const candidates = extractCandidateSeedsFromRgba(imageData.data, 4, theme.seedColor);
+        const candidates = extractCandidateSeedsFromRgba(
+          imageData.data,
+          4,
+          theme.seedColor,
+          canvas.width,
+          canvas.height,
+        );
         const bestSeed = candidates[0];
         if (bestSeed) {
           if (persistSession) {
             try {
-              sessionStorage.setItem(`${WP_SESSION_SEED_KEY}:${visitNonce}`, bestSeed);
+              sessionStorage.setItem(seedCacheKey, bestSeed);
             } catch {
               // ignore
             }

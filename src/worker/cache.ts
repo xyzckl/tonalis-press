@@ -4,6 +4,8 @@
  * and performs targeted synchronous/background invalidation when content or settings change.
  */
 
+export const PUBLIC_ASSET_VERSION = "20261207-m3e2";
+
 function getDefaultCache(): Cache | null {
   try {
     const c = (caches as unknown as { default?: Cache }).default;
@@ -15,7 +17,8 @@ function getDefaultCache(): Cache | null {
 
 export function buildCacheKey(origin: string, pathname: string): Request {
   const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  return new Request(`${origin}${normalized}`, { method: "GET" });
+  const sep = normalized.includes("?") ? "&" : "?";
+  return new Request(`${origin}${normalized}${sep}_cv=${PUBLIC_ASSET_VERSION}`, { method: "GET" });
 }
 
 export async function readEdgeCache(origin: string, pathname: string): Promise<Response | null> {

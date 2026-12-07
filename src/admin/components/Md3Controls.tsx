@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import {
   EXPRESSIVE_SHAPES,
   SHAPE_LABELS,
+  SYMMETRIC_LOADER_SEQUENCE,
   getShapePath,
   getShapePoints,
   interpolateShapePoints,
@@ -243,13 +244,7 @@ export function ShapeSelector({
   );
 }
 
-const ADMIN_LOADER_SEQ: ExpressiveShape[] = [
-  "soft-burst",
-  "cookie-8",
-  "cookie-12",
-  "rounded-diamond",
-  "arch",
-];
+const ADMIN_LOADER_SEQ = SYMMETRIC_LOADER_SEQUENCE;
 
 /**
  * Live Android 16 Pulsed Expressive Loading Indicator for React 19 Admin SPA.
@@ -272,9 +267,9 @@ export function ExpressiveLoadingSpinner({ label = "加载中..." }: { label?: s
 
     const morph = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 520, dampingRatio: 0.72, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 420, dampingRatio: 0.66, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(fromPts, toPts, Math.max(-0.18, Math.min(1.18, t)));
+        const blended = interpolateShapePoints(fromPts, toPts, Math.max(-0.08, Math.min(1.08, t)));
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });

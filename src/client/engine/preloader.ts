@@ -1,20 +1,25 @@
 /**
- * Tonalis Press — Google-Style Stylized Portal Zoom-Through Preloader Controller
+ * Tonalis Press — Google Material 3 Expressive Color-Wrapped Portal Zoom Preloader
  *
- * Choreography:
- * 1. Waits for ALL page resources (wallpaper + Monet extraction, fonts, images, window.load).
- * 2. Enforces a natural minimum morph duration (MIN_NORMAL_PLAY_MS = 780ms) so even cached or
- *    instant refreshes play through smoothly at normal cadence without an abrupt flicker.
- * 3. On Ready: copies the live morphed polygon path into the SVG inverted aperture mask,
- *    opens a crisp stylized polygon gap right in the center framed by an expanding Monet
- *    tonal container rim, and zooms outward toward the camera while pulling `.tp-page-shell`
- *    smoothly forward (`scale 0.92 -> 1.0`).
- * 4. On Settle: unmounts `#tp-page-preloader` (`display: none`) and clears inline transforms
- *    on `.tp-page-shell` so native `position: sticky` & Safari 26 Liquid Glass stay 100% pure.
+ * Exact 3-Stage Choreography (Pixel-Locked to Exact Viewport Center vw/2, vh/2):
+ * 1. Normal-Speed Expressive Loading (>= 850ms guaranteed even on cached/instant reload):
+ *    Contained MD3 primary-container shell (112x112) wrapped in pulsing Monet aura with
+ *    64-point Android 16 spring-morphing primary polygon dead-center at (50vw, 50vh).
+ * 2. Tactile Anticipation Compress (0 -> 130ms):
+ *    Subtle camera-focus squeeze (1.0 -> 0.88) while status pill dissolves cleanly.
+ * 3. Color-Wrapped Stylized Container Expansion & Google Camera Pull-In (130ms -> 860ms):
+ *    Using exact 1:1 CSS-pixel SVG userSpaceOnUse masks centered at (vw/2, vh/2):
+ *    - Outer Monet halo shell (secondary-container -> primary-container) expands outward
+ *    - Main sculpted Monet container shell (primary-container -> tertiary-container, cookie-12)
+ *      expands outward around a concentric hollow stylized polygon gap (matching the live
+ *      morphed loader path!) framed by a crisp primary inner accent edge
+ *    - Live page underneath pulls smoothly toward the camera (scale 0.88 -> 1.00)
+ *    - Completely unmounts preloader (display:none) & clears transforms on settle so
+ *      position:sticky & Safari 26 Liquid Glass remain 100% pure!
  */
 import { SpringAnimator, globalScheduler } from "./spring";
 
-const MIN_NORMAL_PLAY_MS = 780;
+const MIN_NORMAL_PLAY_MS = 850;
 const MAX_PRELOADER_WAIT_MS = 6500;
 const SINGLE_IMAGE_TIMEOUT_MS = 4500;
 
@@ -96,9 +101,33 @@ function waitForMinNormalPlay(): Promise<void> {
   });
 }
 
+function buildCenteredSvgTransform(cx: number, cy: number, scalePx100: number, deg: number): string {
+  const s = Math.max(0, scalePx100);
+  return `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${deg.toFixed(2)}) scale(${s.toFixed(4)}) translate(-50 -50)`;
+}
+
+function syncPortalSvgViewport(preloader: HTMLElement): { vw: number; vh: number; cx: number; cy: number; diag: number } {
+  const vw = Math.max(320, window.innerWidth || 1000);
+  const vh = Math.max(320, window.innerHeight || 1000);
+  const svg = preloader.querySelector<SVGSVGElement>("[data-preloader-svg]");
+  if (svg) {
+    svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+    const masks = svg.querySelectorAll<SVGMaskElement>("mask");
+    masks.forEach((m) => {
+      m.setAttribute("width", String(vw));
+      m.setAttribute("height", String(vh));
+    });
+    const fullRects = svg.querySelectorAll<SVGRectElement>("[data-preloader-fullrect]");
+    fullRects.forEach((r) => {
+      r.setAttribute("width", String(vw));
+      r.setAttribute("height", String(vh));
+    });
+  }
+  return { vw, vh, cx: vw / 2, cy: vh / 2, diag: Math.hypot(vw, vh) };
+}
+
 /**
- * Plays the Google-style stylized aperture zoom-through reveal on any preloader element
- * that follows the `#tp-page-preloader` DOM structure.
+ * Plays the pixel-centered, Monet color-wrapped stylized aperture zoom-through reveal.
  */
 export function runStylizedPortalReveal(
   preloader: HTMLElement,
@@ -123,106 +152,161 @@ export function runStylizedPortalReveal(
     return;
   }
 
-  // Sync the stylized aperture shape with the loader's live morphed polygon path
-  const liveLoaderPath = preloader.querySelector<SVGPathElement>(".tp-loader-path");
-  const cutoutGroup = preloader.querySelector<SVGGElement>("[data-preloader-cutout]");
-  const cutoutPath = preloader.querySelector<SVGPathElement>(".tp-preloader-cutout-path");
-  const rimGroup = preloader.querySelector<SVGGElement>("[data-preloader-rim]");
-  const rimPath = preloader.querySelector<SVGPathElement>(".tp-preloader-rim-path");
-  const containerEl = preloader.querySelector<HTMLElement>("[data-preloader-container]");
-  const labelEl = preloader.querySelector<HTMLElement>("[data-preloader-label]");
-  const loaderEl = preloader.querySelector<HTMLElement>("[data-expressive-loader]");
+  const vp = syncPortalSvgViewport(preloader);
 
+  // Copy live morphed polygon path so the opening stylized gap matches the active shape seamlessly
+  const liveLoaderPath = preloader.querySelector<SVGPathElement>(".tp-loader-path");
   const currentD = liveLoaderPath?.getAttribute("d");
   if (currentD) {
-    cutoutPath?.setAttribute("d", currentD);
-    rimPath?.setAttribute("d", currentD);
+    preloader.querySelectorAll<SVGPathElement>(".tp-preloader-cutout-path, .tp-preloader-rim-path").forEach((el) => {
+      el.setAttribute("d", currentD);
+    });
   }
 
-  let triggeredContentEntrance = false;
+  const cutoutG = preloader.querySelector<SVGGElement>("[data-preloader-cutout]");
+  const shellOuterMaskG = preloader.querySelector<SVGGElement>("[data-preloader-shell-outer-mask]");
+  const ringHoleMaskG = preloader.querySelector<SVGGElement>("[data-preloader-ring-hole-mask]");
+  const haloOuterMaskG = preloader.querySelector<SVGGElement>("[data-preloader-halo-outer-mask]");
+  const haloHoleMaskG = preloader.querySelector<SVGGElement>("[data-preloader-halo-hole-mask]");
+  const rimG = preloader.querySelector<SVGGElement>("[data-preloader-rim]");
 
-  // Critically-damped smooth authoritative pull-in spring (zero jitter, lush Google camera zoom)
-  const portalSpring = new SpringAnimator({
-    initial: 0,
-    config: { stiffness: 170, dampingRatio: 0.96, restDelta: 0.0015, restSpeed: 0.006 },
-    onUpdate: (rawP) => {
-      const p = Math.max(0, Math.min(1, rawP));
-      // Smooth exponential zoom curve: starts deliberately so the stylized central gap is
-      // unmistakably visible inside the expanding container, then accelerates through the camera!
-      const apertureScale = 0.08 + Math.pow(p, 2.05) * 3.35;
-      const apertureRot = p * 26;
-      const apertureTransform = `translate(50 50) rotate(${apertureRot.toFixed(2)}) scale(${apertureScale.toFixed(4)}) translate(-50 -50)`;
+  const shellOuterRect = preloader.querySelector<SVGRectElement>("[data-preloader-shell-outer]");
+  const shellMainRect = preloader.querySelector<SVGRectElement>("[data-preloader-shell-main]");
+  const rimPath = preloader.querySelector<SVGPathElement>(".tp-preloader-rim-path");
+  const auraEl = preloader.querySelector<HTMLElement>("[data-preloader-aura]");
+  const containerEl = preloader.querySelector<HTMLElement>("[data-preloader-container]");
+  const labelEl = preloader.querySelector<HTMLElement>("[data-preloader-label]");
 
-      cutoutGroup?.setAttribute("transform", apertureTransform);
-      rimGroup?.setAttribute("transform", apertureTransform);
+  // Stage 2: Quick tactile anticipation squeeze (120ms) before the camera pull-in explosion
+  if (labelEl) {
+    labelEl.style.transition = "opacity 0.16s ease, transform 0.18s ease";
+    labelEl.style.opacity = "0";
+    labelEl.style.transform = "translate(-50%, 10px)";
+  }
 
-      if (rimPath) {
-        // Rim glows visibly while the stylized container gap opens & expands past the screen
-        const rimAlpha = p < 0.14 ? p / 0.14 : Math.max(0, 1 - Math.max(0, p - 0.55) / 0.4);
-        const rimStroke = Math.max(1.4, 9.5 * (1 - p * 0.72));
-        rimPath.style.opacity = rimAlpha.toFixed(3);
-        rimPath.style.strokeWidth = rimStroke.toFixed(2);
-      }
-
-      // Outer tonal container expands smoothly alongside the opening stylized gap, then dissolves
+  const squeezeSpring = new SpringAnimator({
+    initial: 1,
+    config: { stiffness: 720, dampingRatio: 0.85, restDelta: 0.005, restSpeed: 0.05 },
+    onUpdate: (s) => {
       if (containerEl) {
-        const cScale = 1 + Math.pow(p, 1.5) * 2.4;
-        const cOpacity = Math.max(0, 1 - p * 3.1);
-        containerEl.style.transform = `scale(${cScale.toFixed(4)})`;
-        containerEl.style.opacity = cOpacity.toFixed(3);
-        containerEl.style.borderRadius = `${Math.round(34 + p * 36)}px`;
-      }
-
-      // Inner solid polygon quickly yields to the hollow stylized window in the center
-      if (loaderEl) {
-        const lOpacity = Math.max(0, 1 - p * 5.2);
-        const lScale = 1 - Math.min(0.28, p * 1.1);
-        loaderEl.style.opacity = lOpacity.toFixed(3);
-        loaderEl.style.transform = `scale(${lScale.toFixed(3)})`;
-      }
-
-      if (labelEl) {
-        const lblOp = Math.max(0, 1 - p * 5.5);
-        labelEl.style.opacity = lblOp.toFixed(3);
-        labelEl.style.transform = `translate3d(0, ${(p * 18).toFixed(1)}px, 0)`;
-      }
-
-      // Live page pulls smoothly forward toward the camera (0.92 -> 1.00)
-      if (shellEl) {
-        const pageScale = 0.92 + 0.08 * (1 - Math.pow(1 - p, 2.2));
-        shellEl.style.transform = `scale(${pageScale.toFixed(4)})`;
-        shellEl.style.transformOrigin = "center 42vh";
-      }
-
-      // Fade remaining curtain edge once aperture clears viewport corners
-      if (p > 0.74) {
-        const curtainOp = Math.max(0, 1 - (p - 0.74) / 0.24);
-        preloader.style.opacity = curtainOp.toFixed(3);
-      }
-
-      // Kick off subtle card entrance cascade right as the stylized portal opens wide
-      if (!triggeredContentEntrance && p >= 0.42) {
-        triggeredContentEntrance = true;
-        onRevealed?.();
-      }
-    },
-    onRest: () => {
-      document.documentElement.dataset.pageReady = "true";
-      preloader.dataset.state = "hidden";
-      preloader.style.opacity = "";
-      if (shellEl) {
-        // MUST clear transform completely so native position:sticky works without clipping!
-        shellEl.style.transform = "";
-        shellEl.style.transformOrigin = "";
-      }
-      if (!triggeredContentEntrance) {
-        triggeredContentEntrance = true;
-        onRevealed?.();
+        containerEl.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
       }
     },
   });
+  squeezeSpring.setTarget(0.86);
 
-  portalSpring.setTarget(1);
+  // Stage 3: Start lush Google camera zoom-through after brief 115ms anticipation beat
+  window.setTimeout(() => {
+    squeezeSpring.stop();
+    let triggeredContentEntrance = false;
+    let activeVp = syncPortalSvgViewport(preloader);
+
+    const onResizeDuringReveal = () => {
+      activeVp = syncPortalSvgViewport(preloader);
+    };
+    window.addEventListener("resize", onResizeDuringReveal, { passive: true });
+
+    // Seamless handoff scale matching the squeezed 112px * 0.86 (~96px) squircle container
+    const baseOuterScale = 1.02;
+
+    const portalSpring = new SpringAnimator({
+      initial: 0,
+      config: { stiffness: 128, dampingRatio: 0.94, restDelta: 0.0012, restSpeed: 0.005 },
+      onUpdate: (rawP) => {
+        const p = Math.max(0, Math.min(1, rawP));
+        // Inner gap MUST completely clear all 4 viewport corners even across scalloped valleys
+        const maxGapScale = (activeVp.diag * 1.48) / 80;
+
+        // 1. Inner stylized aperture gap opens deliberately so the hollow center is crystal clear
+        const gapScale = Math.pow(p, 1.92) * maxGapScale;
+        const gapRot = p * 34;
+
+        // 2. Sculpted Monet primary-container shell WRAPS the stylized gap with generous lush thickness!
+        const mainShellScale = baseOuterScale + Math.pow(p, 1.46) * (maxGapScale * 1.46);
+        const mainShellRot = -p * 18;
+
+        // 3. Outermost secondary-container Monet halo ring wraps outside mainShell for Google Labs depth
+        const haloOuterScale = mainShellScale * (1.24 + (1 - p) * 0.16);
+
+        const gapTf = buildCenteredSvgTransform(activeVp.cx, activeVp.cy, gapScale, gapRot);
+        const mainTf = buildCenteredSvgTransform(activeVp.cx, activeVp.cy, mainShellScale, mainShellRot);
+        const haloTf = buildCenteredSvgTransform(activeVp.cx, activeVp.cy, haloOuterScale, mainShellRot * 0.6);
+
+        cutoutG?.setAttribute("transform", gapTf);
+        ringHoleMaskG?.setAttribute("transform", gapTf);
+        rimG?.setAttribute("transform", gapTf);
+
+        shellOuterMaskG?.setAttribute("transform", mainTf);
+        haloHoleMaskG?.setAttribute("transform", mainTf);
+        haloOuterMaskG?.setAttribute("transform", haloTf);
+
+        // Reveal the layered Monet color-wrapped rings seamlessly as the HTML squircle hands off
+        const ringFadeIn = Math.min(1, p / 0.065);
+        const ringFadeOut = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
+        const ringAlpha = ringFadeIn * ringFadeOut;
+
+        if (shellMainRect) shellMainRect.style.opacity = ringAlpha.toFixed(3);
+        if (shellOuterRect) shellOuterRect.style.opacity = (ringAlpha * 0.74).toFixed(3);
+        if (rimPath) {
+          rimPath.style.opacity = (ringAlpha * 0.86).toFixed(3);
+          rimPath.style.strokeWidth = `${Math.max(1.5, 3.5 - p * 1.5).toFixed(2)}`;
+        }
+
+        // Seamless handoff: HTML squircle tracks the SVG outer shell scale while crossfading out
+        if (containerEl) {
+          const handoffOp = Math.max(0, 1 - p * 8.5);
+          const handoffScale = 0.86 + p * 1.35;
+          containerEl.style.opacity = handoffOp.toFixed(3);
+          containerEl.style.transform = `translate(-50%, -50%) scale(${handoffScale.toFixed(4)})`;
+        }
+        if (auraEl) {
+          auraEl.style.opacity = Math.max(0, 0.75 - p * 2.4).toFixed(3);
+        }
+
+        // Live page pulls smoothly toward the viewer (Google camera zoom-in: 0.88 -> 1.00)
+        if (shellEl) {
+          const pageEase = 1 - Math.pow(1 - p, 2.6);
+          const pageScale = 0.88 + 0.12 * pageEase;
+          shellEl.style.transform = `scale(${pageScale.toFixed(4)})`;
+          shellEl.style.transformOrigin = "50% 50vh";
+        }
+
+        // Clean final fade of any remaining corner curtain once aperture clears viewport
+        if (p > 0.82) {
+          preloader.style.opacity = Math.max(0, 1 - (p - 0.82) / 0.18).toFixed(3);
+        }
+
+        if (!triggeredContentEntrance && p >= 0.45) {
+          triggeredContentEntrance = true;
+          onRevealed?.();
+        }
+      },
+      onRest: () => {
+        window.removeEventListener("resize", onResizeDuringReveal);
+        document.documentElement.dataset.pageReady = "true";
+        preloader.dataset.state = "hidden";
+        preloader.style.opacity = "";
+        if (containerEl) {
+          containerEl.style.opacity = "";
+          containerEl.style.transform = "";
+        }
+        if (auraEl) {
+          auraEl.style.opacity = "";
+        }
+        if (shellEl) {
+          // Clear transform completely so native position:sticky works cleanly!
+          shellEl.style.transform = "";
+          shellEl.style.transformOrigin = "";
+        }
+        if (!triggeredContentEntrance) {
+          triggeredContentEntrance = true;
+          onRevealed?.();
+        }
+      },
+    });
+
+    portalSpring.setTarget(1);
+  }, 115);
 }
 
 export function coordinatePagePreloader(options: {
@@ -238,6 +322,9 @@ export function coordinatePagePreloader(options: {
     return;
   }
 
+  // Sync pixel viewBox immediately on boot so gradients & center math match viewport 1:1
+  syncPortalSvgViewport(preloader);
+
   const resourcesReady = Promise.all([
     waitForWindowLoad(),
     waitForFonts(),
@@ -249,7 +336,7 @@ export function coordinatePagePreloader(options: {
     window.setTimeout(resolve, MAX_PRELOADER_WAIT_MS);
   });
 
-  // Always wait for BOTH (resources OR safetyCap) AND minimum normal-speed animation cadence!
+  // Always honor BOTH resource completion AND minimum normal-speed playback cadence!
   void Promise.all([
     Promise.race([resourcesReady, safetyCap]),
     waitForMinNormalPlay(),

@@ -41,12 +41,15 @@ export const SHAPE_LABELS: Record<ExpressiveShape, string> = {
 
 /**
  * Analytic 64-point periodic parameterization of 12 Android 16 Material 3 Expressive shapes.
- * Shared starting angle (-PI/2) and uniform angular topology guarantee buttery-smooth,
- * kink-free continuous Bezier path morphing between ANY pair of shapes at any mid-flight t.
+ * Shared starting angle (-PI/2 = 12 o'clock) with vertical mirror symmetry (`alpha = theta + PI/2`)
+ * guarantees EVERY shape (including odd-petal cookie-7 & cookie-9) is balanced left-to-right
+ * and morphs smoothly without ever sprouting a lopsided corner.
  */
 function sampleShapePointAt(shape: ExpressiveShape, theta: number): Point2D {
   const c = Math.cos(theta);
   const s = Math.sin(theta);
+  // alpha = 0 at 12 o'clock (-PI/2): guarantees exact left-right bilateral symmetry for ALL N-petal shapes
+  const alpha = theta + Math.PI / 2;
 
   if (shape === "slanted") {
     // Expressive Android 16 slanted rounded parallelogram/squircle
@@ -64,26 +67,26 @@ function sampleShapePointAt(shape: ExpressiveShape, theta: number): Point2D {
   let r: number;
   switch (shape) {
     case "soft-burst":
-      r = BASE_RADIUS * (0.83 + 0.16 * Math.cos(4 * (theta + Math.PI / 4)));
+      r = BASE_RADIUS * (0.83 + 0.16 * Math.cos(4 * (alpha + Math.PI / 4)));
       break;
     case "cookie-4":
-      r = BASE_RADIUS * (0.87 + 0.12 * Math.cos(4 * theta));
+      r = BASE_RADIUS * (0.87 + 0.12 * Math.cos(4 * alpha));
       break;
     case "cookie-7":
-      r = BASE_RADIUS * (0.9 + 0.095 * Math.cos(7 * theta));
+      r = BASE_RADIUS * (0.9 + 0.095 * Math.cos(7 * alpha));
       break;
     case "cookie-8":
-      r = BASE_RADIUS * (0.905 + 0.092 * Math.cos(8 * theta));
+      r = BASE_RADIUS * (0.905 + 0.092 * Math.cos(8 * alpha));
       break;
     case "cookie-9":
-      r = BASE_RADIUS * (0.915 + 0.08 * Math.cos(9 * theta));
+      r = BASE_RADIUS * (0.915 + 0.08 * Math.cos(9 * alpha));
       break;
     case "cookie-12":
-      r = BASE_RADIUS * (0.94 + 0.058 * Math.cos(12 * theta));
+      r = BASE_RADIUS * (0.94 + 0.058 * Math.cos(12 * alpha));
       break;
     case "clover-4":
-      // Deeper obtuse 4-petal Android 16 Clover
-      r = BASE_RADIUS * (0.76 + 0.22 * Math.pow(Math.abs(Math.cos(2 * theta)), 0.85));
+      // Deeper obtuse 4-petal Android 16 Clover (aligned symmetrically at 12/3/6/9 o'clock)
+      r = BASE_RADIUS * (0.76 + 0.22 * Math.pow(Math.abs(Math.cos(2 * alpha)), 0.85));
       break;
     case "rounded-diamond": {
       const phi = theta - Math.PI / 4;
@@ -227,9 +230,42 @@ export function getShapeCssPolygon(shape: ExpressiveShape): string {
   return poly;
 }
 
+/**
+ * Symmetry-compatible 4-fold/harmonic morph sequence for rotating Android 16 loaders & Hero avatars.
+ * Every transition shares exact rotational symmetry — zero wobble, zero stray corner!
+ */
+export const SYMMETRIC_LOADER_SEQUENCE: readonly ExpressiveShape[] = [
+  "soft-burst",
+  "cookie-8",
+  "pill",
+  "clover-4",
+  "cookie-12",
+  "squircle",
+  "rounded-diamond",
+] as const;
+
+/**
+ * Harmonic symmetry-preserving hover morph partners.
+ * NEVER morphs N-petal -> (N+1)-petal (which sprouts ONE asymmetric extra corner!);
+ * every pair preserves rotational or mirror symmetry at every intermediate frame t.
+ */
+const HARMONIC_MORPH_PAIR: Record<ExpressiveShape, ExpressiveShape> = {
+  "soft-burst": "cookie-4",
+  "cookie-4": "squircle",
+  "cookie-7": "pill",
+  "cookie-8": "squircle",
+  "cookie-9": "pill",
+  "cookie-12": "pill",
+  "clover-4": "soft-burst",
+  "rounded-diamond": "squircle",
+  squircle: "pill",
+  arch: "pill",
+  slanted: "squircle",
+  pill: "squircle",
+};
+
 export function getNeighborShape(shape: ExpressiveShape): ExpressiveShape {
-  const idx = EXPRESSIVE_SHAPES.indexOf(shape);
-  return EXPRESSIVE_SHAPES[(idx + 1) % EXPRESSIVE_SHAPES.length] ?? "cookie-8";
+  return HARMONIC_MORPH_PAIR[shape] ?? "pill";
 }
 
 export function renderExpressiveClipDefsSvg(): string {

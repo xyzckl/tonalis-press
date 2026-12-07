@@ -39,6 +39,7 @@ import {
   mountSegmentedControls,
   mountSpringPhaseLab,
   mountSurfaceSheen,
+  mountTimelineInteractions,
   mountTimelineMotion,
   mountTocScrollspy,
   mountTopbarScrollState,
@@ -99,6 +100,7 @@ function bootPublicRuntime(): void {
   mountHeroPolygons(document);
   mountIconTrays(document);
   mountSpringPhaseLab(document);
+  mountTimelineInteractions(document);
   mountLightbox();
 
   coordinatePagePreloader({

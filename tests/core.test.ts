@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Hct, argbFromHex } from "@material/material-color-utilities";
 import {
   extractCandidateSeedsFromRgba,
   generateMd3Tokens,
@@ -9,6 +10,8 @@ import {
 } from "../src/shared/monet";
 import {
   EXPRESSIVE_SHAPES,
+  SYMMETRIC_LOADER_SEQUENCE,
+  getNeighborShape,
   getShapeClipPath,
   getShapePath,
   getShapePoints,
@@ -155,6 +158,27 @@ describe("Expressive SVG Polygon Library", () => {
     expect(mid.length).toBe(a.length);
     const d = pointsToSvgPath(mid, 1);
     expect(d).not.toContain("NaN");
+  });
+
+  it("guarantees exact bilateral symmetry and zero asymmetric extra corners during hover morphs", () => {
+    const mirrorShapes = EXPRESSIVE_SHAPES.filter((s) => s !== "slanted");
+    for (const shape of mirrorShapes) {
+      const pts = getShapePoints(shape);
+      const partnerPts = getShapePoints(getNeighborShape(shape));
+      const mid = interpolateShapePoints(pts, partnerPts, 0.5);
+      const n = mid.length;
+      for (let i = 1; i < n / 2; i++) {
+        const left = mid[i]!;
+        const right = mid[n - i]!;
+        expect(Math.abs(left.x + right.x - 100)).toBeLessThan(0.02);
+        expect(Math.abs(left.y - right.y)).toBeLessThan(0.02);
+      }
+    }
+    // Rotating loader sequence must strictly use 4-fold+ symmetric shapes (never arch/slanted/odd petals)
+    expect(SYMMETRIC_LOADER_SEQUENCE).not.toContain("arch");
+    expect(SYMMETRIC_LOADER_SEQUENCE).not.toContain("slanted");
+    expect(SYMMETRIC_LOADER_SEQUENCE).not.toContain("cookie-7");
+    expect(SYMMETRIC_LOADER_SEQUENCE).not.toContain("cookie-9");
   });
 });
 
@@ -767,7 +791,10 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(fusedHtml).toContain('id="tp-fab-top"');
     expect(fusedHtml).toContain('id="tp-page-preloader"');
     expect(fusedHtml).toContain('id="tp-preloader-aperture-mask"');
+    expect(fusedHtml).toContain('id="tp-preloader-ring-mask"');
+    expect(fusedHtml).toContain('maskUnits="userSpaceOnUse"');
     expect(fusedHtml).toContain("data-preloader-cutout");
+    expect(fusedHtml).toContain("data-preloader-shell-main");
     expect(fusedHtml).toContain("data-preloader-rim");
     expect(fusedHtml).toContain("data-preloader-container");
     expect(fusedHtml).toContain('data-expressive-loader');
@@ -794,5 +821,56 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(noSidebarHtml).toContain('data-has-right="false"');
     expect(noSidebarHtml).toContain('class="tp-toc-aside"');
     expect(noSidebarHtml).toContain("fonts.googleapis.com");
+  });
+
+  it("extracts true dominant wallpaper hue across the full 360° wheel and preserves primary hue in 2025 Expressive scheme", () => {
+    const cases: Array<{ name: string; rgb: [number, number, number]; accentRgb: [number, number, number] }> = [
+      { name: "crimson-red", rgb: [216, 54, 72], accentRgb: [230, 225, 60] },
+      { name: "sakura-pink", rgb: [240, 146, 178], accentRgb: [80, 210, 120] },
+      { name: "sunset-orange", rgb: [235, 114, 48], accentRgb: [140, 80, 240] },
+      { name: "ocean-cyan", rgb: [24, 168, 198], accentRgb: [235, 210, 50] },
+      { name: "cobalt-blue", rgb: [42, 108, 226], accentRgb: [245, 220, 45] },
+      { name: "forest-emerald", rgb: [34, 158, 104], accentRgb: [220, 60, 220] },
+    ];
+
+    for (const tc of cases) {
+      // Build 32x32 synthetic wallpaper: 60% dominant wallpaper theme, 32% neutral off-white/slate backdrop, 8% tiny bright outlier accent
+      const w = 32;
+      const h = 32;
+      const rgba = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) {
+        const off = i * 4;
+        if (i < w * h * 0.6) {
+          rgba[off] = tc.rgb[0];
+          rgba[off + 1] = tc.rgb[1];
+          rgba[off + 2] = tc.rgb[2];
+        } else if (i < w * h * 0.92) {
+          rgba[off] = 242;
+          rgba[off + 1] = 244;
+          rgba[off + 2] = 248;
+        } else {
+          rgba[off] = tc.accentRgb[0];
+          rgba[off + 1] = tc.accentRgb[1];
+          rgba[off + 2] = tc.accentRgb[2];
+        }
+        rgba[off + 3] = 255;
+      }
+
+      const [seed] = extractCandidateSeedsFromRgba(rgba, 4, "#4f639a", w, h);
+      expect(seed).toBeTruthy();
+
+      const expectedHue = Hct.fromInt(
+        ((255 << 24) | (tc.rgb[0] << 16) | (tc.rgb[1] << 8) | tc.rgb[2]) >>> 0,
+      ).hue;
+      const seedHue = Hct.fromInt(argbFromHex(seed!)).hue;
+      const seedDiff = Math.min(Math.abs(expectedHue - seedHue), 360 - Math.abs(expectedHue - seedHue));
+      expect(seedDiff, `${tc.name} extracted seed hue should match wallpaper`).toBeLessThan(18);
+
+      // Verify 2025 SchemeExpressive keeps primary locked to the true wallpaper hue (0° hijack!)
+      const tokens = generateMd3Tokens(seed!, "expressive", false, 0);
+      const primaryHue = Hct.fromInt(argbFromHex(tokens["--md-sys-color-primary"]!)).hue;
+      const primaryDiff = Math.min(Math.abs(expectedHue - primaryHue), 360 - Math.abs(expectedHue - primaryHue));
+      expect(primaryDiff, `${tc.name} expressive primary hue must stay faithful to wallpaper`).toBeLessThan(18);
+    }
   });
 });

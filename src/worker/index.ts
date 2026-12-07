@@ -310,11 +310,19 @@ async function renderConfiguredErrorResponse(
 // 1. Static Assets Passthrough (/assets/*)
 // =========================================================================
 app.get("/assets/*", async (c) => {
-  const res = await c.env.ASSETS.fetch(c.req.raw);
+  // Strip cache-busting query params so ASSETS lookup always matches exact static path
+  const cleanUrl = new URL(c.req.url);
+  cleanUrl.search = "";
+  const res = await c.env.ASSETS.fetch(new Request(cleanUrl.toString(), c.req.raw));
   const headers = new Headers(res.headers);
   headers.set("X-Content-Type-Options", "nosniff");
-  if (!headers.has("Cache-Control")) {
-    headers.set("Cache-Control", "public, max-age=3600");
+  if (!res.ok) {
+    // NEVER allow browsers or edge proxies to cache transient 404/5xx asset responses!
+    headers.set("Cache-Control", "no-store");
+  } else if (c.req.path === "/assets/public.css" || c.req.path === "/assets/public.js") {
+    headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+  } else if (!headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
   }
   return new Response(res.body, { status: res.status, headers });
 });

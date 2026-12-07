@@ -125,8 +125,12 @@
 }
 
 .tp-topbar[data-scrolled="true"] {
-  border-color: rgba(var(--md-sys-color-outline-rgb), 0.45);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.1);
+  border-color: rgba(var(--md-sys-color-outline-rgb), 0.5);
+  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.12);
+}
+
+.tp-topbar[data-scrolled="true"] .tp-topbar-glass {
+  background-color: rgba(var(--md-sys-color-surface-container-high-rgb, var(--md-sys-color-surface-container-rgb)), min(0.96, calc(var(--tp-surface-opacity) + 0.05)));
 }
 
 /* Single-layer frosted glass surface strictly on inner absolute element */
@@ -137,6 +141,7 @@
   background-color: rgba(var(--md-sys-color-surface-container-rgb), var(--tp-surface-opacity));
   backdrop-filter: blur(var(--tp-glass-blur));
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));
+  transition: background-color 0.25s ease;
 }
 
 .tp-topbar-bar {
@@ -326,7 +331,16 @@
   cursor: pointer;
   overflow: hidden;
   flex-shrink: 0;
-  transform: scale(var(--tp-press-scale, 1));
+  transform: translate3d(0, var(--tp-hover-y, 0px), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
+  will-change: transform;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+@media (hover: hover) {
+  .tp-icon-btn:hover {
+    border-color: rgba(var(--md-sys-color-primary-rgb), 0.45);
+  }
 }
 
 .tp-icon-btn--sm {
@@ -491,6 +505,15 @@
   border-radius: var(--tp-radius-sm);
   background-color: var(--md-sys-color-surface-container);
   border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.42);
+  transform: translate3d(0, var(--tp-hover-y, 0px), 0) scale(var(--tp-hover-scale, 1));
+  will-change: transform;
+  transition: border-color 0.22s ease;
+}
+
+@media (hover: hover) {
+  .tp-widget-stat:hover {
+    border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+  }
 }
 
 .tp-widget-stat-val {
@@ -545,7 +568,16 @@
   gap: 10px;
   min-width: 0;
   overflow: hidden;
-  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0);
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(var(--tp-hover-scale, 1));
+  will-change: transform;
+  transition: border-color 0.22s ease;
+}
+
+@media (hover: hover) {
+  .tp-widget-card:hover {
+    border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+  }
 }
 
 .tp-widget-card--announcement {
@@ -625,7 +657,9 @@
   text-decoration: none;
   font-size: 0.88rem;
   font-weight: 550;
-  transform: scale(var(--tp-press-scale, 1));
+  transform: translate3d(var(--tp-hover-x, 0px), 0, 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
+  will-change: transform;
   transition: background-color 0.18s ease, color 0.18s ease;
 }
 
@@ -747,15 +781,15 @@
   }
 }
 
-/* Floating Back-to-Top MD3 Expressive FAB */
+/* Floating Back-to-Top MD3 Expressive FAB (Dual-Spring Entrance/Exit + Corner Morph) */
 .tp-fab-top {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
   bottom: calc(20px + env(safe-area-inset-bottom));
   z-index: 45;
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
   border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
   background-color: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
@@ -765,22 +799,33 @@
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(0, 18px, 0) scale(0.84);
-  transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0, 0, 1);
+  transform: translate3d(0, var(--tp-fab-y, 22px), 0) scale(calc(var(--tp-fab-scale, 0.78) * var(--tp-press-scale, 1)));
+  will-change: transform, opacity;
+  transition: border-radius 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
+}
+
+.tp-fab-top svg {
+  will-change: transform;
 }
 
 .tp-fab-top[data-visible="true"] {
-  opacity: 1;
   pointer-events: auto;
-  transform: translate3d(0, 0, 0) scale(var(--tp-press-scale, 1));
+}
+
+@media (hover: hover) {
+  .tp-fab-top[data-visible="true"]:hover {
+    border-radius: 26px;
+    border-color: rgba(var(--md-sys-color-primary-rgb), 0.45);
+  }
 }
 
 /* ==========================================================================
- * Google-Style Expressive Portal Zoom-Through Page Preloader
- * - Plays through at natural unhurried speed even on cached / instant reloads
- * - Opens a stylized MD3 polygon gap right in the center, framed by an expanding
- *   tonal container shell while pulling the live page toward the camera
- * - Fully unmounted (display: none) once cleared for Safari 26 Liquid Glass compliance
+ * Google Material 3 Expressive Contained Loader & Stylized Portal Zoom-Through
+ * - Pixel-exact (50vw, 50vh) centering (label decoupled so zero upward offset!)
+ * - Rich Monet tonal color wrapping: surface backdrop + primary/tertiary aura +
+ *   sculptural primary-container shell + expanding stylized aperture frame
+ * - Guaranteed natural morph cadence even on cached/instant reloads
+ * - Unmounted (display: none) on settle for Safari 26 Liquid Glass compliance
  * ========================================================================== */
 @keyframes tp-preloader-fallback-spin {
   from {
@@ -791,14 +836,22 @@
   }
 }
 
+@keyframes tp-preloader-aura-breathe {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.94);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.96;
+  }
+}
+
 .tp-page-preloader {
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   pointer-events: auto;
   will-change: opacity;
@@ -822,82 +875,149 @@
   pointer-events: none;
 }
 
+/* Pure Monet SVG Gradient Stops (ZERO hardcoded #hex) */
+.tp-grad-bg-a {
+  stop-color: var(--md-sys-color-surface-container-low);
+}
+
+.tp-grad-bg-b {
+  stop-color: var(--md-sys-color-surface);
+}
+
+.tp-grad-ring-a {
+  stop-color: var(--md-sys-color-primary-container);
+}
+
+.tp-grad-ring-b {
+  stop-color: var(--md-sys-color-tertiary-container);
+}
+
+.tp-grad-halo-a {
+  stop-color: var(--md-sys-color-secondary-container);
+}
+
+.tp-grad-halo-b {
+  stop-color: var(--md-sys-color-primary-container);
+}
+
 .tp-preloader-curtain-rect {
-  fill: var(--md-sys-color-surface);
+  fill: url(#tp-preloader-bg-grad);
 }
 
-.tp-preloader-curtain-ambient {
-  fill: rgba(var(--md-sys-color-primary-container-rgb), 0.28);
+.tp-preloader-curtain-glow {
+  fill: url(#tp-preloader-ambient-grad);
+  opacity: 0.58;
 }
 
-.tp-preloader-cutout-group,
-.tp-preloader-rim-group {
-  transform-box: view-box;
-  transform-origin: 50px 50px;
-  will-change: transform;
+/* Thick Color-Wrapped Expanding Stylized Container Shell (Outer Smooth -> Inner Stylized Gap) */
+.tp-preloader-shell-outer {
+  fill: url(#tp-preloader-halo-grad);
+  opacity: 0;
+  will-change: opacity;
+}
+
+.tp-preloader-shell-main {
+  fill: url(#tp-preloader-ring-grad);
+  opacity: 0;
+  will-change: opacity;
 }
 
 .tp-preloader-rim-path {
   fill: none;
-  stroke: var(--md-sys-color-primary-container);
-  stroke-width: 7;
+  stroke: var(--md-sys-color-on-primary-container);
+  stroke-width: 2.5;
   stroke-linejoin: round;
   opacity: 0;
-  will-change: opacity, stroke-width;
+  will-change: opacity;
 }
 
-.tp-preloader-core {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 24px;
+/* Soft Monet Ambient Aura Locked to Exact (50vw, 50vh) */
+.tp-preloader-aura {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle,
+    rgba(var(--md-sys-color-primary-container-rgb), 0.52) 0%,
+    rgba(var(--md-sys-color-tertiary-container-rgb), 0.28) 50%,
+    transparent 74%
+  );
+  filter: blur(22px);
+  pointer-events: none;
+  z-index: 1;
+  animation: tp-preloader-aura-breathe 2.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
+/* M3 Expressive Contained Loading Indicator (Dead-Center at 50vw, 50vh, AAA Contrast!) */
 .tp-preloader-container {
-  width: 104px;
-  height: 104px;
-  border-radius: 34px;
-  background-color: var(--md-sys-color-surface-container-high);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.48);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.08);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 112px;
+  height: 112px;
+  border-radius: 36px;
+  transform: translate(-50%, -50%);
+  background-color: var(--md-sys-color-primary-container);
+  border: 1.5px solid rgba(var(--md-sys-color-on-primary-container-rgb), 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--md-sys-color-on-primary-container-rgb), 0.14),
+    0 0 0 10px rgba(var(--md-sys-color-primary-container-rgb), 0.22);
   display: grid;
   place-items: center;
   will-change: transform, opacity, border-radius;
 }
 
-.tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
-  animation: tp-preloader-fallback-spin 4.2s linear infinite;
+.tp-preloader-container .tp-expressive-loader {
+  width: 64px;
+  height: 64px;
 }
 
+.tp-preloader-container .tp-loader-svg {
+  fill: var(--md-sys-color-on-primary-container);
+}
+
+.tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
+  animation: tp-preloader-fallback-spin 3.8s linear infinite;
+}
+
+/* Decoupled Status Pill Positioned Below Center — NEVER Offsets the Center Container! */
 .tp-page-preloader-label {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 92px);
+  z-index: 2;
   margin: 0;
-  padding: 5px 14px;
+  transform: translateX(-50%);
+  padding: 6px 16px;
   border-radius: var(--tp-radius-pill);
-  background-color: var(--md-sys-color-surface-container);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.42);
-  font-size: 0.84rem;
-  font-weight: 600;
+  background-color: var(--md-sys-color-surface-container-high);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.5);
+  font-size: 0.82rem;
+  font-weight: 650;
   color: var(--md-sys-color-on-surface-variant);
-  letter-spacing: 0.015em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   will-change: transform, opacity;
 }
 
-/* Live page sits subtly recessed behind the curtain so the moment the stylized
- * central aperture opens, it smoothly zooms forward toward the viewer (Google pull-in).
- * Once settled (data-page-ready="true"), NO transform remains so position:sticky works natively!
+/* Live page sits gently recessed at exact viewport center so opening the central
+ * stylized aperture creates an authentic Google camera zoom-in pull-through.
+ * Cleared completely upon settle so native position:sticky works flawlessly!
  */
 html[data-page-ready="false"] .tp-page-shell {
-  transform: scale(0.92);
-  transform-origin: center 42vh;
+  transform: scale(0.88);
+  transform-origin: 50% 50vh;
   will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tp-preloader-aura,
   .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
     animation: none;
   }
@@ -1081,7 +1201,9 @@ html[data-page-ready="false"] .tp-page-shell {
   font-weight: 600;
   font-size: 0.8rem;
   cursor: pointer;
-  transform: scale(var(--tp-press-scale, 1));
+  transform: translate3d(0, var(--tp-hover-y, 0px), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
+  will-change: transform;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 

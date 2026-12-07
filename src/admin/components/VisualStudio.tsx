@@ -89,7 +89,7 @@ export function VisualStudio({
       });
 
       const canvas = document.createElement("canvas");
-      const maxDim = 96;
+      const maxDim = 128;
       const ratio = Math.min(maxDim / (img.naturalWidth || maxDim), maxDim / (img.naturalHeight || maxDim), 1);
       canvas.width = Math.max(16, Math.round((img.naturalWidth || maxDim) * ratio));
       canvas.height = Math.max(16, Math.round((img.naturalHeight || maxDim) * ratio));
@@ -98,7 +98,13 @@ export function VisualStudio({
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 
-      const candidates = extractCandidateSeedsFromRgba(data, 4, theme.seedColor);
+      const candidates = extractCandidateSeedsFromRgba(
+        data,
+        4,
+        theme.seedColor,
+        canvas.width,
+        canvas.height,
+      );
       const best = candidates[0] || theme.seedColor;
       patchTheme({ candidateSeeds: candidates, seedColor: best });
       onToast(`已通过官方 Monet 算法提取 ${candidates.length} 个候选种子色`);

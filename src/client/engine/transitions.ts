@@ -181,13 +181,26 @@ export function mountLightbox(): () => void {
     closeBtn.focus();
   };
 
+  const imgFadeSpring = new SpringAnimator({
+    initial: 1,
+    config: SPRING_PRESETS.effectsDefault,
+    onUpdate: (op) => {
+      imgEl.style.opacity = Math.max(0, Math.min(1, op)).toFixed(3);
+    },
+    onRest: (op) => {
+      if (op >= 0.99) imgEl.style.opacity = "";
+    },
+  });
+
   const stepGallery = (delta: -1 | 1) => {
     if (!isOpen || galleryTriggers.length <= 1) return;
     triggerHaptic("tap");
     const nextIdx = (galleryIndex + delta + galleryTriggers.length) % galleryTriggers.length;
     showTriggerAt(nextIdx, false);
-    dragSpring.setImmediate(delta * 24, 0);
+    dragSpring.setImmediate(delta * 38, 0);
     dragSpring.setTarget(0, 0);
+    imgFadeSpring.setImmediate(0.35);
+    imgFadeSpring.setTarget(1);
   };
 
   const closeLightbox = () => {
@@ -307,6 +320,7 @@ export function mountLightbox(): () => void {
     window.removeEventListener("keydown", onKeyDown);
     flipSpring.stop();
     dragSpring.stop();
+    imgFadeSpring.stop();
   };
 }
 

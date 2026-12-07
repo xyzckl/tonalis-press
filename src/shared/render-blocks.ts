@@ -400,7 +400,8 @@ function renderChangelogBlock(block: ChangelogBlock): string {
       return [
         `<li class="tp-timeline-item" data-timeline-entry data-timeline-index="${idx}">`,
         `<div class="tp-timeline-rail" aria-hidden="true"><span class="tp-timeline-line" data-timeline-line></span><span class="tp-timeline-dot tp-dot--${item.level}" data-timeline-dot></span></div>`,
-        `<div class="tp-timeline-card tp-tone--${item.level}" data-timeline-card>`,
+        `<div class="tp-timeline-card tp-tone--${item.level} tp-press-morph tp-ripple-host" data-timeline-card tabindex="0" data-haptic="tap">`,
+        `<span class="tp-timeline-active-bar" aria-hidden="true"></span>`,
         `<div class="tp-timeline-meta">`,
         `<time class="tp-timeline-date tp-mono" datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time>`,
         item.badge ? `<span class="tp-chip ${chipClass}">${escapeHtml(item.badge)}</span>` : "",

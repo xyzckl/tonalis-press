@@ -8,7 +8,7 @@
  */
 import type { ExpressiveShape } from "../../shared/types";
 import {
-  EXPRESSIVE_SHAPES,
+  SYMMETRIC_LOADER_SEQUENCE,
   getNeighborShape,
   getShapePoints,
   interpolateShapePoints,
@@ -17,14 +17,7 @@ import {
 import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "./spring";
 import { triggerHaptic } from "./haptics";
 
-const LOADER_SEQUENCE: ExpressiveShape[] = [
-  "soft-burst",
-  "cookie-8",
-  "cookie-12",
-  "rounded-diamond",
-  "arch",
-  "squircle",
-];
+const LOADER_SEQUENCE = SYMMETRIC_LOADER_SEQUENCE;
 
 export function mountExpressiveLoaders(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
@@ -47,12 +40,12 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
       preloaderHost.dataset.jsMorph = "true";
     }
 
-    // Expressive Spatial Spring for shape morphing (slight elastic overshoot!)
+    // Expressive Spatial Spring for shape morphing (gentle bounded overshoot, zero kink!)
     const morphSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 520, dampingRatio: 0.72, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 420, dampingRatio: 0.66, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const clamped = Math.max(-0.18, Math.min(1.18, t));
+        const clamped = Math.max(-0.08, Math.min(1.08, t));
         const blended = interpolateShapePoints(fromPoints, toPoints, clamped);
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
@@ -131,9 +124,12 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
     if (!svg || !pathEl) return;
 
     const initialShape = (host.dataset.polyShape as ExpressiveShape) || "cookie-8";
-    let baseIdx = Math.max(0, EXPRESSIVE_SHAPES.indexOf(initialShape));
-    let fromPoints = getShapePoints(EXPRESSIVE_SHAPES[baseIdx]!);
-    let toPoints = getShapePoints(getNeighborShape(EXPRESSIVE_SHAPES[baseIdx]!));
+    const heroCycle: ExpressiveShape[] = SYMMETRIC_LOADER_SEQUENCE.includes(initialShape)
+      ? [...SYMMETRIC_LOADER_SEQUENCE]
+      : [initialShape, ...SYMMETRIC_LOADER_SEQUENCE];
+    let baseIdx = Math.max(0, heroCycle.indexOf(initialShape));
+    let fromPoints = getShapePoints(heroCycle[baseIdx]!);
+    let toPoints = getShapePoints(getNeighborShape(heroCycle[baseIdx]!));
 
     let angleDeg = 0;
     const speedSpring = new SpringAnimator({
@@ -148,9 +144,9 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
 
     const morphSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 420, dampingRatio: 0.88, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 360, dampingRatio: 0.64, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(fromPoints, toPoints, Math.max(0, Math.min(1, t)));
+        const blended = interpolateShapePoints(fromPoints, toPoints, Math.max(-0.08, Math.min(1.08, t)));
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
@@ -162,8 +158,8 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
     });
 
     const onEnter = () => {
-      speedSpring.setTarget(10);
-      scaleSpring.setTarget(1.04);
+      speedSpring.setTarget(14);
+      scaleSpring.setTarget(1.075);
       morphSpring.setTarget(1);
     };
     const onLeave = () => {
@@ -171,7 +167,7 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
       scaleSpring.setTarget(1);
       morphSpring.setTarget(0);
     };
-    // Playful tap-to-cycle shape on mobile/desktop click with rotational velocity kick
+    // Playful tap-to-cycle strictly through 4-fold symmetric shapes (zero lopsided wobble!)
     const onClick = () => {
       triggerHaptic("tap");
       const snapshot = interpolateShapePoints(
@@ -179,13 +175,13 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
         toPoints,
         Math.max(0, Math.min(1, morphSpring.position)),
       );
-      baseIdx = (baseIdx + 1) % EXPRESSIVE_SHAPES.length;
+      baseIdx = (baseIdx + 1) % heroCycle.length;
       fromPoints = snapshot;
-      toPoints = getShapePoints(EXPRESSIVE_SHAPES[baseIdx]!);
+      toPoints = getShapePoints(heroCycle[baseIdx]!);
       morphSpring.position = 0;
       morphSpring.setTarget(1);
-      speedSpring.setTarget(8);
-      scaleSpring.setTarget(1);
+      speedSpring.setTarget(9);
+      scaleSpring.setTarget(1.04, 1.4);
     };
 
     host.style.cursor = "pointer";
@@ -226,35 +222,47 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
 
     const rotateSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 420, dampingRatio: 0.9, restDelta: 0.01, restSpeed: 0.05 },
+      config: { stiffness: 320, dampingRatio: 0.58, restDelta: 0.01, restSpeed: 0.05 },
       onUpdate: (deg) => {
-        const scale = 1 + Math.abs(deg) * 0.0042;
+        const scale = 1 + Math.min(0.14, Math.abs(deg) * 0.0062);
         svg.style.transform = `rotate(${deg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
       },
     });
 
     const morphSpring = new SpringAnimator({
       initial: 0,
-      config: { stiffness: 360, dampingRatio: 0.9, restDelta: 0.001, restSpeed: 0.01 },
+      config: { stiffness: 340, dampingRatio: 0.64, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(basePoints, targetPoints, Math.max(0, Math.min(1, t)));
+        const blended = interpolateShapePoints(basePoints, targetPoints, Math.max(-0.08, Math.min(1.08, t)));
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
 
+    const isLabShapeCard = tray.classList.contains("tp-lab-shape-card");
     const activate = () => {
-      rotateSpring.setTarget(12);
+      rotateSpring.setTarget(16);
       morphSpring.setTarget(1);
     };
     const deactivate = () => {
       rotateSpring.setTarget(0);
       morphSpring.setTarget(0);
     };
+    const onLabTap = () => {
+      if (!isLabShapeCard) return;
+      triggerHaptic("tap");
+      // Joyful continuous elastic spin & morph toggle on tap (works smoothly on mobile & desktop!)
+      const nextTarget = morphSpring.target > 0.5 ? 0 : 1;
+      rotateSpring.setTarget(nextTarget > 0.5 ? 20 : 0, 420);
+      morphSpring.setTarget(nextTarget);
+    };
 
     cardHost.addEventListener("pointerenter", activate);
     cardHost.addEventListener("pointerleave", deactivate);
     cardHost.addEventListener("focusin", activate);
     cardHost.addEventListener("focusout", deactivate);
+    if (isLabShapeCard) {
+      cardHost.addEventListener("click", onLabTap);
+    }
 
     cleanups.push(() => {
       rotateSpring.stop();
@@ -263,6 +271,9 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
       cardHost.removeEventListener("pointerleave", deactivate);
       cardHost.removeEventListener("focusin", activate);
       cardHost.removeEventListener("focusout", deactivate);
+      if (isLabShapeCard) {
+        cardHost.removeEventListener("click", onLabTap);
+      }
     });
   });
 

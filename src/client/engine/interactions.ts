@@ -92,7 +92,7 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
 
     const radiusSpring = new SpringAnimator({
       initial: baseRadius,
-      config: { stiffness: 1500, dampingRatio: 0.85, restDelta: 0.05, restSpeed: 0.2 },
+      config: { stiffness: 680, dampingRatio: 0.62, restDelta: 0.05, restSpeed: 0.2 },
       onUpdate: (r) => {
         el.style.borderRadius = `${Math.max(8, r).toFixed(2)}px`;
       },
@@ -126,7 +126,7 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
 
     const triggerDown = () => {
       radiusSpring.setTarget(pressedRadius);
-      scaleSpring.setTarget(isPill ? 0.965 : 0.986);
+      scaleSpring.setTarget(isPill ? 0.945 : 0.976);
     };
 
     const clearPendingTouch = () => {
@@ -186,7 +186,9 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
 }
 
 /**
- * Continuous Interruptible Card Hover Float + Directional Arrow Glide.
+ * Unified Site-Wide M3 Expressive Container Hover Physics:
+ * Covers EVERY container card across the portal & component museum with size-tuned
+ * Q-bounce Spatial Springs (buoyant Y lift + subtle scale pop + inner icon/arrow/chevron springs).
  */
 export function mountCardHoverLift(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
@@ -195,12 +197,51 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
   }
 
   const cards = root.querySelectorAll<HTMLElement>(
-    ".tp-bento-card, .tp-bookmark-card, .tp-gallery-card, .tp-lab-shape-card, .tp-timeline-card",
+    [
+      ".tp-bento-card",
+      ".tp-bookmark-card",
+      ".tp-gallery-card",
+      ".tp-lab-shape-card",
+      ".tp-timeline-card",
+      ".tp-lab-panel",
+      ".tp-card--hero",
+      ".tp-card--release",
+      ".tp-card--split",
+      ".tp-card--code",
+      ".tp-two-col-card",
+      ".tp-faq-item",
+      ".tp-widget-card",
+      ".tp-widget-stat",
+      ".tp-md-link-card",
+      ".tp-md-callout",
+      ".tp-md-media",
+    ].join(", "),
   );
 
   cards.forEach((card) => {
+    const isCompact =
+      card.classList.contains("tp-lab-shape-card") || card.classList.contains("tp-widget-stat");
+    const isGrand =
+      card.classList.contains("tp-card--hero") ||
+      card.classList.contains("tp-card--release") ||
+      card.classList.contains("tp-card--split") ||
+      card.classList.contains("tp-card--code") ||
+      card.classList.contains("tp-lab-panel");
+    const isSubtle =
+      card.classList.contains("tp-timeline-card") ||
+      card.classList.contains("tp-faq-item") ||
+      card.classList.contains("tp-md-callout") ||
+      card.classList.contains("tp-md-media");
+
+    const targetY = isCompact ? -6.5 : isGrand ? -4 : isSubtle ? -4 : -6;
+    const targetScale = isCompact ? 1.042 : isGrand ? 1.008 : isSubtle ? 1.011 : 1.018;
+
     const arrow = card.querySelector<HTMLElement>(".tp-bento-arrow");
     const isDiagonal = arrow?.dataset.arrowDir === "external";
+    const iconBox = card.querySelector<HTMLElement>(".tp-bookmark-icon-box, .tp-md-link-icon");
+    const chevron = card.classList.contains("tp-faq-item")
+      ? card.querySelector<HTMLElement>(".tp-accordion-chevron")
+      : null;
 
     const ySpring = new SpringAnimator({
       initial: 0,
@@ -219,15 +260,33 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
       },
     });
 
+    const scaleSpring = new SpringAnimator({
+      initial: 1,
+      config: isGrand ? SPRING_PRESETS.spatialDefault : SPRING_PRESETS.spatialFast,
+      onUpdate: (s) => {
+        if (Math.abs(s - 1) < 0.0004) {
+          card.style.removeProperty("--tp-hover-scale");
+        } else {
+          card.style.setProperty("--tp-hover-scale", s.toFixed(4));
+        }
+      },
+      onRest: (s) => {
+        if (Math.abs(s - 1) < 0.0008) {
+          card.style.removeProperty("--tp-hover-scale");
+        }
+      },
+    });
+
     const arrowSpring = arrow
       ? new SpringAnimator({
           initial: 0,
           config: SPRING_PRESETS.spatialFast,
           onUpdate: (p) => {
+            const sc = 1 + p * 0.09;
             if (isDiagonal) {
-              arrow.style.transform = `translate(${(p * 2.5).toFixed(2)}px, ${(-p * 2.5).toFixed(2)}px)`;
+              arrow.style.transform = `translate(${(p * 3.5).toFixed(2)}px, ${(-p * 3.5).toFixed(2)}px) scale(${sc.toFixed(3)})`;
             } else {
-              arrow.style.transform = `translateX(${(p * 3.5).toFixed(2)}px)`;
+              arrow.style.transform = `translateX(${(p * 4.5).toFixed(2)}px) scale(${sc.toFixed(3)})`;
             }
           },
           onRest: (p) => {
@@ -236,13 +295,52 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
         })
       : null;
 
+    const iconBoxSpring = iconBox
+      ? new SpringAnimator({
+          initial: 0,
+          config: SPRING_PRESETS.spatialFast,
+          onUpdate: (p) => {
+            const sc = 1 + p * 0.12;
+            const rot = p * -5;
+            iconBox.style.transform =
+              Math.abs(p) < 0.005 ? "" : `scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+          },
+          onRest: (p) => {
+            if (Math.abs(p) < 0.01) iconBox.style.transform = "";
+          },
+        })
+      : null;
+
+    const chevSpring = chevron
+      ? new SpringAnimator({
+          initial: 1,
+          config: SPRING_PRESETS.spatialFast,
+          onUpdate: (s) => {
+            if (Math.abs(s - 1) < 0.002) {
+              chevron.style.removeProperty("--tp-chev-scale");
+            } else {
+              chevron.style.setProperty("--tp-chev-scale", s.toFixed(3));
+            }
+          },
+          onRest: (s) => {
+            if (Math.abs(s - 1) < 0.003) chevron.style.removeProperty("--tp-chev-scale");
+          },
+        })
+      : null;
+
     const enter = () => {
-      ySpring.setTarget(-4);
+      ySpring.setTarget(targetY);
+      scaleSpring.setTarget(targetScale);
       arrowSpring?.setTarget(1);
+      iconBoxSpring?.setTarget(1);
+      chevSpring?.setTarget(1.14);
     };
     const leave = () => {
       ySpring.setTarget(0);
+      scaleSpring.setTarget(1);
       arrowSpring?.setTarget(0);
+      iconBoxSpring?.setTarget(0);
+      chevSpring?.setTarget(1);
     };
 
     card.addEventListener("pointerenter", enter, { passive: true });
@@ -250,7 +348,10 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
 
     cleanups.push(() => {
       ySpring.stop();
+      scaleSpring.stop();
       arrowSpring?.stop();
+      iconBoxSpring?.stop();
+      chevSpring?.stop();
       card.removeEventListener("pointerenter", enter);
       card.removeEventListener("pointerleave", leave);
     });
@@ -261,7 +362,7 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
 
 /**
  * 2D Spring Surface Specular Sheen:
- * Subtle Monet radial tonal light that smoothly follows pointer across desktop cards.
+ * Subtle Monet radial tonal light that smoothly follows pointer across ALL desktop cards.
  */
 export function mountSurfaceSheen(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
@@ -273,17 +374,41 @@ export function mountSurfaceSheen(root: ParentNode = document): Array<() => void
   }
 
   const hosts = root.querySelectorAll<HTMLElement>(
-    ".tp-bento-card, .tp-card--hero, .tp-card--release, .tp-bookmark-card",
+    [
+      ".tp-bento-card",
+      ".tp-card--hero",
+      ".tp-card--release",
+      ".tp-card--split",
+      ".tp-card--code",
+      ".tp-lab-panel",
+      ".tp-lab-shape-card",
+      ".tp-bookmark-card",
+      ".tp-gallery-card",
+      ".tp-timeline-card",
+      ".tp-faq-item",
+      ".tp-two-col-card",
+      ".tp-widget-card",
+      ".tp-md-link-card",
+      ".tp-md-callout",
+      ".tp-toc-card",
+    ].join(", "),
   );
 
   hosts.forEach((host) => {
+    const isHero = host.classList.contains("tp-card--hero");
     const pos = new Spring2D({
       initialX: 50,
       initialY: 50,
-      config: { stiffness: 260, dampingRatio: 0.92, restDelta: 0.1, restSpeed: 0.2 },
+      config: { stiffness: 280, dampingRatio: 0.82, restDelta: 0.1, restSpeed: 0.2 },
       onUpdate: (x, y) => {
         host.style.setProperty("--tp-sheen-x", `${x.toFixed(1)}%`);
         host.style.setProperty("--tp-sheen-y", `${y.toFixed(1)}%`);
+        if (isHero) {
+          const nx = ((x - 50) / 50).toFixed(3);
+          const ny = ((y - 50) / 50).toFixed(3);
+          host.style.setProperty("--tp-sheen-nx", nx);
+          host.style.setProperty("--tp-sheen-ny", ny);
+        }
       },
     });
 
@@ -298,6 +423,7 @@ export function mountSurfaceSheen(root: ParentNode = document): Array<() => void
 
     const onLeave = () => {
       delete host.dataset.sheen;
+      if (isHero) pos.setTarget(50, 50);
     };
 
     host.addEventListener("pointermove", onMove, { passive: true });
@@ -495,7 +621,7 @@ export function mountAccordions(root: ParentNode = document): Array<() => void> 
 
     if (open) {
       panel.style.height = "auto";
-      if (chevron) chevron.style.transform = "rotate(180deg)";
+      if (chevron) chevron.style.setProperty("--tp-chev-rot", "180deg");
     } else {
       panel.style.height = "0px";
     }
@@ -521,7 +647,7 @@ export function mountAccordions(root: ParentNode = document): Array<() => void> 
       initial: open ? 180 : 0,
       config: SPRING_PRESETS.spatialDefault,
       onUpdate: (deg) => {
-        if (chevron) chevron.style.transform = `rotate(${deg.toFixed(2)}deg)`;
+        if (chevron) chevron.style.setProperty("--tp-chev-rot", `${deg.toFixed(2)}deg`);
       },
     });
 
@@ -765,7 +891,16 @@ export function mountMd3Sliders(root: ParentNode = document): Array<() => void> 
     const thumbSpring = new SpringAnimator({
       initial: 1,
       config: SPRING_PRESETS.spatialFast,
-      onUpdate: (s) => render(valSpring.position, s),
+      onUpdate: (s) => {
+        render(valSpring.position, s);
+        if (valEl) {
+          const badgeScale = 1 + Math.max(0, s - 1) * 0.42;
+          valEl.style.transform = Math.abs(badgeScale - 1) < 0.002 ? "" : `scale(${badgeScale.toFixed(3)})`;
+        }
+      },
+      onRest: (s) => {
+        if (valEl && Math.abs(s - 1) < 0.005) valEl.style.transform = "";
+      },
     });
 
     render(value, 1);
@@ -865,7 +1000,12 @@ export function mountSegmentedControls(root: ParentNode = document): Array<() =>
     const xSpring = new SpringAnimator({
       initial: initM.left,
       config: SPRING_PRESETS.spatialDefault,
-      onUpdate: (x) => {
+      onUpdate: (x, v) => {
+        const stretchX = Math.min(1.14, 1 + Math.abs(v) * 0.00014);
+        const squashY = Math.max(0.92, 1 / Math.sqrt(stretchX));
+        indicator.style.transform = `translateX(${x.toFixed(2)}px) scale(${stretchX.toFixed(3)}, ${squashY.toFixed(3)})`;
+      },
+      onRest: (x) => {
         indicator.style.transform = `translateX(${x.toFixed(2)}px)`;
       },
     });
@@ -904,14 +1044,24 @@ export function mountSegmentedControls(root: ParentNode = document): Array<() =>
     const onResize = () => {
       const active = buttons.find((b) => b.getAttribute("aria-checked") === "true") ?? buttons[0]!;
       const m = getMetrics(active);
+      if (m.width <= 0) return;
       xSpring.setImmediate(m.left);
       wSpring.setImmediate(m.width);
     };
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => onResize());
+      ro.observe(ctrl);
+    }
+    if ("fonts" in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => onResize());
+    }
 
     cleanups.push(() => {
       xSpring.stop();
       wSpring.stop();
+      ro?.disconnect();
       window.removeEventListener("resize", onResize);
       for (const { btn, handler } of handlers) {
         btn.removeEventListener("click", handler);
@@ -944,87 +1094,192 @@ export function mountSegmentedControls(root: ParentNode = document): Array<() =>
 }
 
 /**
- * Sticky Right TOC Scrollspy with Spatial-Spring Sliding Active Pill Indicator.
+ * Sticky Right & Sidebar TOC Scrollspy with Spatial-Spring Sliding Active Pill Indicator.
+ * - Measures exact coordinates relative to `.tp-toc-list` (never `link.offsetTop` inside relative `<li>`!)
+ * - Supports both inline `.tp-toc-aside` and sidebar-fused `.tp-widget-card--toc`
+ * - Accurate scroll-position resolver (handles fast scroll, reverse scroll, short sections & page bottom)
+ * - Immediate Q-bounce pill glide on TOC click + mobile TOC auto-collapse after jumping to heading
  */
 export function mountTocScrollspy(root: ParentNode = document): () => void {
-  if (typeof IntersectionObserver === "undefined") return () => {};
-  const listEl = root.querySelector<HTMLElement>(".tp-toc-aside .tp-toc-list");
-  if (!listEl) return () => {};
-  const tocLinks = Array.from(listEl.querySelectorAll<HTMLAnchorElement>(".tp-toc-link"));
-  if (tocLinks.length === 0) return () => {};
-
-  const pill = document.createElement("span");
-  pill.className = "tp-toc-active-pill";
-  pill.setAttribute("aria-hidden", "true");
-  listEl.insertBefore(pill, listEl.firstChild);
-
-  const headingPairs = tocLinks
-    .map((link) => {
-      const id = link.getAttribute("href")?.replace(/^#/, "");
-      const heading = id ? document.getElementById(id) : null;
-      return heading ? { link, heading } : null;
-    })
-    .filter((p): p is { link: HTMLAnchorElement; heading: HTMLElement } => p !== null);
-
-  if (headingPairs.length === 0) return () => {};
-
-  const ySpring = new SpringAnimator({
-    initial: headingPairs[0]!.link.offsetTop,
-    config: SPRING_PRESETS.spatialDefault,
-    onUpdate: (y) => {
-      pill.style.transform = `translateY(${y.toFixed(1)}px)`;
-    },
-  });
-
-  const hSpring = new SpringAnimator({
-    initial: headingPairs[0]!.link.offsetHeight,
-    config: SPRING_PRESETS.spatialDefault,
-    onUpdate: (h) => {
-      pill.style.height = `${Math.max(24, h).toFixed(1)}px`;
-    },
-  });
-
-  const setActive = (activeHeading: HTMLElement, immediate = false) => {
-    for (const { link, heading } of headingPairs) {
-      if (heading === activeHeading) {
-        link.setAttribute("aria-current", "location");
-        if (immediate) {
-          ySpring.setImmediate(link.offsetTop);
-          hSpring.setImmediate(link.offsetHeight);
-        } else {
-          ySpring.setTarget(link.offsetTop);
-          hSpring.setTarget(link.offsetHeight);
-        }
-      } else {
-        link.removeAttribute("aria-current");
-      }
-    }
-  };
-
-  setActive(headingPairs[0]!.heading, true);
-
-  const io = new IntersectionObserver(
-    (entries) => {
-      const visible = entries
-        .filter((e) => e.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (visible[0]?.target instanceof HTMLElement) {
-        setActive(visible[0].target);
-      }
-    },
-    { rootMargin: "-90px 0px -65% 0px", threshold: 0 },
+  const lists = Array.from(
+    root.querySelectorAll<HTMLElement>(".tp-toc-aside .tp-toc-list, .tp-widget-card--toc .tp-toc-list"),
   );
+  const cleanups: Array<() => void> = [];
 
-  for (const { heading } of headingPairs) {
-    io.observe(heading);
+  for (const listEl of lists) {
+    const tocLinks = Array.from(listEl.querySelectorAll<HTMLAnchorElement>(".tp-toc-link"));
+    if (tocLinks.length === 0) continue;
+
+    const headingPairs = tocLinks
+      .map((link) => {
+        const rawId = link.getAttribute("href")?.replace(/^#/, "") ?? "";
+        let id = rawId;
+        try {
+          id = decodeURIComponent(rawId);
+        } catch {
+          // keep rawId
+        }
+        const heading = id ? document.getElementById(id) : null;
+        const item = link.closest<HTMLElement>(".tp-toc-item") ?? link;
+        return heading ? { link, item, heading } : null;
+      })
+      .filter((p): p is { link: HTMLAnchorElement; item: HTMLElement; heading: HTMLElement } => p !== null);
+
+    if (headingPairs.length === 0) continue;
+
+    const pill = document.createElement("span");
+    pill.className = "tp-toc-active-pill";
+    pill.setAttribute("aria-hidden", "true");
+    listEl.insertBefore(pill, listEl.firstChild);
+
+    // Compute exact offset relative to listEl, immune to relative <li> offsetParent and CSS scale()
+    const measureLinkGeometry = (pair: { link: HTMLAnchorElement; item: HTMLElement }) => {
+      const top = pair.item.offsetTop + (pair.link !== pair.item ? pair.link.offsetTop : 0);
+      const height = Math.max(24, pair.link.offsetHeight || pair.item.offsetHeight);
+      return { top, height };
+    };
+
+    const initGeom = measureLinkGeometry(headingPairs[0]!);
+    let activeHeading: HTMLElement = headingPairs[0]!.heading;
+    let clickLockUntil = 0;
+
+    const ySpring = new SpringAnimator({
+      initial: initGeom.top,
+      config: SPRING_PRESETS.spatialDefault,
+      onUpdate: (y) => {
+        pill.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+      },
+    });
+
+    const hSpring = new SpringAnimator({
+      initial: initGeom.height,
+      config: SPRING_PRESETS.spatialDefault,
+      onUpdate: (h) => {
+        pill.style.height = `${Math.max(24, h).toFixed(1)}px`;
+      },
+    });
+
+    const setActive = (nextHeading: HTMLElement, immediate = false) => {
+      if (!immediate && nextHeading === activeHeading) return;
+      activeHeading = nextHeading;
+      for (const pair of headingPairs) {
+        if (pair.heading === nextHeading) {
+          pair.link.setAttribute("aria-current", "location");
+          const geom = measureLinkGeometry(pair);
+          if (immediate) {
+            ySpring.setImmediate(geom.top);
+            hSpring.setImmediate(geom.height);
+          } else {
+            ySpring.setTarget(geom.top);
+            hSpring.setTarget(geom.height);
+          }
+        } else {
+          pair.link.removeAttribute("aria-current");
+        }
+      }
+    };
+
+    const resolveActiveFromScroll = (immediate = false) => {
+      if (!immediate && performance.now() < clickLockUntil) return;
+      const anchorLine = 132;
+      const scrollBottom = window.scrollY + window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+
+      // Check if we're scrolled near the very bottom and last heading is visible in viewport
+      if (docHeight - scrollBottom <= 16) {
+        const last = headingPairs[headingPairs.length - 1]!;
+        if (last.heading.getBoundingClientRect().top < window.innerHeight) {
+          setActive(last.heading, immediate);
+          return;
+        }
+      }
+
+      let chosen = headingPairs[0]!.heading;
+      for (const pair of headingPairs) {
+        const rect = pair.heading.getBoundingClientRect();
+        if (rect.top <= anchorLine) {
+          chosen = pair.heading;
+        } else {
+          break;
+        }
+      }
+      setActive(chosen, immediate);
+    };
+
+    let rafPending = false;
+    const onScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(() => {
+        rafPending = false;
+        resolveActiveFromScroll(false);
+      });
+    };
+
+    const onResize = () => {
+      const currentPair = headingPairs.find((p) => p.heading === activeHeading) ?? headingPairs[0]!;
+      const geom = measureLinkGeometry(currentPair);
+      if (geom.height <= 0) return;
+      ySpring.setImmediate(geom.top);
+      hSpring.setImmediate(geom.height);
+    };
+
+    const linkHandlers = headingPairs.map((pair) => {
+      const handler = () => {
+        triggerHaptic("tap");
+        clickLockUntil = performance.now() + 550;
+        setActive(pair.heading, false);
+      };
+      pair.link.addEventListener("click", handler);
+      return { link: pair.link, handler };
+    });
+
+    // Initial pin + automatic re-sync when fonts load or container resizes (e.g. mobile -> desktop)
+    setActive(headingPairs[0]!.heading, true);
+    resolveActiveFromScroll(true);
+    window.requestAnimationFrame(() => onResize());
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => onResize());
+      ro.observe(listEl);
+    }
+    if ("fonts" in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => onResize());
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+
+    cleanups.push(() => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+      for (const { link, handler } of linkHandlers) {
+        link.removeEventListener("click", handler);
+      }
+      ySpring.stop();
+      hSpring.stop();
+      pill.remove();
+    });
   }
 
-  return () => {
-    io.disconnect();
-    ySpring.stop();
-    hSpring.stop();
-    pill.remove();
-  };
+  // Mobile TOC: auto-collapse drawer cleanly after tapping a heading link
+  const mobileTocBoxes = Array.from(root.querySelectorAll<HTMLElement>(".tp-toc-mobile"));
+  for (const box of mobileTocBoxes) {
+    const trigger = box.querySelector<HTMLButtonElement>("[data-accordion-trigger]");
+    const onLinkClick = (ev: Event) => {
+      const link = (ev.target as HTMLElement | null)?.closest<HTMLAnchorElement>(".tp-toc-link");
+      if (!link || !trigger) return;
+      if (box.dataset.open === "true") {
+        window.setTimeout(() => trigger.click(), 120);
+      }
+    };
+    box.addEventListener("click", onLinkClick);
+    cleanups.push(() => box.removeEventListener("click", onLinkClick));
+  }
+
+  return () => cleanups.forEach((fn) => fn());
 }
 
 /**
@@ -1056,7 +1311,11 @@ export function mountReadingProgress(): () => void {
 
   update();
   window.addEventListener("scroll", onScroll, { passive: true });
-  return () => window.removeEventListener("scroll", onScroll);
+  window.addEventListener("resize", onScroll, { passive: true });
+  return () => {
+    window.removeEventListener("scroll", onScroll);
+    window.removeEventListener("resize", onScroll);
+  };
 }
 
 /**
@@ -1161,46 +1420,131 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
 }
 
 /**
- * Icon Button & Utility Pill Tactile Spring Micro-Motion + Smooth Back-to-Top.
- * Ensures EVERY icon button (theme, menu, lightbox nav, footer pills, copy, etc.) responds crisply.
+ * Unified Tactile Button, Icon-Button, Utility Pill, Filter Chip, Seed Dot & Widget-Link Springs.
+ * Ensures EVERY interactive trigger across the entire site feels consistently lively & Q-bouncy!
  */
 export function mountIconButtonMotion(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
-  const buttons = root.querySelectorAll<HTMLElement>(".tp-icon-btn, .tp-footer-pill");
+  const hasHover =
+    typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: hover)").matches : true;
 
-  buttons.forEach((btn) => {
-    const icon = btn.querySelector<SVGElement>("svg");
-    if (!icon) return;
+  const controls = root.querySelectorAll<HTMLElement>(
+    ".tp-btn, .tp-icon-btn, .tp-footer-pill, .tp-feed-filter-chip, .tp-seed-dot, .tp-widget-link",
+  );
 
-    const iconSpring = new SpringAnimator({
-      initial: 1,
-      config: SPRING_PRESETS.spatialFast,
-      onUpdate: (s) => {
-        if (Math.abs(s - 1) < 0.002) {
-          icon.style.transform = "";
-        } else {
-          icon.style.transform = `scale(${s.toFixed(3)})`;
-        }
-      },
-      onRest: () => {
-        icon.style.transform = "";
-      },
-    });
+  controls.forEach((btn) => {
+    const isIconBtn = btn.classList.contains("tp-icon-btn");
+    const isSeedDot = btn.classList.contains("tp-seed-dot");
+    const isWidgetLink = btn.classList.contains("tp-widget-link");
+    const isBtn = btn.classList.contains("tp-btn");
+    const icon = btn.querySelector<HTMLElement>(".tp-btn-icon, .tp-bento-arrow, svg");
 
-    const onDown = () => iconSpring.setTarget(0.84);
-    const onUp = () => iconSpring.setTarget(1, 2.2);
+    const hoverScaleTarget = isSeedDot ? 1.12 : isIconBtn ? 1.09 : isWidgetLink ? 1.015 : isBtn ? 1.038 : 1.055;
+    const hoverYTarget = isWidgetLink ? 0 : isIconBtn || isSeedDot ? -2 : -2;
+    const hoverXTarget = isWidgetLink ? 4 : 0;
 
+    const hoverScaleSpring = hasHover
+      ? new SpringAnimator({
+          initial: 1,
+          config: SPRING_PRESETS.spatialFast,
+          onUpdate: (s) => {
+            if (Math.abs(s - 1) < 0.0005) {
+              btn.style.removeProperty("--tp-hover-scale");
+            } else {
+              btn.style.setProperty("--tp-hover-scale", s.toFixed(4));
+            }
+          },
+          onRest: (s) => {
+            if (Math.abs(s - 1) < 0.001) btn.style.removeProperty("--tp-hover-scale");
+          },
+        })
+      : null;
+
+    const hoverOffsetSpring = hasHover
+      ? new SpringAnimator({
+          initial: 0,
+          config: SPRING_PRESETS.spatialDefault,
+          onUpdate: (v) => {
+            if (isWidgetLink) {
+              if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-x");
+              else btn.style.setProperty("--tp-hover-x", `${v.toFixed(2)}px`);
+            } else {
+              if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-y");
+              else btn.style.setProperty("--tp-hover-y", `${v.toFixed(2)}px`);
+            }
+          },
+          onRest: (v) => {
+            if (Math.abs(v) < 0.05) {
+              btn.style.removeProperty(isWidgetLink ? "--tp-hover-x" : "--tp-hover-y");
+            }
+          },
+        })
+      : null;
+
+    const iconSpring =
+      icon && !isSeedDot
+        ? new SpringAnimator({
+            initial: 0,
+            config: SPRING_PRESETS.spatialFast,
+            onUpdate: (p) => {
+              if (Math.abs(p) < 0.003) {
+                icon.style.transform = "";
+              } else if (isBtn || isWidgetLink) {
+                icon.style.transform = `translateX(${(p * 3.5).toFixed(2)}px) scale(${(1 + p * 0.08).toFixed(3)})`;
+              } else {
+                icon.style.transform = `scale(${(1 + p * 0.14).toFixed(3)})`;
+              }
+            },
+            onRest: (p) => {
+              if (Math.abs(p) < 0.005) icon.style.transform = "";
+            },
+          })
+        : null;
+
+    const onEnter = () => {
+      hoverScaleSpring?.setTarget(hoverScaleTarget);
+      hoverOffsetSpring?.setTarget(isWidgetLink ? hoverXTarget : hoverYTarget);
+      iconSpring?.setTarget(1);
+    };
+    const onLeave = () => {
+      hoverScaleSpring?.setTarget(1);
+      hoverOffsetSpring?.setTarget(0);
+      iconSpring?.setTarget(0);
+    };
+    const onDown = () => {
+      if (isSeedDot) {
+        hoverScaleSpring?.setTarget(0.92);
+      } else {
+        iconSpring?.setTarget(-0.7);
+      }
+    };
+    const onUp = () => {
+      if (isSeedDot) {
+        hoverScaleSpring?.setTarget(1, 2.4);
+      } else {
+        iconSpring?.setTarget(0, 2.6);
+      }
+    };
+
+    if (hasHover) {
+      btn.addEventListener("pointerenter", onEnter, { passive: true });
+      btn.addEventListener("pointerleave", onLeave, { passive: true });
+    }
     btn.addEventListener("pointerdown", onDown, { passive: true });
     btn.addEventListener("pointerup", onUp, { passive: true });
     btn.addEventListener("pointercancel", onUp, { passive: true });
-    btn.addEventListener("pointerleave", onUp, { passive: true });
 
     cleanups.push(() => {
-      iconSpring.stop();
+      hoverScaleSpring?.stop();
+      hoverOffsetSpring?.stop();
+      iconSpring?.stop();
+      if (hasHover) {
+        btn.removeEventListener("pointerenter", onEnter);
+        btn.removeEventListener("pointerleave", onLeave);
+      }
       btn.removeEventListener("pointerdown", onDown);
       btn.removeEventListener("pointerup", onUp);
       btn.removeEventListener("pointercancel", onUp);
-      btn.removeEventListener("pointerleave", onUp);
     });
   });
 
@@ -1214,6 +1558,136 @@ export function mountIconButtonMotion(root: ParentNode = document): Array<() => 
   });
 
   return cleanups;
+}
+
+/**
+ * Changelog Timeline Interactive Hover, Beacon Pop & Click/Keyboard Selection Springs.
+ * Mounts immediately on page boot so hovering or selecting any timeline item responds
+ * with smooth horizontal Spatial glide, elastic beacon scaling, and active state tracking.
+ */
+export function mountTimelineInteractions(root: ParentNode = document): () => void {
+  const timelines = Array.from(root.querySelectorAll<HTMLElement>("[data-timeline]"));
+  if (timelines.length === 0) return () => {};
+
+  const cleanups: Array<() => void> = [];
+
+  for (const timeline of timelines) {
+    const entries = Array.from(timeline.querySelectorAll<HTMLElement>("[data-timeline-entry]"));
+    const controllers = new Map<HTMLElement, { sync: (impulse?: number) => void }>();
+
+    for (const entry of entries) {
+      const card = entry.querySelector<HTMLElement>("[data-timeline-card]");
+      const dot = entry.querySelector<HTMLElement>("[data-timeline-dot]");
+      if (!card) continue;
+
+      let hovered = false;
+      let focused = false;
+
+      const xSpring = new SpringAnimator({
+        initial: 0,
+        config: SPRING_PRESETS.spatialDefault,
+        onUpdate: (x) => {
+          if (Math.abs(x) < 0.04) {
+            card.style.removeProperty("--tp-hover-x");
+          } else {
+            card.style.setProperty("--tp-hover-x", `${x.toFixed(2)}px`);
+          }
+        },
+        onRest: (x) => {
+          if (Math.abs(x) < 0.05) card.style.removeProperty("--tp-hover-x");
+        },
+      });
+
+      const dotSpring = dot
+        ? new SpringAnimator({
+            initial: 1,
+            config: { stiffness: 520, dampingRatio: 0.54, restDelta: 0.002, restSpeed: 0.02 },
+            onUpdate: (s) => {
+              if (Math.abs(s - 1) < 0.002) {
+                dot.style.removeProperty("--tp-dot-hover-scale");
+              } else {
+                dot.style.setProperty("--tp-dot-hover-scale", s.toFixed(3));
+              }
+            },
+            onRest: (s) => {
+              if (Math.abs(s - 1) < 0.003) dot.style.removeProperty("--tp-dot-hover-scale");
+            },
+          })
+        : null;
+
+      const sync = (dotImpulse = 0) => {
+        const selected = entry.dataset.selected === "true";
+        const active = hovered || focused;
+        entry.dataset.hovered = String(active);
+        const targetX = selected ? (active ? 7 : 5) : active ? 5 : 0;
+        const targetDot = selected ? (active ? 1.38 : 1.28) : active ? 1.28 : 1;
+        xSpring.setTarget(targetX);
+        dotSpring?.setTarget(targetDot, dotImpulse);
+      };
+
+      controllers.set(entry, { sync });
+
+      const onEnter = () => {
+        hovered = true;
+        sync(1.2);
+      };
+      const onLeave = () => {
+        hovered = false;
+        sync();
+      };
+      const onFocus = () => {
+        focused = true;
+        sync(0.8);
+      };
+      const onBlur = () => {
+        focused = false;
+        sync();
+      };
+      const toggleSelect = () => {
+        const wasSelected = entry.dataset.selected === "true";
+        triggerHaptic("tap");
+        for (const other of entries) {
+          if (other !== entry && other.dataset.selected === "true") {
+            delete other.dataset.selected;
+            controllers.get(other)?.sync();
+          }
+        }
+        if (wasSelected) {
+          delete entry.dataset.selected;
+          sync(-1.2);
+        } else {
+          entry.dataset.selected = "true";
+          sync(3.4);
+        }
+      };
+      const onKeyDown = (ev: KeyboardEvent) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          toggleSelect();
+        }
+      };
+
+      entry.addEventListener("pointerenter", onEnter, { passive: true });
+      entry.addEventListener("pointerleave", onLeave, { passive: true });
+      card.addEventListener("focus", onFocus, { passive: true });
+      card.addEventListener("blur", onBlur, { passive: true });
+      card.addEventListener("click", toggleSelect);
+      card.addEventListener("keydown", onKeyDown);
+
+      cleanups.push(() => {
+        xSpring.stop();
+        dotSpring?.stop();
+        entry.removeEventListener("pointerenter", onEnter);
+        entry.removeEventListener("pointerleave", onLeave);
+        card.removeEventListener("focus", onFocus);
+        card.removeEventListener("blur", onBlur);
+        card.removeEventListener("click", toggleSelect);
+        card.removeEventListener("keydown", onKeyDown);
+      });
+    }
+  }
+
+  return () => cleanups.forEach((fn) => fn());
 }
 
 /**
@@ -1234,7 +1708,7 @@ export function mountTimelineMotion(root: ParentNode = document): () => void {
     const card = entry.querySelector<HTMLElement>("[data-timeline-card]");
     entry.dataset.timelinePending = "true";
     if (line) line.style.transform = "scaleY(0)";
-    if (dot) dot.style.transform = "scale(0.35)";
+    if (dot) dot.style.setProperty("--tp-dot-enter-scale", "0.35");
     if (card) {
       card.style.opacity = "0";
       card.style.setProperty("--tp-enter-x", "-14px");
@@ -1263,10 +1737,10 @@ export function mountTimelineMotion(root: ParentNode = document): () => void {
               initial: 0.35,
               config: { stiffness: 760, dampingRatio: 0.68, restDelta: 0.002, restSpeed: 0.02 },
               onUpdate: (s) => {
-                dot.style.transform = `scale(${s.toFixed(3)})`;
+                dot.style.setProperty("--tp-dot-enter-scale", s.toFixed(3));
               },
               onRest: () => {
-                dot.style.transform = "";
+                dot.style.removeProperty("--tp-dot-enter-scale");
               },
             });
             springs.push(dotSpring);
@@ -1431,35 +1905,117 @@ export function mountCopyButtons(root: ParentNode = document): () => void {
 }
 
 /**
- * Floating Back-to-Top MD3 Expressive FAB.
+ * Floating Back-to-Top MD3 Expressive FAB (Dual-Spring Entrance/Exit + Hover Arrow Lift).
  */
 export function mountFloatingBackToTop(): () => void {
   const fab = document.querySelector<HTMLButtonElement>("[data-floating-top]");
   if (!fab) return () => {};
 
+  const iconSvg = fab.querySelector<SVGElement>("svg");
+  let visible = false;
+
+  const ySpring = new SpringAnimator({
+    initial: 22,
+    config: SPRING_PRESETS.spatialDefault,
+    onUpdate: (y) => {
+      fab.style.setProperty("--tp-fab-y", `${y.toFixed(2)}px`);
+    },
+  });
+
+  const scaleSpring = new SpringAnimator({
+    initial: 0.78,
+    config: SPRING_PRESETS.spatialDefault,
+    onUpdate: (s) => {
+      fab.style.setProperty("--tp-fab-scale", s.toFixed(4));
+    },
+  });
+
+  const opSpring = new SpringAnimator({
+    initial: 0,
+    config: SPRING_PRESETS.effectsDefault,
+    onUpdate: (op) => {
+      fab.style.opacity = Math.max(0, Math.min(1, op)).toFixed(3);
+    },
+    onRest: (op) => {
+      if (!visible && op <= 0.01) {
+        fab.style.opacity = "0";
+      }
+    },
+  });
+
+  const arrowSpring = iconSvg
+    ? new SpringAnimator({
+        initial: 0,
+        config: SPRING_PRESETS.spatialFast,
+        onUpdate: (dy) => {
+          iconSvg.style.transform = Math.abs(dy) < 0.05 ? "" : `translateY(${dy.toFixed(2)}px)`;
+        },
+        onRest: (dy) => {
+          if (Math.abs(dy) < 0.05) iconSvg.style.transform = "";
+        },
+      })
+    : null;
+
+  const setFabVisible = (next: boolean, immediate = false) => {
+    if (next === visible && !immediate) return;
+    visible = next;
+    fab.dataset.visible = String(next);
+    if (immediate) {
+      ySpring.setImmediate(next ? 0 : 22);
+      scaleSpring.setImmediate(next ? 1 : 0.78);
+      opSpring.setImmediate(next ? 1 : 0);
+    } else {
+      ySpring.setTarget(next ? 0 : 22);
+      scaleSpring.setTarget(next ? 1 : 0.78);
+      opSpring.setTarget(next ? 1 : 0);
+    }
+  };
+
   const update = () => {
     const threshold = Math.max(360, window.innerHeight * 0.85);
-    fab.dataset.visible = window.scrollY > threshold ? "true" : "false";
+    setFabVisible(window.scrollY > threshold, false);
+  };
+
+  const onEnter = () => {
+    scaleSpring.setTarget(1.08);
+    arrowSpring?.setTarget(-3.5);
+  };
+  const onLeave = () => {
+    scaleSpring.setTarget(visible ? 1 : 0.78);
+    arrowSpring?.setTarget(0);
   };
 
   const onClick = () => {
+    triggerHaptic("tap");
+    arrowSpring?.setTarget(-4, -35);
     window.scrollTo({ top: 0, behavior: globalScheduler.isReducedMotion() ? "auto" : "smooth" });
   };
 
-  update();
+  setFabVisible(window.scrollY > Math.max(360, window.innerHeight * 0.85), true);
   window.addEventListener("scroll", update, { passive: true });
+  fab.addEventListener("pointerenter", onEnter, { passive: true });
+  fab.addEventListener("pointerleave", onLeave, { passive: true });
   fab.addEventListener("click", onClick);
   return () => {
     window.removeEventListener("scroll", update);
+    fab.removeEventListener("pointerenter", onEnter);
+    fab.removeEventListener("pointerleave", onLeave);
     fab.removeEventListener("click", onClick);
+    ySpring.stop();
+    scaleSpring.stop();
+    opSpring.stop();
+    arrowSpring?.stop();
   };
 }
 
 /**
  * Site-Wide Command Palette Search Modal (Ctrl/Cmd + K & Header Search Button).
+ * Dual-Spring open/close choreography (Spatial dialog scale/Y + Effects backdrop opacity)
+ * with Safari 26 compliance (display:none strictly after close settles).
  */
 export function mountSearchModal(): () => void {
   const modal = document.getElementById("tp-search-modal");
+  const dialog = modal?.querySelector<HTMLElement>(".tp-search-dialog") ?? null;
   const input = document.getElementById("tp-search-input") as HTMLInputElement | null;
   const resultsEl = document.getElementById("tp-search-results");
   const closeBtn = document.getElementById("tp-search-close");
@@ -1470,7 +2026,42 @@ export function mountSearchModal(): () => void {
   let debounceTimer: number | null = null;
   let currentHits: Array<{ type: string; title: string; subtitle: string; href: string; badge?: string }> = [];
 
-  const renderHits = () => {
+  const dialogSpring = new SpringAnimator({
+    initial: 0,
+    config: SPRING_PRESETS.spatialFast,
+    onUpdate: (p) => {
+      if (!dialog) return;
+      const sc = 0.93 + 0.07 * p;
+      const ty = (1 - p) * -14;
+      dialog.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+    },
+    onRest: (p) => {
+      if (dialog && open && Math.abs(p - 1) < 0.005) {
+        dialog.style.transform = "";
+      }
+    },
+  });
+
+  const backdropSpring = new SpringAnimator({
+    initial: 0,
+    config: SPRING_PRESETS.effectsDefault,
+    onUpdate: (op) => {
+      modal.style.opacity = Math.max(0, Math.min(1, op)).toFixed(3);
+    },
+    onRest: (op) => {
+      if (!open && op <= 0.01) {
+        // Safari 26 rule: switch back to display:none strictly after close animation settles
+        modal.dataset.open = "false";
+        modal.setAttribute("aria-hidden", "true");
+        modal.style.opacity = "";
+        if (dialog) dialog.style.transform = "";
+      } else if (open && op >= 0.99) {
+        modal.style.opacity = "1";
+      }
+    },
+  });
+
+  const renderHits = (scrollActive = false) => {
     if (currentHits.length === 0) {
       resultsEl.innerHTML = `<p class="tp-search-empty">${input.value.trim() ? "未找到匹配的内容" : "输入关键词以检索全站内容"}</p>`;
       return;
@@ -1482,6 +2073,10 @@ export function mountSearchModal(): () => void {
         return `<a class="tp-search-hit" role="option" data-selected="${idx === selectedIdx}" href="${escapeSearchText(hit.href)}"><span class="tp-search-hit-body"><span class="tp-search-hit-title">${escapeSearchText(hit.title)}</span>${hit.subtitle ? `<span class="tp-search-hit-sub">${escapeSearchText(hit.subtitle)}</span>` : ""}</span>${badge}</a>`;
       })
       .join("");
+    if (scrollActive) {
+      const activeEl = resultsEl.querySelector<HTMLElement>('[data-selected="true"]');
+      activeEl?.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const escapeSearchText = (s: string) =>
@@ -1503,15 +2098,27 @@ export function mountSearchModal(): () => void {
   };
 
   const setOpen = (next: boolean) => {
+    if (next === open) return;
     open = next;
-    modal.dataset.open = String(open);
-    modal.setAttribute("aria-hidden", String(!open));
+    triggerHaptic("tap");
     if (open) {
+      modal.dataset.open = "true";
+      modal.setAttribute("aria-hidden", "false");
+      if (backdropSpring.position <= 0.01) {
+        backdropSpring.setImmediate(0);
+        dialogSpring.setImmediate(0);
+      }
+      backdropSpring.setTarget(1);
+      dialogSpring.setTarget(1);
       window.requestAnimationFrame(() => {
         input.focus();
         input.select();
       });
       void runSearch(input.value.trim());
+    } else {
+      modal.setAttribute("aria-hidden", "true");
+      backdropSpring.setTarget(0);
+      dialogSpring.setTarget(0);
     }
   };
 
@@ -1549,11 +2156,11 @@ export function mountSearchModal(): () => void {
     } else if (ev.key === "ArrowDown" && currentHits.length > 0) {
       ev.preventDefault();
       selectedIdx = (selectedIdx + 1) % currentHits.length;
-      renderHits();
+      renderHits(true);
     } else if (ev.key === "ArrowUp" && currentHits.length > 0) {
       ev.preventDefault();
       selectedIdx = (selectedIdx - 1 + currentHits.length) % currentHits.length;
-      renderHits();
+      renderHits(true);
     } else if (ev.key === "Enter" && currentHits[selectedIdx]) {
       ev.preventDefault();
       window.location.href = currentHits[selectedIdx]!.href;
@@ -1568,6 +2175,8 @@ export function mountSearchModal(): () => void {
     input.removeEventListener("input", onInput);
     window.removeEventListener("keydown", onKeyDown);
     if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+    dialogSpring.stop();
+    backdropSpring.stop();
   };
 }
 
@@ -1599,7 +2208,7 @@ export function mountMediaSkeletons(root: ParentNode = document): () => void {
 }
 
 /**
- * Dynamic Posts Feed Frontend Tag Filter Chips.
+ * Dynamic Posts Feed Frontend Tag Filter Chips with Staggered Spring Reveal.
  */
 export function mountPostsFeedFilters(root: ParentNode = document): () => void {
   const feeds = Array.from(root.querySelectorAll<HTMLElement>("[data-posts-feed]"));
@@ -1610,6 +2219,11 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
     const cards = Array.from(feed.querySelectorAll<HTMLElement>("[data-feed-card]"));
     if (buttons.length === 0) continue;
 
+    const activeSprings: SpringAnimator[] = [];
+    const clearSprings = () => {
+      while (activeSprings.length > 0) activeSprings.pop()?.stop();
+    };
+
     const onClick = (ev: Event) => {
       const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-feed-filter]");
       if (!btn || !feed.contains(btn)) return;
@@ -1617,15 +2231,51 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
       buttons.forEach((b) => {
         b.dataset.active = String(b === btn);
       });
+      clearSprings();
+
+      let visibleOrder = 0;
       cards.forEach((card) => {
         const tags = (card.dataset.feedTags || "").split(",").filter(Boolean);
         const match = targetTag === "all" || tags.includes(targetTag);
         card.dataset.feedHidden = match ? "false" : "true";
+        if (match && !globalScheduler.isReducedMotion()) {
+          const delayMs = Math.min(96, visibleOrder * 24);
+          visibleOrder++;
+          card.style.opacity = "0";
+          card.style.setProperty("--tp-enter-y", "10px");
+          window.setTimeout(() => {
+            const ySpring = new SpringAnimator({
+              initial: 10,
+              config: SPRING_PRESETS.spatialFast,
+              onUpdate: (y) => card.style.setProperty("--tp-enter-y", `${y.toFixed(2)}px`),
+              onRest: () => card.style.removeProperty("--tp-enter-y"),
+            });
+            const opSpring = new SpringAnimator({
+              initial: 0,
+              config: SPRING_PRESETS.effectsDefault,
+              onUpdate: (op) => {
+                card.style.opacity = Math.max(0, Math.min(1, op)).toFixed(3);
+              },
+              onRest: () => {
+                card.style.opacity = "";
+              },
+            });
+            activeSprings.push(ySpring, opSpring);
+            ySpring.setTarget(0);
+            opSpring.setTarget(1);
+          }, delayMs);
+        } else if (!match) {
+          card.style.opacity = "";
+          card.style.removeProperty("--tp-enter-y");
+        }
       });
     };
 
     feed.addEventListener("click", onClick);
-    cleanups.push(() => feed.removeEventListener("click", onClick));
+    cleanups.push(() => {
+      clearSprings();
+      feed.removeEventListener("click", onClick);
+    });
   }
 
   return () => cleanups.forEach((fn) => fn());

@@ -30,6 +30,7 @@ import { renderMarkdownContainerized, type TocEntry } from "../shared/markdown";
 import { renderIconSvg } from "../shared/icons";
 import { escapeHtml, sanitizeUrl, validateExternalHttpsUrl } from "../shared/validation";
 import { resolveSiteOrigin } from "./seo";
+import { PUBLIC_ASSET_VERSION } from "./cache";
 
 export interface SsrRenderOptions {
   settings: SiteSettings;
@@ -709,31 +710,71 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
 
   const antiFoucScript = `(function(){try{window.__tpBootAt=performance.now();var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;r.dataset.pageReady="false";window.setTimeout(function(){if(r.dataset.pageReady!=="true"){r.dataset.pageReady="true";var p=document.getElementById("tp-page-preloader");if(p)p.dataset.state="hidden";}},8000);}catch(e){}})();`;
   const initialLoaderPath = getShapePath("soft-burst");
-  const criticalPreloaderCss = `html[data-page-ready="false"] .tp-page-shell{transform:scale(0.92);transform-origin:center 42vh}#tp-page-preloader{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}#tp-page-preloader[data-state="hidden"]{display:none}#tp-page-preloader .tp-preloader-portal-svg{position:absolute;inset:0;width:100%;height:100%;display:block}#tp-page-preloader .tp-preloader-curtain-rect{fill:var(--md-sys-color-surface)}#tp-page-preloader .tp-preloader-core{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px}#tp-page-preloader .tp-preloader-container{width:104px;height:104px;border-radius:34px;background-color:var(--md-sys-color-surface-container-high);display:grid;place-items:center}#tp-page-preloader .tp-expressive-loader{width:64px;height:64px;display:grid;place-items:center}#tp-page-preloader .tp-loader-svg{width:100%;height:100%;fill:var(--md-sys-color-primary)}`;
+  const outerShellPath = getShapePath("cookie-12");
+  const criticalPreloaderCss = `html[data-page-ready="false"] .tp-page-shell{transform:scale(0.88);transform-origin:50% 50vh}#tp-page-preloader{position:fixed;inset:0;z-index:200;overflow:hidden}#tp-page-preloader[data-state="hidden"]{display:none}#tp-page-preloader .tp-preloader-portal-svg{position:absolute;inset:0;width:100%;height:100%;display:block}#tp-page-preloader .tp-preloader-curtain-rect{fill:var(--md-sys-color-surface-container-low)}#tp-page-preloader .tp-preloader-container{position:fixed;left:50%;top:50%;z-index:2;width:112px;height:112px;border-radius:36px;transform:translate(-50%,-50%);background-color:var(--md-sys-color-primary-container);display:grid;place-items:center}#tp-page-preloader .tp-expressive-loader{width:64px;height:64px;display:grid;place-items:center}#tp-page-preloader .tp-loader-svg{width:100%;height:100%;fill:var(--md-sys-color-on-primary-container)}#tp-page-preloader .tp-page-preloader-label{position:fixed;left:50%;top:calc(50% + 92px);z-index:2;margin:0;transform:translateX(-50%)}`;
   const preloaderHtml = [
     `<div id="tp-page-preloader" class="tp-page-preloader" role="status" aria-live="polite" aria-busy="true" aria-label="页面加载中">`,
-    `<svg class="tp-preloader-portal-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`,
+    `<svg class="tp-preloader-portal-svg" data-preloader-svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">`,
     `<defs>`,
-    `<mask id="tp-preloader-aperture-mask">`,
-    `<rect x="-100" y="-100" width="300" height="300" fill="white" />`,
-    `<g class="tp-preloader-cutout-group" data-preloader-cutout transform="translate(50 50) scale(0) translate(-50 -50)">`,
+    `<linearGradient id="tp-preloader-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">`,
+    `<stop offset="0%" class="tp-grad-bg-a" />`,
+    `<stop offset="100%" class="tp-grad-bg-b" />`,
+    `</linearGradient>`,
+    `<radialGradient id="tp-preloader-ambient-grad" cx="50%" cy="50%" r="58%">`,
+    `<stop offset="0%" class="tp-grad-ring-a" stop-opacity="0.55" />`,
+    `<stop offset="55%" class="tp-grad-ring-b" stop-opacity="0.22" />`,
+    `<stop offset="100%" class="tp-grad-bg-b" stop-opacity="0" />`,
+    `</radialGradient>`,
+    `<linearGradient id="tp-preloader-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">`,
+    `<stop offset="0%" class="tp-grad-ring-a" />`,
+    `<stop offset="100%" class="tp-grad-ring-b" />`,
+    `</linearGradient>`,
+    `<linearGradient id="tp-preloader-halo-grad" x1="100%" y1="0%" x2="0%" y2="100%">`,
+    `<stop offset="0%" class="tp-grad-halo-a" />`,
+    `<stop offset="100%" class="tp-grad-halo-b" />`,
+    `</linearGradient>`,
+    `<mask id="tp-preloader-aperture-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="white" />`,
+    `<g data-preloader-cutout transform="translate(500 500) scale(0) translate(-50 -50)">`,
     `<path class="tp-preloader-cutout-path" d="${initialLoaderPath}" fill="black" />`,
     `</g>`,
     `</mask>`,
+    `<mask id="tp-preloader-ring-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />`,
+    `<g data-preloader-shell-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
+    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="white" />`,
+    `</g>`,
+    `<g data-preloader-ring-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
+    `<path class="tp-preloader-cutout-path" d="${initialLoaderPath}" fill="black" />`,
+    `</g>`,
+    `</mask>`,
+    `<mask id="tp-preloader-halo-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />`,
+    `<g data-preloader-halo-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
+    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="white" />`,
+    `</g>`,
+    `<g data-preloader-halo-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
+    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="black" />`,
+    `</g>`,
+    `</mask>`,
     `</defs>`,
-    `<rect x="-100" y="-100" width="300" height="300" class="tp-preloader-curtain-rect" mask="url(#tp-preloader-aperture-mask)" />`,
-    `<g class="tp-preloader-rim-group" data-preloader-rim transform="translate(50 50) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-rim-path" d="${initialLoaderPath}" />`,
+    `<g mask="url(#tp-preloader-aperture-mask)">`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-curtain-rect" />`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-curtain-glow" />`,
+    `</g>`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-shell-outer" data-preloader-shell-outer mask="url(#tp-preloader-halo-mask)" />`,
+    `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-shell-main" data-preloader-shell-main mask="url(#tp-preloader-ring-mask)" />`,
+    `<g data-preloader-rim transform="translate(500 500) scale(0) translate(-50 -50)">`,
+    `<path class="tp-preloader-rim-path" d="${initialLoaderPath}" vector-effect="non-scaling-stroke" />`,
     `</g>`,
     `</svg>`,
-    `<div class="tp-preloader-core" data-preloader-core>`,
+    `<div class="tp-preloader-aura" data-preloader-aura aria-hidden="true"></div>`,
     `<div class="tp-preloader-container" data-preloader-container>`,
     `<div class="tp-expressive-loader" data-expressive-loader>`,
     `<svg class="tp-loader-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path class="tp-loader-path" d="${initialLoaderPath}" /></svg>`,
     `</div>`,
     `</div>`,
     `<p class="tp-page-preloader-label" data-preloader-label>正在加载 ${escapeHtml(settings.siteName || "Tonalis Press")}...</p>`,
-    `</div>`,
     `</div>`,
   ].join("");
   const hasWallpaper =
@@ -814,7 +855,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   ${fontHeadLinks}
   <style id="tp-monet-tokens">${monetCss}${criticalPreloaderCss}</style>
   <noscript><style>#tp-page-preloader{display:none!important}.tp-page-shell{opacity:1!important;transform:none!important}</style></noscript>
-  <link rel="stylesheet" href="/assets/public.css" />
+  <link rel="stylesheet" href="/assets/public.css?v=${PUBLIC_ASSET_VERSION}" />
   ${jsonLd}
   ${analyticsTag}
 </head>
@@ -855,7 +896,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   </div>
   <div id="tp-toast" class="tp-toast" role="status" aria-live="polite" data-visible="false"></div>
   <script id="tp-boot-config" type="application/json">${safeJsonScript(settings.theme)}</script>
-  <script type="module" src="/assets/public.js"></script>
+  <script type="module" src="/assets/public.js?v=${PUBLIC_ASSET_VERSION}"></script>
 </body>
 </html>`;
 }

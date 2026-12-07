@@ -170,6 +170,7 @@ function AdminPortalPreloader({
   const preloaderRef = useRef<HTMLDivElement | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const initialPath = getShapePath("soft-burst");
+  const outerShellPath = getShapePath("cookie-12");
 
   useEffect(() => {
     const el = preloaderRef.current;
@@ -183,11 +184,11 @@ function AdminPortalPreloader({
     const el = preloaderRef.current;
     if (!el) return;
     const startedAt = typeof window.__tpBootAt === "number" ? window.__tpBootAt : performance.now();
-    const waitMs = Math.max(0, 780 - (performance.now() - startedAt));
+    const waitMs = Math.max(0, 850 - (performance.now() - startedAt));
     const timer = window.setTimeout(() => {
       const shell = document.querySelector<HTMLElement>(".adm-app, .adm-auth-shell");
       runStylizedPortalReveal(el, shell, () => {
-        window.setTimeout(() => setDismissed(true), 760);
+        window.setTimeout(() => setDismissed(true), 960);
       });
     }, waitMs);
     return () => window.clearTimeout(timer);
@@ -207,51 +208,76 @@ function AdminPortalPreloader({
     >
       <svg
         className="tp-preloader-portal-svg"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="xMidYMid slice"
+        data-preloader-svg
+        viewBox="0 0 1000 1000"
+        preserveAspectRatio="none"
         aria-hidden="true"
         focusable="false"
       >
         <defs>
-          <mask id="tp-admin-aperture-mask">
-            <rect x="-100" y="-100" width="300" height="300" fill="white" />
-            <g
-              className="tp-preloader-cutout-group"
-              data-preloader-cutout
-              transform="translate(50 50) scale(0) translate(-50 -50)"
-            >
+          <linearGradient id="tp-preloader-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" className="tp-grad-bg-a" />
+            <stop offset="100%" className="tp-grad-bg-b" />
+          </linearGradient>
+          <radialGradient id="tp-preloader-ambient-grad" cx="50%" cy="50%" r="58%">
+            <stop offset="0%" className="tp-grad-ring-a" stopOpacity="0.55" />
+            <stop offset="55%" className="tp-grad-ring-b" stopOpacity="0.22" />
+            <stop offset="100%" className="tp-grad-bg-b" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="tp-preloader-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" className="tp-grad-ring-a" />
+            <stop offset="100%" className="tp-grad-ring-b" />
+          </linearGradient>
+          <linearGradient id="tp-preloader-halo-grad" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" className="tp-grad-halo-a" />
+            <stop offset="100%" className="tp-grad-halo-b" />
+          </linearGradient>
+          <mask id="tp-admin-aperture-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+            <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="white" />
+            <g data-preloader-cutout transform="translate(500 500) scale(0) translate(-50 -50)">
               <path className="tp-preloader-cutout-path" d={initialPath} fill="black" />
             </g>
           </mask>
+          <mask id="tp-admin-ring-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+            <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />
+            <g data-preloader-shell-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">
+              <path className="tp-preloader-outer-path" d={outerShellPath} fill="white" />
+            </g>
+            <g data-preloader-ring-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">
+              <path className="tp-preloader-cutout-path" d={initialPath} fill="black" />
+            </g>
+          </mask>
+          <mask id="tp-admin-halo-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+            <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />
+            <g data-preloader-halo-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">
+              <path className="tp-preloader-outer-path" d={outerShellPath} fill="white" />
+            </g>
+            <g data-preloader-halo-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">
+              <path className="tp-preloader-outer-path" d={outerShellPath} fill="black" />
+            </g>
+          </mask>
         </defs>
-        <rect
-          x="-100"
-          y="-100"
-          width="300"
-          height="300"
-          className="tp-preloader-curtain-rect"
-          mask="url(#tp-admin-aperture-mask)"
-        />
-        <g
-          className="tp-preloader-rim-group"
-          data-preloader-rim
-          transform="translate(50 50) scale(0) translate(-50 -50)"
-        >
-          <path className="tp-preloader-rim-path" d={initialPath} />
+        <g mask="url(#tp-admin-aperture-mask)">
+          <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-curtain-rect" />
+          <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-curtain-glow" />
+        </g>
+        <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-shell-outer" data-preloader-shell-outer mask="url(#tp-admin-halo-mask)" />
+        <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-shell-main" data-preloader-shell-main mask="url(#tp-admin-ring-mask)" />
+        <g data-preloader-rim transform="translate(500 500) scale(0) translate(-50 -50)">
+          <path className="tp-preloader-rim-path" d={initialPath} vectorEffect="non-scaling-stroke" />
         </g>
       </svg>
-      <div className="tp-preloader-core" data-preloader-core>
-        <div className="tp-preloader-container" data-preloader-container>
-          <div className="tp-expressive-loader" data-expressive-loader>
-            <svg className="tp-loader-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-              <path className="tp-loader-path" d={initialPath} />
-            </svg>
-          </div>
+      <div className="tp-preloader-aura" data-preloader-aura aria-hidden="true" />
+      <div className="tp-preloader-container" data-preloader-container>
+        <div className="tp-expressive-loader" data-expressive-loader>
+          <svg className="tp-loader-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <path className="tp-loader-path" d={initialPath} />
+          </svg>
         </div>
-        <p className="tp-page-preloader-label" data-preloader-label>
-          正在加载 {brandName}...
-        </p>
       </div>
+      <p className="tp-page-preloader-label" data-preloader-label>
+        正在加载 {brandName}...
+      </p>
     </div>
   );
 }
