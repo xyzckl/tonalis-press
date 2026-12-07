@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type {
   AccessAction,
   AccessMatchMode,
   AccessMatchTarget,
   AccessRule,
+  ErrorPageConfig,
   PageRecord,
 } from "../../shared/types";
 import { adminApi } from "../api";
@@ -11,12 +12,14 @@ import { Md3Switch } from "./Md3Controls";
 
 export function SecurityAccessStudio({
   accessRules,
+  errorPages,
   page404,
   onEdit404,
   onReload,
   onToast,
 }: {
   accessRules: AccessRule[];
+  errorPages: ErrorPageConfig[];
   page404: PageRecord | undefined;
   onEdit404: () => void;
   onReload: () => Promise<void>;
@@ -81,7 +84,7 @@ export function SecurityAccessStudio({
   return (
     <div className="adm-container">
       <div className="adm-topbar">
-        <h2 className="adm-topbar-title">边缘访问控制与自定义 404</h2>
+        <h2 className="adm-topbar-title">边缘访问控制与错误页面</h2>
         {page404 ? (
           <button type="button" className="tp-btn tp-btn--filled tp-btn--sm" onClick={onEdit404}>
             编辑自定义 404 页面 →
@@ -90,10 +93,27 @@ export function SecurityAccessStudio({
       </div>
 
       <div className="adm-notice">
-        安全机制说明：所有规则完全存储于你的 D1 数据库，开源代码中零预设规则。命中拦截规则的公开访客将静默获得自定义
-        404 页面（真实 HTTP 404）或指定状态码，<strong>绝不暴露任何“规则命中/访问被拒”字样或响应头</strong>。管理后台{" "}
+        安全机制说明：所有规则完全存储于你的 D1 数据库，开源代码中零预设规则。命中拦截规则的公开访客将获得自定义
+        404 或 403 页面与真实 HTTP 状态码；自定义错误页仅影响公开页面请求。管理后台{" "}
         <code>/admin</code> 默认豁免访客规则，避免管理员误锁自己。
       </div>
+
+      <section className="adm-card">
+        <h3 className="tp-card-title">按 HTTP 状态码配置错误引导</h3>
+        <p className="tp-card-desc">
+          403 用于访问规则拦截，410 用于已归档页面，500 用于未处理的公开页面错误。404 页面可通过上方入口使用完整区块编辑器自定义。
+        </p>
+        <div className="adm-list">
+          {errorPages.map((errorPage) => (
+            <ErrorPageEditor
+              key={errorPage.statusCode}
+              errorPage={errorPage}
+              onReload={onReload}
+              onToast={onToast}
+            />
+          ))}
+        </div>
+      </section>
 
       {/* Live Tester */}
       <form className="adm-card adm-card--tonal" onSubmit={handleRunTest}>
@@ -290,5 +310,98 @@ export function SecurityAccessStudio({
         )}
       </div>
     </div>
+  );
+}
+
+function ErrorPageEditor({
+  errorPage,
+  onReload,
+  onToast,
+}: {
+  errorPage: ErrorPageConfig;
+  onReload: () => Promise<void>;
+  onToast: (msg: string) => void;
+}) {
+  const [draft, setDraft] = useState(errorPage);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => setDraft(errorPage), [errorPage]);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await adminApi.saveErrorPage({
+        statusCode: draft.statusCode,
+        title: draft.title,
+        description: draft.description,
+        actionLabel: draft.actionLabel,
+        actionHref: draft.actionHref,
+      });
+      await onReload();
+      onToast(`HTTP ${draft.statusCode} 错误页已保存`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "保存错误页失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const label =
+    draft.statusCode === 403
+      ? "403 · 禁止访问"
+      : draft.statusCode === 410
+        ? "410 · 内容已移除"
+        : "500 · 服务器错误";
+
+  return (
+    <form className="adm-subitem-card" onSubmit={save}>
+      <h4 className="tp-card-title">{label}</h4>
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">标题</span>
+          <input
+            className="adm-input"
+            required
+            maxLength={100}
+            value={draft.title}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+          />
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">按钮文字</span>
+          <input
+            className="adm-input"
+            required
+            maxLength={40}
+            value={draft.actionLabel}
+            onChange={(event) => setDraft({ ...draft, actionLabel: event.target.value })}
+          />
+        </label>
+      </div>
+      <label className="adm-field">
+        <span className="adm-label">说明</span>
+        <textarea
+          className="adm-textarea"
+          required
+          maxLength={400}
+          rows={3}
+          value={draft.description}
+          onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+        />
+      </label>
+      <label className="adm-field">
+        <span className="adm-label">按钮目标（站内路径）</span>
+        <input
+          className="adm-input tp-mono"
+          required
+          value={draft.actionHref}
+          onChange={(event) => setDraft({ ...draft, actionHref: event.target.value })}
+        />
+      </label>
+      <button type="submit" className="tp-btn tp-btn--filled tp-btn--sm" disabled={saving}>
+        {saving ? "保存中…" : "保存此错误页"}
+      </button>
+    </form>
   );
 }

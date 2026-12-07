@@ -7,6 +7,8 @@ import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
   type AccessRule,
+  type ConfigurableErrorStatus,
+  type ErrorPageConfig,
   type LayoutConfig,
   type NavItem,
   type PageBlock,
@@ -104,6 +106,15 @@ interface AccessRuleRow {
   action: AccessRule["action"];
   action_value: string;
   priority: number;
+  updated_at: string;
+}
+
+interface ErrorPageRow {
+  status_code: ConfigurableErrorStatus;
+  title: string;
+  description: string;
+  action_label: string;
+  action_href: string;
   updated_at: string;
 }
 
@@ -755,6 +766,68 @@ export async function deleteAccessRule(db: D1Database, id: string): Promise<void
   await db.prepare("DELETE FROM access_rules WHERE id = ?").bind(id).run();
 }
 
+export async function listErrorPages(db: D1Database): Promise<ErrorPageConfig[]> {
+  const result = await db
+    .prepare("SELECT * FROM error_pages ORDER BY status_code ASC")
+    .all<ErrorPageRow>();
+  return (result.results ?? []).map((row) => ({
+    statusCode: row.status_code,
+    title: row.title,
+    description: row.description,
+    actionLabel: row.action_label,
+    actionHref: row.action_href,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function getErrorPage(
+  db: D1Database,
+  statusCode: ConfigurableErrorStatus,
+): Promise<ErrorPageConfig | null> {
+  const row = await db
+    .prepare("SELECT * FROM error_pages WHERE status_code = ? LIMIT 1")
+    .bind(statusCode)
+    .first<ErrorPageRow>();
+  if (!row) return null;
+  return {
+    statusCode: row.status_code,
+    title: row.title,
+    description: row.description,
+    actionLabel: row.action_label,
+    actionHref: row.action_href,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function upsertErrorPage(
+  db: D1Database,
+  input: Omit<ErrorPageConfig, "updatedAt">,
+): Promise<ErrorPageConfig> {
+  const updatedAt = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO error_pages (status_code, title, description, action_label, action_href, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(status_code) DO UPDATE SET
+         title = excluded.title,
+         description = excluded.description,
+         action_label = excluded.action_label,
+         action_href = excluded.action_href,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      input.statusCode,
+      input.title,
+      input.description,
+      input.actionLabel,
+      input.actionHref,
+      updatedAt,
+    )
+    .run();
+
+  return { ...input, updatedAt };
+}
+
 export async function checkLoginRateLimit(
   db: D1Database,
   ipHash: string,
@@ -806,13 +879,14 @@ export async function clearLoginFailures(db: D1Database, ipHash: string): Promis
 }
 
 export async function exportSiteBundle(db: D1Database): Promise<SiteExportBundle> {
-  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules] = await Promise.all([
+  const [settings, pages, taxonomies, redirects, verificationFiles, accessRules, errorPages] = await Promise.all([
     getSiteSettings(db),
     listPages(db),
     listTaxonomies(db),
     listRedirects(db),
     listVerificationFiles(db),
     listAccessRules(db),
+    listErrorPages(db),
   ]);
 
   return {
@@ -825,5 +899,6 @@ export async function exportSiteBundle(db: D1Database): Promise<SiteExportBundle
     redirects,
     verificationFiles,
     accessRules,
+    errorPages,
   };
 }

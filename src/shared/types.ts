@@ -408,6 +408,42 @@ export interface AccessRule {
   updatedAt: string;
 }
 
+export const CONFIGURABLE_ERROR_STATUS_CODES = [403, 410, 500] as const;
+export type ConfigurableErrorStatus = (typeof CONFIGURABLE_ERROR_STATUS_CODES)[number];
+
+export interface ErrorPageConfig {
+  statusCode: ConfigurableErrorStatus;
+  title: string;
+  description: string;
+  actionLabel: string;
+  actionHref: string;
+  updatedAt: string;
+}
+
+export const DEFAULT_ERROR_PAGE_CONFIGS: Omit<ErrorPageConfig, "updatedAt">[] = [
+  {
+    statusCode: 403,
+    title: "暂时无法访问",
+    description: "你没有访问此内容的权限。",
+    actionLabel: "返回首页",
+    actionHref: "/",
+  },
+  {
+    statusCode: 410,
+    title: "此内容已下线",
+    description: "这个页面已被归档或永久移除。",
+    actionLabel: "浏览首页",
+    actionHref: "/",
+  },
+  {
+    statusCode: 500,
+    title: "暂时遇到问题",
+    description: "服务暂时无法完成请求，请稍后再试。",
+    actionLabel: "返回首页",
+    actionHref: "/",
+  },
+];
+
 export interface SiteExportBundle {
   version: "1.0";
   exportedAt: string;
@@ -418,6 +454,7 @@ export interface SiteExportBundle {
   redirects: RedirectRule[];
   verificationFiles: VerificationFile[];
   accessRules: AccessRule[];
+  errorPages: ErrorPageConfig[];
 }
 
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {

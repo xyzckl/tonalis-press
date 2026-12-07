@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 // @ts-expect-error Node 22 built-in experimental sqlite module
 import { DatabaseSync } from "node:sqlite";
 import worker, { type AppEnv } from "../src/worker/index";
 
 /**
  * Lightweight D1Database adapter backed by Node 22's real native SQLite engine (`node:sqlite`),
- * executing the exact `migrations/0001_initial.sql` schema for true end-to-end Worker testing.
+ * applying the repository migrations for end-to-end Worker and D1 testing.
  */
 function createSqliteD1(): D1Database {
   const sqlite = new DatabaseSync(":memory:");
-  const migrationSql = readFileSync(
-    resolve(process.cwd(), "migrations/0001_initial.sql"),
-    "utf8",
-  );
-  sqlite.exec(migrationSql);
+  const migrationsDir = resolve(process.cwd(), "migrations");
+  const migrationFiles = readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort();
+  for (const migrationFile of migrationFiles) {
+    sqlite.exec(readFileSync(join(migrationsDir, migrationFile), "utf8"));
+  }
 
   const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement => ({
     bind(...values: unknown[]) {
@@ -245,6 +247,38 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     });
     expect(setupRes.status).toBe(200);
 
+    const errorPageBootstrap = await call("/api/admin/bootstrap", {
+      headers: { Cookie: cookieHeader },
+    });
+    const errorPageData = (await errorPageBootstrap.json()) as {
+      errorPages: Array<{ statusCode: number }>;
+    };
+    expect(errorPageData.errorPages.map((page) => page.statusCode)).toEqual([403, 410, 500]);
+
+    const save403 = await call("/api/admin/error-pages/403", {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        statusCode: 403,
+        title: "此区域需要权限",
+        description: "请联系管理员获取访问权限。",
+        actionLabel: "查看帮助",
+        actionHref: "/help",
+      }),
+    });
+    expect(save403.status).toBe(200);
+    const rejectExternalErrorLink = await call("/api/admin/error-pages/403", {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        title: "此区域需要权限",
+        description: "请联系管理员获取访问权限。",
+        actionLabel: "离开站点",
+        actionHref: "https://example.com",
+      }),
+    });
+    expect(rejectExternalErrorLink.status).toBe(400);
+
     // Setup permanently locked after first completion
     const setupAgain = await call("/api/admin/setup", {
       method: "POST",
@@ -314,6 +348,26 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(postHtml).toContain("Launch v2.0");
     expect(postHtml).toContain('"@type":"SoftwareApplication"');
     expect(postHtml).toContain('"@type":"BreadcrumbList"');
+
+    const archivedPage = await call("/api/admin/pages", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        slug: "archived-guide",
+        pageType: "page",
+        title: "Archived guide",
+        status: "published",
+      }),
+    });
+    const { page: archived } = (await archivedPage.json()) as { page: { id: string } };
+    await call(`/api/admin/pages/${archived.id}`, {
+      method: "PUT",
+      headers: adminHeaders,
+      body: JSON.stringify({ status: "archived" }),
+    });
+    const goneRes = await call("/archived-guide");
+    expect(goneRes.status).toBe(410);
+    expect(await goneRes.text()).toContain("HTTP 410");
 
     // Verify Tag Archive page
     const tagPageRes = await call("/tags/releases");
@@ -405,6 +459,28 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(blockedBody.toLowerCase()).not.toContain("access denied");
     expect(blockedBody.toLowerCase()).not.toContain("rule matched");
 
+    await call("/api/admin/access-rules", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        name: "Configured 403",
+        enabled: true,
+        matchTarget: "user_agent",
+        matchMode: "contains",
+        pattern: "ForbiddenBot",
+        action: "status_403",
+        priority: 20,
+      }),
+    });
+    const forbiddenVisitor = await call("/", {
+      headers: { "User-Agent": "ForbiddenBot/1.0" },
+    });
+    expect(forbiddenVisitor.status).toBe(403);
+    expect(forbiddenVisitor.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    const forbiddenHtml = await forbiddenVisitor.text();
+    expect(forbiddenHtml).toContain("此区域需要权限");
+    expect(forbiddenHtml).toContain('href="/help"');
+
     // /admin MUST remain exempt from visitor access rules
     const adminNotLocked = await call("/admin", {
       headers: { "User-Agent": "BadScraperBot/2.0" },
@@ -415,6 +491,34 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     const notFoundRes = await call("/definitely-missing-page");
     expect(notFoundRes.status).toBe(404);
     expect(notFoundRes.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+
+    const oldBrowserHeaders = {
+      Accept: "text/html",
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    };
+    const oldBrowserRedirect = await call("/", { headers: oldBrowserHeaders });
+    expect(oldBrowserRedirect.status).toBe(302);
+    expect(oldBrowserRedirect.headers.get("Location")).toContain("/unsupported-browser?from=%2F");
+    const browserHelp = await call(
+      oldBrowserRedirect.headers.get("Location") || "/unsupported-browser",
+      { headers: oldBrowserHeaders },
+    );
+    expect(browserHelp.status).toBe(200);
+    expect(browserHelp.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(await browserHelp.text()).toContain("Chrome 120.0.0.0");
+    const browserContinue = await call("/unsupported-browser/continue?from=%2F", {
+      headers: oldBrowserHeaders,
+    });
+    expect(browserContinue.status).toBe(302);
+    expect(browserContinue.headers.get("Set-Cookie")).toContain("tp_browser_override=1");
+    const optedInHome = await call("/", {
+      headers: {
+        ...oldBrowserHeaders,
+        Cookie: browserContinue.headers.get("Set-Cookie")?.split(";")[0] || "",
+      },
+    });
+    expect(optedInHome.status).toBe(200);
 
     // 8. One-Click Full Site Backup Export (JSON + Markdown)
     const exportJsonRes = await call("/api/admin/export?format=json", {
@@ -427,17 +531,49 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
       redirects: unknown[];
       verificationFiles: unknown[];
       accessRules: unknown[];
+      errorPages: unknown[];
     };
     expect(bundle.engine).toBe("Tonalis Press");
     expect(bundle.pages.length).toBeGreaterThanOrEqual(3);
     expect(bundle.redirects.length).toBe(1);
     expect(bundle.verificationFiles.length).toBe(1);
-    expect(bundle.accessRules.length).toBe(1);
+    expect(bundle.accessRules.length).toBe(2);
+    expect(bundle.errorPages).toHaveLength(3);
 
     const exportMdRes = await call("/api/admin/export?format=markdown", {
       headers: { Cookie: cookieHeader },
     });
     expect(exportMdRes.status).toBe(200);
     expect(await exportMdRes.text()).toContain("slug: launch-v2");
+  });
+
+  it("renders a safe built-in HTTP 500 page when the database is unavailable", async () => {
+    const env = createTestEnv();
+    env.DB = {
+      prepare() {
+        throw new Error("database unavailable");
+      },
+    } as unknown as D1Database;
+    const response = await worker.fetch(
+      new Request(`${ORIGIN}/`, { headers: { Accept: "text/html" } }),
+      env,
+      createMockCtx(),
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(await response.text()).toContain("暂时遇到问题");
+
+    const browserUpdateResponse = await worker.fetch(
+      new Request(`${ORIGIN}/unsupported-browser?from=%2F`, {
+        headers: {
+          Accept: "text/html",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+        },
+      }),
+      env,
+      createMockCtx(),
+    );
+    expect(browserUpdateResponse.status).toBe(200);
+    expect(await browserUpdateResponse.text()).toContain("请更新浏览器后继续");
   });
 });
