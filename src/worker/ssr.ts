@@ -16,7 +16,7 @@ import type {
   SiteSettings,
   Taxonomy,
 } from "../shared/types";
-import { DEFAULT_LAYOUT_CONFIG } from "../shared/types";
+import { DEFAULT_LAYOUT_CONFIG, DEFAULT_SITE_SETTINGS } from "../shared/types";
 import { generateMd3Tokens, generateThemeCssBlock } from "../shared/monet";
 import {
   getNeighborShape,
@@ -450,14 +450,53 @@ function renderWallpaperLayer(settings: SiteSettings): string {
   return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" src="${escapeHtml(imgSrc)}" data-wallpaper-mode="static_url" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="low" /></div>`;
 }
 
+export function renderSiteFaviconSvg(settings: SiteSettings): string {
+  const tokens = generateMd3Tokens(
+    settings.theme.seedColor,
+    settings.theme.variant,
+    false,
+    settings.theme.contrastLevel,
+  );
+  const brandName = settings.siteName.trim() || "TP";
+  const words = brandName.split(/\s+/).filter(Boolean);
+  const initials =
+    words.length > 1
+      ? words.slice(0, 2).map((word) => Array.from(word)[0]!).join("")
+      : Array.from(brandName).slice(0, 2).join("");
+  const shape = getShapePath(settings.logoShape || "cookie-8");
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`,
+    `<path d="${shape}" fill="${tokens["--md-sys-color-primary"]}" />`,
+    `<text x="50" y="53" text-anchor="middle" dominant-baseline="middle" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="${tokens["--md-sys-color-on-primary"]}">${escapeHtml(initials)}</text>`,
+    `</svg>`,
+  ].join("");
+}
+
+function rebrandDefaultSeoTitle(title: string, siteName: string): string {
+  const defaultName = DEFAULT_SITE_SETTINGS.siteName;
+  if (!title || !siteName || siteName === defaultName) return title;
+  if (title === defaultName) return siteName;
+  if (title.startsWith(`${defaultName} · `)) return `${siteName}${title.slice(defaultName.length)}`;
+  if (title.endsWith(` · ${defaultName}`)) return `${title.slice(0, -defaultName.length)}${siteName}`;
+  return title;
+}
+
 export function renderSsrDocument(options: SsrRenderOptions): string {
   const { settings, requestUrl, currentPath, cspNonce, page } = options;
   const origin = resolveSiteOrigin(settings, requestUrl);
 
+  const pageSeoTitle = page?.seoTitle?.trim()
+    ? rebrandDefaultSeoTitle(page.seoTitle.trim(), settings.siteName)
+    : "";
+  const defaultSeoTitle = rebrandDefaultSeoTitle(
+    settings.defaultSeoTitle || settings.siteName,
+    settings.siteName,
+  );
   const pageTitle =
     options.titleOverride ||
-    page?.seoTitle ||
-    (page?.title ? `${page.title} · ${settings.siteName}` : settings.defaultSeoTitle || settings.siteName);
+    pageSeoTitle ||
+    (page?.title ? `${page.title} · ${settings.siteName}` : defaultSeoTitle);
   const description =
     options.descriptionOverride ||
     page?.seoDescription ||
@@ -475,6 +514,10 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
       ? `${origin}${sanitizeUrl(customOg, true)}`
       : sanitizeUrl(customOg, true)
     : `${origin}/og/${encodeURIComponent(ogSlug)}.svg`;
+  const logoFavicon = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
+  const faviconHref =
+    logoFavicon || `/favicon.svg?v=${encodeURIComponent(settings.updatedAt || settings.siteName)}`;
+  const faviconType = logoFavicon ? "" : ' type="image/svg+xml"';
 
   const monetCss = generateThemeCssBlock(settings.theme);
   const lightSurface = generateMd3Tokens(
@@ -541,6 +584,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="icon"${faviconType} href="${escapeHtml(faviconHref)}" />
   <script nonce="${escapeHtml(cspNonce)}">${antiFoucScript}</script>
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(description)}" />

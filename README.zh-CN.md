@@ -43,7 +43,8 @@
 
 ### 2. 全程可打断双弹簧物理引擎、12 款钝角多边形与 Material Rounded SVG 图标
 - **1D/2D 速度继承积分器与 HCT 感知空间过渡**：所有交互动画保留实时位置 `x` 与瞬时速度 `v`，快速反向连点绝不清零速度或跳回起点；区分 **Spatial Spring**（轻过冲弹性交互）与 **Effects Spring**（临界阻尼 `1.0` + **Google HCT 感知色彩空间插值**，明暗与取色切换无灰段闪跳），并在 `/design-preview` 内置交互式双弹簧对比轨道。
-- **12 款 64 节点参数化钝角多边形 + Material Symbols Rounded SVG**：内置 `soft-burst`、`cookie-4/7/8/9/12`、`clover-4`、`rounded-diamond`、`squircle`、`arch`、`slanted`、`pill` 十二款 Android 16 Expressive 形状与零外链圆润矢量图标，驱动脉冲形变加载器、点击可切换的 Hero 头像框、三横线到 `×` 弹簧形变菜单、桌面导航滑行胶囊、黏性目录滑行指示器、2D 弹簧表面高光及仿 Google Photos 拖拽手势关闭的灯箱。
+- **12 款 64 节点参数化钝角多边形 + Material Symbols Rounded SVG**：内置 `soft-burst`、`cookie-4/7/8/9/12`、`clover-4`、`rounded-diamond`、`squircle`、`arch`、`slanted`、`pill` 十二款 Android 16 Expressive 形状与零外链圆润矢量图标，驱动低速有界的脉冲形变加载器、点击可切换的 Hero 头像框、三横线到 `×` 弹簧形变菜单、桌面导航滑行胶囊、黏性目录滑行指示器、2D 弹簧表面高光及仿 Google Photos 拖拽手势关闭的灯箱。
+- **浏览器标签品牌同步**：页面标题跟随站点自定义名称，标签图标优先使用配置的 Logo；未配置时生成 Monet 配色站点字母图标。
 - **后台集中性能与触觉控制**：支持管理员设定 Max FPS（`30 / 60 / 90 / 120 / 无限`）、`Page Visibility API` 切后台自动休眠、`prefers-reduced-motion` 自动收敛、以及跨端轻触觉反馈（含独立可控的 **iOS Safari `<input type="checkbox" switch>` Taptic Engine** 开关）。
 
 ### 3. 万物皆容器与多端深度适配

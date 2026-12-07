@@ -652,6 +652,25 @@
   }
 }
 
+@media (min-width: 1100px) and (max-width: 1399px) {
+  .tp-workspace[data-has-left="true"][data-has-right="true"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar-mobile-drawer {
+    display: block;
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar-desktop-stack {
+    display: none;
+  }
+
+  .tp-workspace[data-has-left="true"][data-has-right="true"] .tp-sidebar--sticky {
+    position: static;
+  }
+}
+
 .tp-section {
   width: 100%;
   margin-inline: auto;
