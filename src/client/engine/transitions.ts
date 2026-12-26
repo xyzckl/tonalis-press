@@ -19,6 +19,7 @@ export function mountLightbox(): () => void {
   const nextBtn = document.getElementById("tp-lightbox-next") as HTMLButtonElement | null;
   const closeBtn = document.getElementById("tp-lightbox-close");
   const frameEl = lightbox?.querySelector<HTMLElement>(".tp-lightbox-frame") ?? null;
+  const shellEl = document.querySelector<HTMLElement>(".tp-page-shell");
 
   if (!lightbox || !imgEl || !captionEl || !closeBtn || !frameEl) {
     return () => {};
@@ -26,6 +27,7 @@ export function mountLightbox(): () => void {
 
   let isOpen = false;
   let activeSourceImg: HTMLImageElement | null = null;
+  let lastTriggerEl: HTMLElement | null = null;
   let galleryTriggers: HTMLElement[] = [];
   let galleryIndex = -1;
 
@@ -101,6 +103,11 @@ export function mountLightbox(): () => void {
         frameEl.style.transform = "";
         imgEl.removeAttribute("src");
         activeSourceImg = null;
+        if (shellEl) shellEl.inert = false;
+        if (lastTriggerEl && document.contains(lastTriggerEl)) {
+          lastTriggerEl.focus();
+        }
+        lastTriggerEl = null;
       }
     },
   });
@@ -176,6 +183,10 @@ export function mountLightbox(): () => void {
     galleryTriggers = Array.from(document.querySelectorAll<HTMLElement>("[data-lightbox-src]"));
     const idx = Math.max(0, galleryTriggers.indexOf(trigger));
     const wasOpen = isOpen;
+    if (!wasOpen) {
+      lastTriggerEl = trigger;
+      if (shellEl) shellEl.inert = true;
+    }
     isOpen = true;
     showTriggerAt(idx, !wasOpen);
     closeBtn.focus();
@@ -290,9 +301,28 @@ export function mountLightbox(): () => void {
 
   const onKeyDown = (ev: KeyboardEvent) => {
     if (!isOpen) return;
-    if (ev.key === "Escape") closeLightbox();
-    if (ev.key === "ArrowLeft") stepGallery(-1);
-    if (ev.key === "ArrowRight") stepGallery(1);
+    if (ev.key === "Escape") {
+      closeLightbox();
+    } else if (ev.key === "ArrowLeft") {
+      stepGallery(-1);
+    } else if (ev.key === "ArrowRight") {
+      stepGallery(1);
+    } else if (ev.key === "Tab") {
+      const focusable = Array.from(
+        lightbox.querySelectorAll<HTMLElement>("button:not([hidden]):not([disabled])"),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (ev.shiftKey && (active === first || !lightbox.contains(active))) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && (active === last || !lightbox.contains(active))) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
   };
 
   const onPrev = () => stepGallery(-1);

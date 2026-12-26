@@ -111,6 +111,29 @@ export function DashboardOverview({
             );
           })}
         </div>
+        {daily.length > 0 ? (
+          <details className="adm-data-table-details">
+            <summary>查看近 14 日访问数据表摘要（辅助技术可读）</summary>
+            <div className="tp-table-container" style={{ marginTop: 10 }}>
+              <table className="tp-table">
+                <thead>
+                  <tr>
+                    <th>日期</th>
+                    <th>公开页面访问次数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {daily.map((row) => (
+                    <tr key={row.day}>
+                      <td className="tp-mono">{row.day}</td>
+                      <td className="tp-mono">{row.views}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ) : null}
       </div>
 
       {/* Two-column Health + Top Paths */}

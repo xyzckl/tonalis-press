@@ -192,7 +192,7 @@ function renderTopbar(settings: SiteSettings, currentPath: string): string {
       ? `<span class="tp-brand-logo-wrap" data-icon-tray data-poly-shape="${logoShape}" data-morph-target="${logoNeighbor}" aria-hidden="true"><svg class="tp-poly-svg tp-brand-poly" viewBox="0 0 100 100"><path class="tp-poly-path" d="${logoShapePath}" /></svg><span class="tp-brand-logo-fg">${brandLogoInner}</span></span>`
       : "",
     header.showSiteName || (header.showTagline && settings.siteTagline)
-      ? `<span class="tp-brand-text">${header.showSiteName ? `<span class="tp-brand-name">${escapeHtml(settings.siteName || "Tonalis Press")}</span>` : ""}${header.showTagline && settings.siteTagline ? `<span class="tp-brand-tagline">${escapeHtml(settings.siteTagline)}</span>` : ""}</span>`
+      ? `<span class="tp-brand-text">${header.showSiteName ? `<span class="tp-brand-name" title="${escapeHtml(settings.siteName || "Tonalis Press")}">${escapeHtml(settings.siteName || "Tonalis Press")}</span>` : ""}${header.showTagline && settings.siteTagline ? `<span class="tp-brand-tagline">${escapeHtml(settings.siteTagline)}</span>` : ""}</span>`
       : "",
     `</a>`,
     desktopLinks ? `<nav class="tp-nav-desktop" aria-label="主导航">${desktopLinks}</nav>` : "",
@@ -283,9 +283,11 @@ function renderSidebarWidget(
       widget.title ? `<strong class="tp-widget-title">${escapeHtml(widget.title)}</strong>` : "",
       `<div class="tp-widget-stats-grid">`,
       `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${publishedCount}</span><span class="tp-widget-stat-label">公开内容</span></div>`,
-      `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${taxonomies.length}</span><span class="tp-widget-stat-label">分类标签</span></div>`,
+      taxonomies.length > 0
+        ? `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${taxonomies.length}</span><span class="tp-widget-stat-label">分类标签</span></div>`
+        : "",
       views30 > 0
-        ? `<div class="tp-widget-stat"><span class="tp-widget-stat-val tp-mono">${views30}</span><span class="tp-widget-stat-label">近 30 日访问</span></div>`
+        ? `<div class="tp-widget-stat" title="近 30 日无 Cookie 聚合统计的公开页面访问次数"><span class="tp-widget-stat-val tp-mono">${views30}</span><span class="tp-widget-stat-label">近 30 日访问</span></div>`
         : "",
       `</div>`,
       `</div>`,
@@ -432,11 +434,13 @@ function renderSidebar(
     .join(" ");
 
   if (isCollapse) {
+    const widgetCount =
+      (injectedTocHtml ? 1 : 0) + sidebar.widgets.filter((w) => w.visible).length;
     return [
       `<aside class="${asideCls}" aria-label="${escapeHtml(label)}">`,
       `<div class="tp-sidebar-mobile-drawer" data-accordion-item data-open="false">`,
       `<button type="button" class="tp-sidebar-collapse-trigger tp-press-morph tp-ripple-host" data-accordion-trigger data-haptic="tap" aria-expanded="false">`,
-      `<span class="tp-toc-trigger-label">${renderIconSvg("layers", 17)}<span>${escapeHtml(label)}</span></span>`,
+      `<span class="tp-toc-trigger-label">${renderIconSvg("layers", 17)}<span>${escapeHtml(label)} (${widgetCount})</span></span>`,
       `<span class="tp-accordion-chevron" aria-hidden="true">${renderIconSvg("chevron_down", 17)}</span>`,
       `</button>`,
       `<div class="tp-accordion-panel tp-sidebar-collapse-panel" data-accordion-panel>`,
@@ -818,11 +822,12 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
         `<div class="tp-search-dialog tp-glass-surface">`,
         `<div class="tp-search-input-row">`,
         `<span class="tp-search-icon" aria-hidden="true">${renderIconSvg("search", 20)}</span>`,
-        `<input id="tp-search-input" class="tp-search-input" type="search" placeholder="搜索页面、文章或标签..." autocomplete="off" spellcheck="false" />`,
+        `<input id="tp-search-input" class="tp-search-input" type="search" role="combobox" aria-expanded="true" aria-controls="tp-search-results" aria-autocomplete="list" placeholder="搜索页面、文章或标签..." autocomplete="off" spellcheck="false" />`,
         `<kbd class="tp-search-kbd tp-mono">ESC</kbd>`,
         `<button id="tp-search-close" type="button" class="tp-icon-btn tp-icon-btn--sm tp-press-morph tp-ripple-host" aria-label="关闭搜索">${renderIconSvg("close", 18)}</button>`,
         `</div>`,
         `<div id="tp-search-results" class="tp-search-results" role="listbox" aria-label="搜索结果"><p class="tp-search-empty">输入关键词以检索全站内容</p></div>`,
+        `<div class="tp-search-footer"><span id="tp-search-count" aria-live="polite">等待输入</span><span class="tp-search-hints"><span>↑↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span></span></div>`,
         `</div>`,
         `</div>`,
       ].join("")
@@ -860,6 +865,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   ${analyticsTag}
 </head>
 <body data-wallpaper-active="${hasWallpaper ? "true" : "false"}">
+  <a class="tp-skip-link" href="#tp-main-content">跳至主要内容</a>
   ${preloaderHtml}
   ${renderExpressiveClipDefsSvg()}
   ${renderWallpaperLayer(settings)}
@@ -867,7 +873,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     ${renderTopbar(settings, currentPath)}
     <div class="tp-workspace" data-has-left="${hasLeft}" data-has-right="${hasRight}" data-no-sidebar-preset="${layout.noSidebarPreset}" style="--tp-main-max:${effectiveMainMax}px;--tp-left-w:${leftW}px;--tp-right-w:${rightW}px;">
       ${leftSidebarHtml}
-      <main class="tp-main tp-main-column">
+      <main id="tp-main-content" class="tp-main tp-main-column" tabindex="-1">
         ${mainContent}
       </main>
       ${rightSidebarHtml}

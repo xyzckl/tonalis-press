@@ -19,9 +19,11 @@
  */
 import { SpringAnimator, globalScheduler } from "./spring";
 
-const MIN_NORMAL_PLAY_MS = 850;
-const MAX_PRELOADER_WAIT_MS = 6500;
-const SINGLE_IMAGE_TIMEOUT_MS = 4500;
+const FIRST_VISIT_PLAY_MS = 760;
+const REPEAT_NAV_PLAY_MS = 340;
+const MAX_PRELOADER_WAIT_MS = 4800;
+const SINGLE_IMAGE_TIMEOUT_MS = 2800;
+const PORTAL_PLAYED_KEY = "tp_portal_played_v1";
 
 declare global {
   interface Window {
@@ -29,10 +31,29 @@ declare global {
   }
 }
 
+function getPreferredPlayDurationMs(): number {
+  try {
+    const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const isReload = nav?.type === "reload";
+    const alreadyPlayed = sessionStorage.getItem(PORTAL_PLAYED_KEY) === "1";
+    sessionStorage.setItem(PORTAL_PLAYED_KEY, "1");
+    // Play full expressive brand reveal on first visit or explicit reload;
+    // keep normal intra-site navigation fast and snappy so content arrives early!
+    if (alreadyPlayed && !isReload) {
+      return REPEAT_NAV_PLAY_MS;
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+  return FIRST_VISIT_PLAY_MS;
+}
+
 function waitForWindowLoad(): Promise<void> {
-  if (document.readyState === "complete") return Promise.resolve();
+  if (document.readyState === "complete" || document.readyState === "interactive") {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
-    window.addEventListener("load", () => resolve(), { once: true });
+    window.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
   });
 }
 
@@ -40,24 +61,33 @@ function waitForFonts(): Promise<void> {
   if (!("fonts" in document) || !document.fonts?.ready) {
     return Promise.resolve();
   }
-  return document.fonts.ready.then(
-    () => undefined,
-    () => undefined,
-  );
+  // Never let a slow external webfont stall first-paint reveal beyond 900ms
+  return Promise.race([
+    document.fonts.ready.then(
+      () => undefined,
+      () => undefined,
+    ),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 900)),
+  ]);
 }
 
-function waitForAllPageImages(): Promise<void> {
-  const images = Array.from(document.querySelectorAll<HTMLImageElement>("img")).filter(
-    (img) => img.id !== "tp-wallpaper-img" && Boolean(img.getAttribute("src")),
-  );
+function waitForAboveFoldImages(): Promise<void> {
+  const vh = Math.max(480, window.innerHeight || 900);
+  // Only wait for above-the-fold images; keep off-screen images lazy so they never delay page reveal!
+  const images = Array.from(document.querySelectorAll<HTMLImageElement>("img")).filter((img) => {
+    if (img.id === "tp-wallpaper-img" || !img.getAttribute("src")) return false;
+    if (img.loading === "lazy") {
+      const rect = img.getBoundingClientRect();
+      return rect.top < vh * 1.15 && rect.bottom > -40;
+    }
+    const rect = img.getBoundingClientRect();
+    return rect.top < vh * 1.25;
+  });
   if (images.length === 0) return Promise.resolve();
 
   const tasks = images.map(
     (img) =>
       new Promise<void>((resolve) => {
-        if (img.loading === "lazy") {
-          img.loading = "eager";
-        }
         const finish = () => {
           window.clearTimeout(timer);
           resolve();
@@ -92,9 +122,10 @@ function waitForAllPageImages(): Promise<void> {
 
 function waitForMinNormalPlay(): Promise<void> {
   if (globalScheduler.isReducedMotion()) return Promise.resolve();
+  const minMs = getPreferredPlayDurationMs();
   const startedAt = typeof window.__tpBootAt === "number" ? window.__tpBootAt : performance.now();
   const elapsed = Math.max(0, performance.now() - startedAt);
-  const remaining = Math.max(0, MIN_NORMAL_PLAY_MS - elapsed);
+  const remaining = Math.max(0, minMs - elapsed);
   if (remaining <= 0) return Promise.resolve();
   return new Promise((resolve) => {
     window.setTimeout(resolve, remaining);
@@ -329,7 +360,7 @@ export function coordinatePagePreloader(options: {
     waitForWindowLoad(),
     waitForFonts(),
     options.wallpaperReady,
-    waitForAllPageImages(),
+    waitForAboveFoldImages(),
   ]).then(() => undefined);
 
   const safetyCap = new Promise<void>((resolve) => {

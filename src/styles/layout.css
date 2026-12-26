@@ -1067,7 +1067,9 @@ html[data-page-ready="false"] .tp-page-shell {
 
 .tp-section-sub {
   margin: 0;
+  max-width: var(--tp-measure-desc, 60ch);
   font-size: 0.94rem;
+  line-height: var(--tp-lh-desc, 1.62);
   color: var(--md-sys-color-on-surface-variant);
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -1177,8 +1179,8 @@ html[data-page-ready="false"] .tp-page-shell {
 }
 
 .tp-footer-note {
-  font-size: 0.78rem;
-  opacity: 0.78;
+  font-size: 0.8rem;
+  opacity: 0.86;
 }
 
 .tp-footer-links {
@@ -1217,6 +1219,32 @@ html[data-page-ready="false"] .tp-page-shell {
   .tp-icon-btn {
     width: 48px;
     height: 48px;
+  }
+}
+
+/* Ultra-narrow 320px–420px phone protection: prevent header crowding & keep Hero CTA above fold */
+@media (max-width: 420px) {
+  .tp-topbar-bar {
+    gap: 8px;
+    padding: 6px 8px 6px 10px;
+  }
+
+  .tp-topbar-actions {
+    gap: 6px;
+  }
+
+  .tp-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tp-brand-name {
+    font-size: 0.94rem;
+  }
+
+  .tp-hero-avatar-wrap {
+    width: 76px;
+    height: 76px;
   }
 }
 

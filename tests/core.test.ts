@@ -873,4 +873,62 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
       expect(primaryDiff, `${tc.name} expressive primary hue must stay faithful to wallpaper`).toBeLessThan(18);
     }
   });
+
+  it("renders WCAG AA skip-link, search combobox metadata, and hides zero-count taxonomy noise in stats widget", () => {
+    const htmlNoTax = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        layout: {
+          ...DEFAULT_SITE_SETTINGS.layout,
+          rightSidebar: {
+            ...DEFAULT_SITE_SETTINGS.layout.rightSidebar,
+            enabled: true,
+            widgets: [
+              { id: "stats-1", type: "stats", title: "站点概况", visible: true },
+            ],
+          },
+        },
+      },
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce-a11y",
+      taxonomies: [],
+      statsSummary: { totalViews7d: 42, totalViews30d: 128, daily: [], topPaths: [] },
+    });
+
+    expect(htmlNoTax).toContain('class="tp-skip-link" href="#tp-main-content"');
+    expect(htmlNoTax).toContain('<main id="tp-main-content" class="tp-main tp-main-column" tabindex="-1">');
+    expect(htmlNoTax).toContain('role="combobox"');
+    expect(htmlNoTax).toContain('id="tp-search-count"');
+    expect(htmlNoTax).not.toContain("分类标签");
+
+    const htmlWithTax = renderSsrDocument({
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        layout: {
+          ...DEFAULT_SITE_SETTINGS.layout,
+          rightSidebar: {
+            ...DEFAULT_SITE_SETTINGS.layout.rightSidebar,
+            enabled: true,
+            widgets: [
+              { id: "stats-1", type: "stats", title: "站点概况", visible: true },
+            ],
+          },
+        },
+      },
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce-a11y-2",
+      taxonomies: [
+        {
+          id: "t1",
+          slug: "md3",
+          name: "MD3",
+          description: "",
+        },
+      ],
+      statsSummary: { totalViews7d: 42, totalViews30d: 128, daily: [], topPaths: [] },
+    });
+    expect(htmlWithTax).toContain("分类标签");
+  });
 });

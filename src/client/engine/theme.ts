@@ -50,6 +50,7 @@ function getOrCreateWallpaperSessionId(forceRotate = false): string {
 function applyAdaptiveContrastGuard(rgba: Uint8ClampedArray, theme: ThemeConfig): void {
   if (theme.adaptiveContrastGuard === false) return;
   let lumSum = 0;
+  let lumSqSum = 0;
   let samples = 0;
   for (let i = 0; i < rgba.length; i += 16) {
     const a = rgba[i + 3] ?? 255;
@@ -57,21 +58,27 @@ function applyAdaptiveContrastGuard(rgba: Uint8ClampedArray, theme: ThemeConfig)
     const r = (rgba[i] ?? 0) / 255;
     const g = (rgba[i + 1] ?? 0) / 255;
     const b = (rgba[i + 2] ?? 0) / 255;
-    lumSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    lumSum += lum;
+    lumSqSum += lum * lum;
     samples++;
   }
   if (samples === 0) return;
   const avgLum = lumSum / samples;
+  const lumStdDev = Math.sqrt(Math.max(0, lumSqSum / samples - avgLum * avgLum));
+  const isBusyWallpaper = lumStdDev > 0.24;
   const isDark = getActiveTheme() === "dark";
   const baseSurfaceOp = Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9;
   const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
 
-  // Protect WCAG AA text contrast against extreme bright-in-dark or dark-in-light wallpapers
-  if (isDark && avgLum > 0.62) {
-    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.92).toFixed(2));
-    document.documentElement.style.setProperty("--tp-wallpaper-brightness", Math.min(baseBrightness, 0.72).toFixed(2));
-  } else if (!isDark && avgLum < 0.32) {
-    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.92).toFixed(2));
+  // Protect WCAG AA text contrast against extreme bright/dark OR visually busy high-contrast wallpapers
+  if (isDark && avgLum > 0.58) {
+    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.94).toFixed(2));
+    document.documentElement.style.setProperty("--tp-wallpaper-brightness", Math.min(baseBrightness, 0.7).toFixed(2));
+  } else if (!isDark && avgLum < 0.34) {
+    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.94).toFixed(2));
+  } else if (isBusyWallpaper) {
+    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.93).toFixed(2));
   }
 }
 

@@ -73,6 +73,13 @@ export function PagesManager({
   // Dirty guard + localStorage draft recovery
   const savedSnapshotRef = useRef<string>("");
   const [recoverableDraft, setRecoverableDraft] = useState<PageRecord | null>(null);
+  const [localDraftSavedAt, setLocalDraftSavedAt] = useState<string>("");
+  const [lastSavedAt, setLastSavedAt] = useState<string>("");
+
+  // Pages list search, status filter & sort state (P1 #16)
+  const [listQuery, setListQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft" | "scheduled" | "archived" | "protected">("all");
+  const [sortBy, setSortBy] = useState<"updated" | "title" | "status">("updated");
 
   const currentSnapshot = useMemo(() => {
     if (!editing) return "";
@@ -109,6 +116,8 @@ export function PagesManager({
     setShowRevisions(false);
     setRevisions([]);
     setPreviewHtml("");
+    setLocalDraftSavedAt("");
+    setLastSavedAt(page.updatedAt ? new Date(page.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
     savedSnapshotRef.current = JSON.stringify({
       title: cloned.title,
       slug: cloned.slug,
@@ -170,6 +179,7 @@ export function PagesManager({
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(draftStorageKey(editing.id), JSON.stringify(editing));
+        setLocalDraftSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
       } catch {
         // ignore quota errors
       }
@@ -307,9 +317,19 @@ export function PagesManager({
     const iframeWidth =
       previewViewport === "mobile" ? "390px" : previewViewport === "tablet" ? "768px" : "100%";
 
+    const visibleBlocksCount = editing.blocks.filter((b) => b.visible !== false).length;
+    const seoTitleLen = (editing.seoTitle || editing.title || "").trim().length;
+    const seoDescLen = (editing.seoDescription || editing.excerpt || "").trim().length;
+    const checklist = [
+      { ok: editing.title.trim().length > 0, label: "页面标题" },
+      { ok: isSpecial || /^[a-z0-9][a-z0-9/-]*$/.test(editing.slug.trim()), label: "路径格式" },
+      { ok: visibleBlocksCount > 0, label: `${visibleBlocksCount} 个可见区块` },
+      { ok: seoDescLen >= 20 && seoDescLen <= 160, label: seoDescLen === 0 ? "缺少摘要" : `摘要 ${seoDescLen} 字` },
+    ];
+
     return (
       <div className="adm-container" style={splitPreview ? { maxWidth: 1480 } : undefined}>
-        <div className="adm-topbar">
+        <div className="adm-topbar adm-topbar--sticky">
           <div className="adm-row">
             <button
               type="button"
@@ -323,11 +343,16 @@ export function PagesManager({
             </button>
             <h2 className="adm-topbar-title">{editing.title}</h2>
             {isDirty ? (
-              <span className="tp-chip tp-chip--tertiary">
+              <span className="tp-chip tp-chip--tertiary" title="已修改，尚未提交服务器">
                 <span className="adm-dirty-dot" aria-hidden="true" />
-                未保存
+                {localDraftSavedAt ? `本地暂存 ${localDraftSavedAt}` : "未保存"}
               </span>
-            ) : null}
+            ) : (
+              <span className="tp-chip tp-chip--secondary">
+                {editing.status === "published" ? "线上已发布" : "服务器已保存"}
+                {lastSavedAt ? ` · ${lastSavedAt}` : ""}
+              </span>
+            )}
             <span className="tp-chip tp-chip--secondary tp-mono">
               {editing.pageType === "home" ? "/" : `/${editing.slug}`}
             </span>
@@ -487,6 +512,19 @@ export function PagesManager({
                 </button>
               </div>
 
+              {/* Pre-publish quality checklist */}
+              <div className="adm-checklist" aria-label="发布前检查清单">
+                {checklist.map((item) => (
+                  <span
+                    key={item.label}
+                    className={`tp-chip ${item.ok ? "tp-chip--surface" : "tp-chip--tertiary"}`}
+                  >
+                    <MaterialIcon name={item.ok ? "check" : "info"} size={13} />
+                    <span>{item.label}</span>
+                  </span>
+                ))}
+              </div>
+
               {showMeta ? (
                 <>
                   <div className="adm-field-grid adm-field-grid--2">
@@ -600,7 +638,9 @@ export function PagesManager({
 
                   <div className="adm-field-grid adm-field-grid--2">
                     <label className="adm-field">
-                      <span className="adm-label">SEO 标题</span>
+                      <span className="adm-label">
+                        SEO 标题 <span className="tp-mono">({seoTitleLen}/60)</span>
+                      </span>
                       <input
                         className="adm-input"
                         value={editing.seoTitle}
@@ -608,7 +648,9 @@ export function PagesManager({
                       />
                     </label>
                     <label className="adm-field">
-                      <span className="adm-label">页面摘要 / SEO Description</span>
+                      <span className="adm-label">
+                        页面摘要 / SEO Description <span className="tp-mono">({seoDescLen}/155)</span>
+                      </span>
                       <input
                         className="adm-input"
                         value={editing.seoDescription || editing.excerpt}
@@ -855,8 +897,106 @@ export function PagesManager({
         </form>
       ) : null}
 
+      {/* Search, Status Filter Chips & Sort Bar (P1 #16) */}
+      <div className="adm-card adm-filter-bar">
+        <div className="adm-row" style={{ gap: 10 }}>
+          <input
+            type="search"
+            className="adm-input"
+            style={{ flex: "1 1 220px" }}
+            aria-label="搜索页面标题或路径"
+            placeholder="按标题或路径 Slug 筛选页面…"
+            value={listQuery}
+            onChange={(e) => setListQuery(e.target.value)}
+          />
+          <select
+            className="adm-select"
+            style={{ width: "auto", minWidth: 140 }}
+            aria-label="页面排序方式"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as "updated" | "title" | "status")}
+          >
+            <option value="updated">按最近修改</option>
+            <option value="title">按标题排序</option>
+            <option value="status">按发布状态</option>
+          </select>
+        </div>
+        <div className="adm-row" style={{ gap: 6 }}>
+          {(
+            [
+              { id: "all", label: `全部 (${pages.length})` },
+              { id: "published", label: "已发布" },
+              { id: "draft", label: "草稿" },
+              { id: "scheduled", label: "定时发布" },
+              { id: "protected", label: "密码保护" },
+              { id: "archived", label: "已归档" },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className="adm-icon-chip-btn"
+              style={
+                statusFilter === f.id
+                  ? {
+                      backgroundColor: "var(--md-sys-color-primary-container)",
+                      color: "var(--md-sys-color-on-primary-container)",
+                      borderColor: "var(--md-sys-color-primary)",
+                    }
+                  : undefined
+              }
+              onClick={() => setStatusFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(() => {
+        const q = listQuery.trim().toLowerCase();
+        const filteredPages = pages
+          .filter((p) => {
+            if (q && !p.title.toLowerCase().includes(q) && !p.slug.toLowerCase().includes(q)) {
+              return false;
+            }
+            const isSched =
+              p.status === "published" && Boolean(p.scheduledAt) && Date.parse(p.scheduledAt!) > Date.now();
+            if (statusFilter === "published") return p.status === "published" && !isSched;
+            if (statusFilter === "draft") return p.status === "draft";
+            if (statusFilter === "scheduled") return isSched;
+            if (statusFilter === "archived") return p.status === "archived";
+            if (statusFilter === "protected") return Boolean(p.passwordProtected);
+            return true;
+          })
+          .sort((a, b) => {
+            if (sortBy === "title") return a.title.localeCompare(b.title, "zh-CN");
+            if (sortBy === "status") return a.status.localeCompare(b.status);
+            return b.updatedAt.localeCompare(a.updatedAt);
+          });
+
+        if (filteredPages.length === 0) {
+          return (
+            <div className="adm-card adm-card--tonal" style={{ alignItems: "flex-start" }}>
+              <strong>未找到符合条件的页面</strong>
+              <p className="tp-card-desc">请尝试更换搜索词或重置筛选条件。</p>
+              <button
+                type="button"
+                className="tp-btn tp-btn--tonal tp-btn--sm"
+                onClick={() => {
+                  setListQuery("");
+                  setStatusFilter("all");
+                }}
+              >
+                重置筛选
+              </button>
+            </div>
+          );
+        }
+
+        return (
       <div className="adm-list">
-        {pages.map((p) => {
+        {filteredPages.map((p) => {
           const isBuiltIn = p.pageType === "home" || p.pageType === "error_404";
           const isScheduledFuture =
             p.status === "published" && p.scheduledAt && Date.parse(p.scheduledAt) > Date.now();
@@ -939,6 +1079,8 @@ export function PagesManager({
           );
         })}
       </div>
+        );
+      })()}
     </div>
   );
 }

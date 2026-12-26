@@ -25,3 +25,6 @@ wrangler.local.toml
 .DS_Store
 Thumbs.db
 *.log
+
+# Local working notes (excluded from git)
+优化建议.md

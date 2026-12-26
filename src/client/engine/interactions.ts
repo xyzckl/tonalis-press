@@ -2010,21 +2010,35 @@ export function mountFloatingBackToTop(): () => void {
 
 /**
  * Site-Wide Command Palette Search Modal (Ctrl/Cmd + K & Header Search Button).
- * Dual-Spring open/close choreography (Spatial dialog scale/Y + Effects backdrop opacity)
- * with Safari 26 compliance (display:none strictly after close settles).
+ * - Dual-Spring open/close choreography (Spatial dialog scale/Y + Effects backdrop opacity)
+ * - Safari 26 compliance (display:none strictly after close settles)
+ * - Full WCAG AA focus trap (Tab/Shift+Tab cycle, background `inert`, focus restoration)
+ * - Race-safe AbortController + request sequence guard + explicit loading / error / retry / count states
  */
 export function mountSearchModal(): () => void {
   const modal = document.getElementById("tp-search-modal");
   const dialog = modal?.querySelector<HTMLElement>(".tp-search-dialog") ?? null;
   const input = document.getElementById("tp-search-input") as HTMLInputElement | null;
   const resultsEl = document.getElementById("tp-search-results");
+  const countEl = document.getElementById("tp-search-count");
   const closeBtn = document.getElementById("tp-search-close");
+  const shellEl = document.querySelector<HTMLElement>(".tp-page-shell");
   if (!modal || !input || !resultsEl) return () => {};
 
   let open = false;
   let selectedIdx = 0;
   let debounceTimer: number | null = null;
+  let requestSeq = 0;
+  let activeAbort: AbortController | null = null;
+  let lastFocusedEl: HTMLElement | null = null;
   let currentHits: Array<{ type: string; title: string; subtitle: string; href: string; badge?: string }> = [];
+
+  const getFocusable = (): HTMLElement[] =>
+    Array.from(
+      modal.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null);
 
   const dialogSpring = new SpringAnimator({
     initial: 0,
@@ -2055,22 +2069,40 @@ export function mountSearchModal(): () => void {
         modal.setAttribute("aria-hidden", "true");
         modal.style.opacity = "";
         if (dialog) dialog.style.transform = "";
+        if (shellEl) shellEl.inert = false;
+        if (lastFocusedEl && document.contains(lastFocusedEl)) {
+          lastFocusedEl.focus();
+        }
+        lastFocusedEl = null;
       } else if (open && op >= 0.99) {
         modal.style.opacity = "1";
       }
     },
   });
 
+  const escapeSearchText = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const updateCount = (label: string) => {
+    if (countEl) countEl.textContent = label;
+  };
+
   const renderHits = (scrollActive = false) => {
     if (currentHits.length === 0) {
-      resultsEl.innerHTML = `<p class="tp-search-empty">${input.value.trim() ? "未找到匹配的内容" : "输入关键词以检索全站内容"}</p>`;
+      input.removeAttribute("aria-activedescendant");
+      const trimmed = input.value.trim();
+      resultsEl.innerHTML = `<p class="tp-search-empty">${trimmed ? `未找到与「${escapeSearchText(trimmed)}」匹配的内容` : "输入关键词以检索全站内容"}</p>`;
+      updateCount(trimmed ? "0 条结果" : "等待输入");
       return;
     }
     selectedIdx = Math.max(0, Math.min(selectedIdx, currentHits.length - 1));
+    const activeOptId = `tp-search-opt-${selectedIdx}`;
+    input.setAttribute("aria-activedescendant", activeOptId);
+    updateCount(`共 ${currentHits.length} 条结果`);
     resultsEl.innerHTML = currentHits
       .map((hit, idx) => {
         const badge = hit.badge ? `<span class="tp-chip tp-chip--secondary">${escapeSearchText(hit.badge)}</span>` : "";
-        return `<a class="tp-search-hit" role="option" data-selected="${idx === selectedIdx}" href="${escapeSearchText(hit.href)}"><span class="tp-search-hit-body"><span class="tp-search-hit-title">${escapeSearchText(hit.title)}</span>${hit.subtitle ? `<span class="tp-search-hit-sub">${escapeSearchText(hit.subtitle)}</span>` : ""}</span>${badge}</a>`;
+        return `<a id="tp-search-opt-${idx}" class="tp-search-hit" role="option" aria-selected="${idx === selectedIdx}" data-selected="${idx === selectedIdx}" href="${escapeSearchText(hit.href)}"><span class="tp-search-hit-body"><span class="tp-search-hit-title">${escapeSearchText(hit.title)}</span>${hit.subtitle ? `<span class="tp-search-hit-sub">${escapeSearchText(hit.subtitle)}</span>` : ""}</span>${badge}</a>`;
       })
       .join("");
     if (scrollActive) {
@@ -2079,21 +2111,49 @@ export function mountSearchModal(): () => void {
     }
   };
 
-  const escapeSearchText = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const renderLoading = () => {
+    input.removeAttribute("aria-activedescendant");
+    resultsEl.innerHTML = `<div class="tp-search-status-row" role="status"><span>正在检索全站内容…</span></div>`;
+    updateCount("检索中…");
+  };
+
+  const renderError = () => {
+    currentHits = [];
+    input.removeAttribute("aria-activedescendant");
+    resultsEl.innerHTML = `<div class="tp-search-status-row" role="alert"><span>检索请求暂时失败，请检查网络连接。</span><button type="button" class="tp-btn tp-btn--tonal tp-btn--sm" data-search-retry>重新检索</button></div>`;
+    updateCount("请求失败");
+  };
 
   const runSearch = async (query: string) => {
+    const seq = ++requestSeq;
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    const controller = new AbortController();
+    activeAbort = controller;
+    renderLoading();
+
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-      if (!res.ok) return;
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+        signal: controller.signal,
+      });
+      if (seq !== requestSeq) return;
+      if (!res.ok) {
+        renderError();
+        return;
+      }
       const data = (await res.json()) as {
         hits?: Array<{ type: string; title: string; subtitle: string; href: string; badge?: string }>;
       };
+      if (seq !== requestSeq) return;
       currentHits = Array.isArray(data.hits) ? data.hits : [];
       selectedIdx = 0;
       renderHits();
-    } catch {
-      // ignore offline error
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (seq !== requestSeq) return;
+      renderError();
     }
   };
 
@@ -2102,6 +2162,8 @@ export function mountSearchModal(): () => void {
     open = next;
     triggerHaptic("tap");
     if (open) {
+      lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (shellEl) shellEl.inert = true;
       modal.dataset.open = "true";
       modal.setAttribute("aria-hidden", "false");
       if (backdropSpring.position <= 0.01) {
@@ -2116,7 +2178,12 @@ export function mountSearchModal(): () => void {
       });
       void runSearch(input.value.trim());
     } else {
+      if (activeAbort) {
+        activeAbort.abort();
+        activeAbort = null;
+      }
       modal.setAttribute("aria-hidden", "true");
+      if (shellEl) shellEl.inert = false;
       backdropSpring.setTarget(0);
       dialogSpring.setTarget(0);
     }
@@ -2130,7 +2197,14 @@ export function mountSearchModal(): () => void {
   closeBtn?.addEventListener("click", onCloseClick);
 
   const onBackdropClick = (ev: MouseEvent) => {
-    if (ev.target === modal) setOpen(false);
+    if (ev.target === modal) {
+      setOpen(false);
+      return;
+    }
+    const retryBtn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-search-retry]");
+    if (retryBtn) {
+      void runSearch(input.value.trim());
+    }
   };
   modal.addEventListener("click", onBackdropClick);
 
@@ -2153,6 +2227,19 @@ export function mountSearchModal(): () => void {
     if (ev.key === "Escape") {
       ev.preventDefault();
       setOpen(false);
+    } else if (ev.key === "Tab") {
+      const focusable = getFocusable();
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (ev.shiftKey && (active === first || !modal.contains(active))) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && (active === last || !modal.contains(active))) {
+        ev.preventDefault();
+        first.focus();
+      }
     } else if (ev.key === "ArrowDown" && currentHits.length > 0) {
       ev.preventDefault();
       selectedIdx = (selectedIdx + 1) % currentHits.length;
@@ -2161,7 +2248,7 @@ export function mountSearchModal(): () => void {
       ev.preventDefault();
       selectedIdx = (selectedIdx - 1 + currentHits.length) % currentHits.length;
       renderHits(true);
-    } else if (ev.key === "Enter" && currentHits[selectedIdx]) {
+    } else if (ev.key === "Enter" && currentHits[selectedIdx] && document.activeElement === input) {
       ev.preventDefault();
       window.location.href = currentHits[selectedIdx]!.href;
     }
@@ -2175,6 +2262,8 @@ export function mountSearchModal(): () => void {
     input.removeEventListener("input", onInput);
     window.removeEventListener("keydown", onKeyDown);
     if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+    activeAbort?.abort();
+    if (shellEl) shellEl.inert = false;
     dialogSpring.stop();
     backdropSpring.stop();
   };

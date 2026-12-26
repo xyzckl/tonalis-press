@@ -84,9 +84,19 @@
 body[data-wallpaper-active="true"] .tp-card,
 body[data-wallpaper-active="true"] .tp-bento-card,
 body[data-wallpaper-active="true"] .tp-bookmark-card {
-  background-color: rgba(var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)), var(--tp-surface-opacity));
+  background-color: rgba(
+    var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)),
+    min(0.97, calc(var(--tp-surface-opacity) + 0.03))
+  );
   backdrop-filter: blur(var(--tp-glass-blur));
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));
+}
+
+/* Reduced-motion safeguard: keep crisp color/border feedback, disable moving sheen */
+@media (prefers-reduced-motion: reduce) {
+  [data-sheen]::after {
+    display: none !important;
+  }
 }
 
 /* Unified Site-Wide 2D Spring Surface Specular Sheen (pure Monet tonal light, zero shadow) */
@@ -462,8 +472,9 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 
 .tp-hero-desc {
   margin: 0;
-  max-width: 66ch;
-  opacity: 0.86;
+  max-width: var(--tp-measure-desc, 60ch);
+  line-height: var(--tp-lh-desc, 1.62);
+  opacity: 0.94;
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -510,13 +521,22 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   .tp-bento-card:hover,
   .tp-bookmark-card:hover,
   .tp-gallery-card:hover {
-    border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+    border-color: var(--tp-border-emphasis, rgba(var(--md-sys-color-primary-rgb), 0.48));
   }
 
   .tp-bento-card.tp-tone--surface:hover,
   .tp-bookmark-card:hover {
-    background-color: rgba(var(--md-sys-color-surface-container-rgb), var(--tp-surface-opacity));
+    background-color: rgba(var(--md-sys-color-surface-container-rgb), min(0.98, calc(var(--tp-surface-opacity) + 0.04)));
   }
+}
+
+/* Keyboard focus equivalence matching hover border emphasis */
+.tp-bento-card:focus-visible,
+.tp-bookmark-card:focus-visible,
+.tp-gallery-card:focus-visible,
+.tp-lab-shape-card:focus-visible,
+.tp-md-link-card:focus-visible {
+  border-color: var(--md-sys-color-primary);
 }
 
 .tp-bento-card-inner {
@@ -639,10 +659,11 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 
 .tp-card-desc {
   margin: 0;
+  max-width: var(--tp-measure-desc, 60ch);
   font-size: 0.94rem;
-  line-height: 1.62;
+  line-height: var(--tp-lh-desc, 1.62);
   color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
-  opacity: 0.91;
+  opacity: 0.95;
   text-wrap: pretty;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -654,12 +675,12 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 8px;
+  padding-top: 10px;
 }
 
 .tp-bento-meta {
-  font-size: 0.78rem;
-  opacity: 0.68;
+  font-size: 0.8rem;
+  opacity: 0.84;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1755,8 +1776,9 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 }
 
 .tp-timeline-date {
-  font-size: 0.82rem;
-  opacity: 0.82;
+  font-size: 0.84rem;
+  font-weight: 550;
+  opacity: 0.88;
 }
 
 /* --- 8. FAQ Accordion (Interruptible Push-Down + Open Elevation/Radius Morph) --- */
@@ -2632,6 +2654,37 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   text-align: center;
   font-size: 0.9rem;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-search-status-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.9rem;
+}
+
+.tp-search-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.45);
+  background-color: var(--md-sys-color-surface-container);
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-search-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .tp-search-hit {

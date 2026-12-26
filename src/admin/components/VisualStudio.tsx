@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type {
   FontSourceMode,
   MaxFpsSetting,
@@ -10,12 +10,30 @@ import type {
   TypographyDensity,
   WallpaperMode,
 } from "../../shared/types";
-import { MONET_VARIANTS, extractCandidateSeedsFromRgba } from "../../shared/monet";
+import { MONET_VARIANTS, extractCandidateSeedsFromRgba, generateMd3Tokens } from "../../shared/monet";
 import { applyMonetTokensSmoothly } from "../../client/engine/theme";
 import { globalScheduler } from "../../client/engine/spring";
 import { configureHaptics } from "../../client/engine/haptics";
 import { adminApi } from "../api";
 import { Md3Switch } from "./Md3Controls";
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return 0;
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function wcagContrastRatio(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 const FPS_OPTIONS: Array<{ value: MaxFpsSetting; label: string }> = [
   { value: 30, label: "30 fps" },
@@ -40,6 +58,32 @@ export function VisualStudio({
   const [presetName, setPresetName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const previewModes = useMemo(() => {
+    const safeSeed = /^#[0-9a-fA-F]{6}$/.test(theme.seedColor) ? theme.seedColor : "#4f639a";
+    return ([false, true] as const).map((isDark) => {
+      const t = generateMd3Tokens(safeSeed, theme.variant, isDark, theme.contrastLevel);
+      const surface = t["--md-sys-color-surface-container-low"]!;
+      const onSurface = t["--md-sys-color-on-surface"]!;
+      const onSurfaceVar = t["--md-sys-color-on-surface-variant"]!;
+      const primary = t["--md-sys-color-primary"]!;
+      const onPrimary = t["--md-sys-color-on-primary"]!;
+      const primaryC = t["--md-sys-color-primary-container"]!;
+      const onPrimaryC = t["--md-sys-color-on-primary-container"]!;
+      const secondaryC = t["--md-sys-color-secondary-container"]!;
+      const onSecondaryC = t["--md-sys-color-on-secondary-container"]!;
+      const outline = t["--md-sys-color-outline-variant"]!;
+      return {
+        label: isDark ? "深色模式预览" : "浅色模式预览",
+        colors: { surface, onSurface, onSurfaceVar, primary, onPrimary, primaryC, onPrimaryC, secondaryC, onSecondaryC, outline },
+        ratios: [
+          { name: "正文/卡片", ratio: wcagContrastRatio(onSurface, surface) },
+          { name: "主按钮", ratio: wcagContrastRatio(onPrimary, primary) },
+          { name: "主容器", ratio: wcagContrastRatio(onPrimaryC, primaryC) },
+        ],
+      };
+    });
+  }, [theme.seedColor, theme.variant, theme.contrastLevel]);
 
   useEffect(() => {
     setTheme({ ...settings.theme });
@@ -130,7 +174,7 @@ export function VisualStudio({
 
   return (
     <div className="adm-container">
-      <div className="adm-topbar">
+      <div className="adm-topbar adm-topbar--sticky">
         <h1 className="adm-topbar-title">视觉、Monet 取色与引擎控制</h1>
         <button
           type="button"
@@ -142,9 +186,19 @@ export function VisualStudio({
         </button>
       </div>
 
+      {/* Sectioned Quick Navigation (P1 #15) */}
+      <nav className="adm-section-nav" aria-label="视觉配置分组导航">
+        <a className="adm-icon-chip-btn" href="#vs-monet">1. 壁纸与取色</a>
+        <a className="adm-icon-chip-btn" href="#vs-preview">2. 组件与对比度预览</a>
+        <a className="adm-icon-chip-btn" href="#vs-surface">3. 材质与透明</a>
+        <a className="adm-icon-chip-btn" href="#vs-motion">4. 帧率与触觉</a>
+        <a className="adm-icon-chip-btn" href="#vs-type">5. 排版与预设</a>
+      </nav>
+
       {/* Monet Wallpaper & Candidate Seeds */}
-      <div className="adm-card">
+      <div id="vs-monet" className="adm-card">
         <strong>1. 壁纸来源与官方 Monet 连续动态取色</strong>
+        <p className="tp-card-desc">影响全站浅色与深色配色的主色、容器表面与动态壁纸氛围。</p>
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
             <span className="adm-label">壁纸模式</span>
@@ -296,9 +350,100 @@ export function VisualStudio({
         </div>
       </div>
 
+      {/* Real-Component Light/Dark Monet Preview & WCAG AA Contrast Audit (P0 #2 + P2 #20) */}
+      <div id="vs-preview" className="adm-card">
+        <div className="adm-row adm-row--between">
+          <div>
+            <strong>2. 真实组件配色与 WCAG AA 对比度预览</strong>
+            <p className="tp-card-desc">即时检查浅色/深色模式下正文、主按钮和主容器的可读性比例（≥ 4.5:1 通过 AA）。</p>
+          </div>
+          <div className="adm-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => patchTheme({ contrastLevel: 0 })}
+            >
+              标准对比 (0.0)
+            </button>
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => patchTheme({ contrastLevel: 0.5 })}
+            >
+              高对比 (+0.5)
+            </button>
+          </div>
+        </div>
+        <div className="adm-contrast-preview-grid">
+          {previewModes.map((mode) => (
+            <div
+              key={mode.label}
+              className="adm-contrast-card"
+              style={{
+                backgroundColor: mode.colors.surface,
+                color: mode.colors.onSurface,
+                borderColor: mode.colors.outline,
+              }}
+            >
+              <div className="adm-row adm-row--between">
+                <strong>{mode.label}</strong>
+                <span
+                  className="tp-chip tp-mono"
+                  style={{
+                    backgroundColor: mode.colors.secondaryC,
+                    color: mode.colors.onSecondaryC,
+                  }}
+                >
+                  {theme.variant.toUpperCase()}
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: "0.86rem", color: mode.colors.onSurfaceVar, lineHeight: 1.55 }}>
+                正文与辅助说明示例：确保动态取色后，在各种壁纸与明暗模式下均清晰易读。
+              </p>
+              <div className="adm-row" style={{ gap: 8 }}>
+                <span
+                  className="tp-chip"
+                  style={{
+                    backgroundColor: mode.colors.primary,
+                    color: mode.colors.onPrimary,
+                    fontWeight: 700,
+                  }}
+                >
+                  主操作按钮
+                </span>
+                <span
+                  className="tp-chip"
+                  style={{
+                    backgroundColor: mode.colors.primaryC,
+                    color: mode.colors.onPrimaryC,
+                    fontWeight: 650,
+                  }}
+                >
+                  高亮容器标签
+                </span>
+              </div>
+              <div className="adm-row" style={{ gap: 6 }}>
+                {mode.ratios.map((r) => {
+                  const pass = r.ratio >= 4.5;
+                  return (
+                    <span
+                      key={r.name}
+                      className={`tp-chip tp-mono ${pass ? "tp-chip--surface" : "tp-chip--error"}`}
+                    >
+                      {r.name} {r.ratio.toFixed(1)}:1 {pass ? "AA ✓" : "偏低"}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Atmosphere Sliders */}
-      <div className="adm-card">
-        <strong>2. 表面氛围与对比度调校</strong>
+      <div id="vs-surface" className="adm-card">
+        <strong>3. 表面氛围与对比度调校</strong>
+        <p className="tp-card-desc">影响全站卡片不透明度、单层毛玻璃模糊度与壁纸暗化层级。</p>
         <label className="adm-field">
           <span className="adm-label">对比度档位：{theme.contrastLevel.toFixed(2)}</span>
           <input
@@ -374,8 +519,8 @@ export function VisualStudio({
       </div>
 
       {/* Max FPS & Cross-Platform Haptics */}
-      <div className="adm-card">
-        <strong>3. 渲染帧率与跨端原生触觉反馈</strong>
+      <div id="vs-motion" className="adm-card">
+        <strong>4. 渲染帧率与跨端原生触觉反馈</strong>
         <div className="adm-field">
           <span className="adm-label">物理弹簧与形变引擎 Max FPS 档位</span>
           <div className="adm-row">
@@ -420,8 +565,8 @@ export function VisualStudio({
       </div>
 
       {/* Typography Density & Font Strategy */}
-      <div className="adm-card">
-        <strong>4. 排版密度与字体加载策略</strong>
+      <div id="vs-type" className="adm-card">
+        <strong>5. 排版密度与字体加载策略</strong>
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
             <span className="adm-label">全局字号与留白密度</span>
