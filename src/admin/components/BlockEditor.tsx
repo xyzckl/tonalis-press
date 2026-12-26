@@ -708,6 +708,46 @@ export function BlockEditor({
 
 /* ==================== Individual Container Field Editors ==================== */
 
+const TONE_META: Record<ContainerTone, { label: string; usage: string }> = {
+  surface: { label: "Surface 常规表面", usage: "普通正文、列表与通用卡片" },
+  primary: { label: "Primary 重点容器", usage: "首屏 Hero 或单屏最强视觉焦点" },
+  secondary: { label: "Secondary 次级容器", usage: "辅助信息分组与次要说明区" },
+  tertiary: { label: "Tertiary 点睛容器", usage: "版本发布、精选角标与亮点强调" },
+  error: { label: "Error 警示容器", usage: "风险提示、重要通知或限制说明" },
+};
+
+function TonePreviewStrip({
+  tone,
+  title,
+  ctaLabel,
+}: {
+  tone: ContainerTone;
+  title?: string;
+  ctaLabel?: string;
+}) {
+  const meta = TONE_META[tone] ?? TONE_META.surface;
+  return (
+    <div className={`adm-tone-preview-strip tp-tone--${tone}`} aria-label={`容器色调预览：${meta.label}`}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+        <strong style={{ fontSize: "0.84rem" }}>
+          {title?.trim() || meta.label}
+        </strong>
+        <span style={{ fontSize: "0.75rem", color: "var(--tp-card-muted)", opacity: 0.92 }}>
+          {meta.label} · {meta.usage}
+        </span>
+      </div>
+      <div className="adm-row" style={{ gap: 6 }}>
+        <span className="tp-chip tp-chip--surface tp-mono">{tone}</span>
+        {ctaLabel ? (
+          <span className="tp-btn tp-btn--filled tp-btn--sm" style={{ pointerEvents: "none" }}>
+            {ctaLabel}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function HeroFields({
   block,
   onChange,
@@ -813,6 +853,11 @@ function HeroFields({
           </div>
         </label>
       </div>
+      <TonePreviewStrip
+        tone={block.tone}
+        title={block.title}
+        ctaLabel={block.actions[0]?.label}
+      />
       <div className="adm-field">
         <span className="adm-label">头像钝角多边形外框</span>
         <ShapeSelector
@@ -1044,6 +1089,7 @@ function BentoFields({
               <option value="tertiary">Tertiary 点睛</option>
             </select>
           </div>
+          <TonePreviewStrip tone={item.tone} title={item.title} />
           <div className="adm-field">
             <span className="adm-label">Material 矢量图标</span>
             <IconPicker
@@ -1455,14 +1501,29 @@ function ReleaseFields({
           onChange={(e) => onChange({ ...block, highlights: e.target.value.split("\n") })}
         />
       </label>
-      <label className="adm-field">
-        <span className="adm-label">校验值</span>
-        <input
-          className="adm-input tp-mono"
-          value={block.checksum ?? ""}
-          onChange={(e) => onChange({ ...block, checksum: e.target.value })}
-        />
-      </label>
+      <div className="adm-field-grid adm-field-grid--2">
+        <label className="adm-field">
+          <span className="adm-label">校验值</span>
+          <input
+            className="adm-input tp-mono"
+            value={block.checksum ?? ""}
+            onChange={(e) => onChange({ ...block, checksum: e.target.value })}
+          />
+        </label>
+        <label className="adm-field">
+          <span className="adm-label">发布卡容器色调</span>
+          <select
+            className="adm-select"
+            value={block.tone}
+            onChange={(e) => onChange({ ...block, tone: e.target.value as ReleaseCardBlock["tone"] })}
+          >
+            <option value="tertiary">Tertiary 点睛</option>
+            <option value="primary">Primary 重点</option>
+            <option value="surface">Surface 常规</option>
+          </select>
+        </label>
+      </div>
+      <TonePreviewStrip tone={block.tone} title={block.title} ctaLabel={block.primaryCta?.label} />
       <ShapeSelector
         value={block.versionShape}
         onChange={(s) => onChange({ ...block, versionShape: s as ExpressiveShape })}
@@ -1758,6 +1819,7 @@ function SplitFields({
           </div>
         </label>
       </div>
+      <TonePreviewStrip tone={block.tone} title={block.title} ctaLabel={block.cta?.label} />
       <input
         className="adm-input"
         value={block.title}
@@ -1922,6 +1984,7 @@ function TwoColumnFields({
                 </select>
               </label>
             </div>
+            <TonePreviewStrip tone={slot.tone} title={slot.title} ctaLabel={slot.cta?.label} />
             <input
               className="adm-input"
               value={slot.title}

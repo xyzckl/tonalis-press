@@ -10,30 +10,53 @@ import type {
   TypographyDensity,
   WallpaperMode,
 } from "../../shared/types";
-import { MONET_VARIANTS, extractCandidateSeedsFromRgba, generateMd3Tokens } from "../../shared/monet";
+import {
+  MONET_VARIANTS,
+  evaluateThemeContrastAudit,
+  extractCandidateSeedsFromRgba,
+  generateMd3Tokens,
+} from "../../shared/monet";
 import { applyMonetTokensSmoothly } from "../../client/engine/theme";
 import { globalScheduler } from "../../client/engine/spring";
 import { configureHaptics } from "../../client/engine/haptics";
 import { adminApi } from "../api";
 import { Md3Switch } from "./Md3Controls";
 
-function relativeLuminance(hex: string): number {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return 0;
-  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
-  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
-  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
+type PreviewUiState = "default" | "hover" | "focus" | "pressed" | "selected" | "disabled" | "error" | "success";
+type BackdropSimMode = "solid" | "light_wp" | "dark_wp" | "vivid_wp";
 
-function wcagContrastRatio(fgHex: string, bgHex: string): number {
-  const l1 = relativeLuminance(fgHex);
-  const l2 = relativeLuminance(bgHex);
-  const hi = Math.max(l1, l2);
-  const lo = Math.min(l1, l2);
-  return (hi + 0.05) / (lo + 0.05);
-}
+const PREVIEW_STATES: Array<{ id: PreviewUiState; label: string }> = [
+  { id: "default", label: "默认" },
+  { id: "hover", label: "悬停" },
+  { id: "focus", label: "焦点" },
+  { id: "pressed", label: "按压" },
+  { id: "selected", label: "选中" },
+  { id: "disabled", label: "禁用" },
+  { id: "error", label: "错误" },
+  { id: "success", label: "成功" },
+];
+
+const BACKDROP_MODES: Array<{ id: BackdropSimMode; label: string; hex: string | null; cssBg: string }> = [
+  { id: "solid", label: "纯色表面", hex: null, cssBg: "transparent" },
+  {
+    id: "light_wp",
+    label: "亮色壁纸合成",
+    hex: "#edf2f9",
+    cssBg: "linear-gradient(135deg, #f5f8fc 0%, #dce6f5 52%, #e9eef7 100%)",
+  },
+  {
+    id: "dark_wp",
+    label: "暗色壁纸合成",
+    hex: "#141923",
+    cssBg: "linear-gradient(135deg, #0f131b 0%, #1d2638 55%, #111622 100%)",
+  },
+  {
+    id: "vivid_wp",
+    label: "高对比花纹合成",
+    hex: "#2a4b8d",
+    cssBg: "radial-gradient(circle at 20% 20%, #f0b86e 0%, transparent 45%), radial-gradient(circle at 80% 75%, #2a4b8d 0%, #172033 70%)",
+  },
+];
 
 const FPS_OPTIONS: Array<{ value: MaxFpsSetting; label: string }> = [
   { value: 30, label: "30 fps" },
@@ -58,32 +81,73 @@ export function VisualStudio({
   const [presetName, setPresetName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [previewState, setPreviewState] = useState<PreviewUiState>("default");
+  const [backdropMode, setBackdropMode] = useState<BackdropSimMode>(() =>
+    settings.theme.wallpaperMode === "solid" ? "solid" : "light_wp",
+  );
+
+  const activeBackdrop = useMemo(
+    () => BACKDROP_MODES.find((m) => m.id === backdropMode) ?? BACKDROP_MODES[0]!,
+    [backdropMode],
+  );
 
   const previewModes = useMemo(() => {
     const safeSeed = /^#[0-9a-fA-F]{6}$/.test(theme.seedColor) ? theme.seedColor : "#4f639a";
+    const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
+    const effectiveSurfaceOp = Math.min(0.97, (Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9) + 0.03);
     return ([false, true] as const).map((isDark) => {
       const t = generateMd3Tokens(safeSeed, theme.variant, isDark, theme.contrastLevel);
-      const surface = t["--md-sys-color-surface-container-low"]!;
-      const onSurface = t["--md-sys-color-on-surface"]!;
-      const onSurfaceVar = t["--md-sys-color-on-surface-variant"]!;
-      const primary = t["--md-sys-color-primary"]!;
-      const onPrimary = t["--md-sys-color-on-primary"]!;
-      const primaryC = t["--md-sys-color-primary-container"]!;
-      const onPrimaryC = t["--md-sys-color-on-primary-container"]!;
-      const secondaryC = t["--md-sys-color-secondary-container"]!;
-      const onSecondaryC = t["--md-sys-color-on-secondary-container"]!;
-      const outline = t["--md-sys-color-outline-variant"]!;
+      const wpBrightness = isDark ? Math.max(0.22, baseBrightness - 0.14) : baseBrightness;
+      const audit = evaluateThemeContrastAudit(t, {
+        surfaceOpacity: effectiveSurfaceOp,
+        backdropHex: activeBackdrop.hex,
+        wallpaperBrightness: wpBrightness,
+      });
       return {
-        label: isDark ? "深色模式预览" : "浅色模式预览",
-        colors: { surface, onSurface, onSurfaceVar, primary, onPrimary, primaryC, onPrimaryC, secondaryC, onSecondaryC, outline },
-        ratios: [
-          { name: "正文/卡片", ratio: wcagContrastRatio(onSurface, surface) },
-          { name: "主按钮", ratio: wcagContrastRatio(onPrimary, primary) },
-          { name: "主容器", ratio: wcagContrastRatio(onPrimaryC, primaryC) },
+        isDark,
+        label: isDark ? "深色模式 · 真实合成预览" : "浅色模式 · 真实合成预览",
+        tokens: t,
+        audit,
+        tones: [
+          {
+            id: "surface",
+            label: "Surface 常规",
+            bg: audit.compositedSurfaceHex,
+            fg: t["--md-sys-color-on-surface"]!,
+            muted: t["--md-sys-color-on-surface-variant"]!,
+          },
+          {
+            id: "primary",
+            label: "Primary 重点",
+            bg: t["--md-sys-color-primary-container"]!,
+            fg: t["--md-sys-color-on-primary-container"]!,
+            muted: t["--md-sys-color-on-primary-container"]!,
+          },
+          {
+            id: "secondary",
+            label: "Secondary 次级",
+            bg: t["--md-sys-color-secondary-container"]!,
+            fg: t["--md-sys-color-on-secondary-container"]!,
+            muted: t["--md-sys-color-on-secondary-container"]!,
+          },
+          {
+            id: "tertiary",
+            label: "Tertiary 点睛",
+            bg: t["--md-sys-color-tertiary-container"]!,
+            fg: t["--md-sys-color-on-tertiary-container"]!,
+            muted: t["--md-sys-color-on-tertiary-container"]!,
+          },
+          {
+            id: "error",
+            label: "Error 警示",
+            bg: t["--md-sys-color-error-container"]!,
+            fg: t["--md-sys-color-on-error-container"]!,
+            muted: t["--md-sys-color-on-error-container"]!,
+          },
         ],
       };
     });
-  }, [theme.seedColor, theme.variant, theme.contrastLevel]);
+  }, [theme.seedColor, theme.variant, theme.contrastLevel, theme.surfaceOpacity, theme.wallpaperDim, activeBackdrop]);
 
   useEffect(() => {
     setTheme({ ...settings.theme });
@@ -350,12 +414,14 @@ export function VisualStudio({
         </div>
       </div>
 
-      {/* Real-Component Light/Dark Monet Preview & WCAG AA Contrast Audit (P0 #2 + P2 #20) */}
+      {/* Real-Component Light/Dark Alpha-Composited WCAG 2.2 Matrix & State Preview (§25, §28, §29) */}
       <div id="vs-preview" className="adm-card">
         <div className="adm-row adm-row--between">
           <div>
-            <strong>2. 真实组件配色与 WCAG AA 对比度预览</strong>
-            <p className="tp-card-desc">即时检查浅色/深色模式下正文、主按钮和主容器的可读性比例（≥ 4.5:1 通过 AA）。</p>
+            <strong>2. 真实组件状态矩阵与 WCAG 2.2 合成对比度检验</strong>
+            <p className="tp-card-desc">
+              按当前不透明度（{Math.round(theme.surfaceOpacity * 100)}%）与壁纸暗化强度，实测合成后表面的普通文本（≥ 4.5:1）与非文本控件边界/焦点环（≥ 3.0:1）。
+            </p>
           </div>
           <div className="adm-row" style={{ gap: 6 }}>
             <button
@@ -374,69 +440,286 @@ export function VisualStudio({
             </button>
           </div>
         </div>
+
+        {/* Backdrop & Interactive State Switchers */}
+        <div className="adm-row adm-row--between" style={{ gap: 10 }}>
+          <div className="adm-row" style={{ gap: 6 }} role="group" aria-label="模拟底层壁纸环境">
+            <span className="adm-label" style={{ marginRight: 4 }}>底图环境:</span>
+            {BACKDROP_MODES.map((bm) => (
+              <button
+                key={bm.id}
+                type="button"
+                className="adm-icon-chip-btn"
+                aria-pressed={backdropMode === bm.id}
+                style={
+                  backdropMode === bm.id
+                    ? {
+                        backgroundColor: "var(--md-sys-color-primary-container)",
+                        color: "var(--md-sys-color-on-primary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => setBackdropMode(bm.id)}
+              >
+                {bm.label}
+              </button>
+            ))}
+          </div>
+          <div className="adm-row" style={{ gap: 5 }} role="group" aria-label="交互状态切换">
+            <span className="adm-label" style={{ marginRight: 4 }}>状态:</span>
+            {PREVIEW_STATES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className="adm-icon-chip-btn"
+                aria-pressed={previewState === st.id}
+                style={
+                  previewState === st.id
+                    ? {
+                        backgroundColor: "var(--md-sys-color-secondary-container)",
+                        color: "var(--md-sys-color-on-secondary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => setPreviewState(st.id)}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="adm-contrast-preview-grid">
-          {previewModes.map((mode) => (
-            <div
-              key={mode.label}
-              className="adm-contrast-card"
-              style={{
-                backgroundColor: mode.colors.surface,
-                color: mode.colors.onSurface,
-                borderColor: mode.colors.outline,
-              }}
-            >
-              <div className="adm-row adm-row--between">
-                <strong>{mode.label}</strong>
-                <span
-                  className="tp-chip tp-mono"
+          {previewModes.map((mode) => {
+            const t = mode.tokens;
+            const isDisabled = previewState === "disabled";
+            const isFocused = previewState === "focus";
+            const isHover = previewState === "hover";
+            const isPressed = previewState === "pressed";
+            const isSelected = previewState === "selected";
+            const isError = previewState === "error";
+            const isSuccess = previewState === "success";
+            const btnTransform = isPressed ? "scale(0.96)" : isHover ? "translateY(-1px)" : "none";
+            const focusRing = isFocused ? `0 0 0 2.5px ${t["--md-sys-color-primary"]}` : "none";
+
+            return (
+              <div
+                key={mode.label}
+                className="adm-contrast-card"
+                style={{
+                  backgroundColor: t["--md-sys-color-surface"],
+                  color: t["--md-sys-color-on-surface"],
+                  borderColor: t["--md-sys-color-outline-variant"],
+                }}
+              >
+                <div className="adm-row adm-row--between">
+                  <strong>{mode.label}</strong>
+                  <span
+                    className={`tp-chip tp-mono ${mode.audit.allPass ? "tp-chip--surface" : "tp-chip--error"}`}
+                  >
+                    {mode.audit.allPass
+                      ? "8/8 WCAG 2.2 AA ✓"
+                      : `${mode.audit.failedCount} 项需检查`}
+                  </span>
+                </div>
+
+                {/* Real Translucent Glass Over Simulated Wallpaper Stage */}
+                <div
+                  className="adm-contrast-stage"
                   style={{
-                    backgroundColor: mode.colors.secondaryC,
-                    color: mode.colors.onSecondaryC,
+                    background: activeBackdrop.hex ? activeBackdrop.cssBg : t["--md-sys-color-surface-dim"],
                   }}
                 >
-                  {theme.variant.toUpperCase()}
-                </span>
-              </div>
-              <p style={{ margin: 0, fontSize: "0.86rem", color: mode.colors.onSurfaceVar, lineHeight: 1.55 }}>
-                正文与辅助说明示例：确保动态取色后，在各种壁纸与明暗模式下均清晰易读。
-              </p>
-              <div className="adm-row" style={{ gap: 8 }}>
-                <span
-                  className="tp-chip"
-                  style={{
-                    backgroundColor: mode.colors.primary,
-                    color: mode.colors.onPrimary,
-                    fontWeight: 700,
-                  }}
-                >
-                  主操作按钮
-                </span>
-                <span
-                  className="tp-chip"
-                  style={{
-                    backgroundColor: mode.colors.primaryC,
-                    color: mode.colors.onPrimaryC,
-                    fontWeight: 650,
-                  }}
-                >
-                  高亮容器标签
-                </span>
-              </div>
-              <div className="adm-row" style={{ gap: 6 }}>
-                {mode.ratios.map((r) => {
-                  const pass = r.ratio >= 4.5;
-                  return (
-                    <span
-                      key={r.name}
-                      className={`tp-chip tp-mono ${pass ? "tp-chip--surface" : "tp-chip--error"}`}
+                  <div
+                    className="adm-contrast-glass"
+                    style={{
+                      backgroundColor: mode.audit.compositedSurfaceHex,
+                      color: t["--md-sys-color-on-surface"],
+                      borderColor: isError
+                        ? t["--md-sys-color-error"]
+                        : isHover || isFocused
+                          ? t["--md-sys-color-primary"]
+                          : t["--md-sys-color-outline"],
+                      boxShadow: focusRing,
+                      opacity: isDisabled ? 0.56 : 1,
+                    }}
+                  >
+                    <div className="adm-row adm-row--between">
+                      <strong style={{ fontSize: "0.94rem" }}>项目卡片标题（on-surface）</strong>
+                      <span
+                        className="tp-chip tp-mono"
+                        style={{
+                          backgroundColor: isSelected
+                            ? t["--md-sys-color-primary-container"]
+                            : t["--md-sys-color-secondary-container"],
+                          color: isSelected
+                            ? t["--md-sys-color-on-primary-container"]
+                            : t["--md-sys-color-on-secondary-container"],
+                        }}
+                      >
+                        {isSelected ? "已选中" : theme.variant.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "0.84rem",
+                        color: t["--md-sys-color-on-surface-variant"],
+                        lineHeight: 1.55,
+                      }}
                     >
-                      {r.name} {r.ratio.toFixed(1)}:1 {pass ? "AA ✓" : "偏低"}
-                    </span>
-                  );
-                })}
+                      辅助说明文案（on-surface-variant）：玻璃卡片叠于底图之上时，合成表面需稳定保持清晰可读。
+                    </p>
+
+                    {/* Real Input + Helper/Error State */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <div
+                        style={{
+                          padding: "8px 12px",
+                          borderRadius: 12,
+                          fontSize: "0.82rem",
+                          backgroundColor: t["--md-sys-color-surface-container-lowest"],
+                          color: t["--md-sys-color-on-surface"],
+                          border: `1.5px solid ${
+                            isError
+                              ? t["--md-sys-color-error"]
+                              : isSuccess
+                                ? t["--md-sys-color-tertiary"]
+                                : isFocused
+                                  ? t["--md-sys-color-primary"]
+                                  : t["--md-sys-color-outline"]
+                          }`,
+                          boxShadow: focusRing,
+                        }}
+                      >
+                        {isError ? "无效的 URL 格式" : isSuccess ? "https://tonalis.press ✓" : "输入搜索词或路由路径…"}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: "0.74rem",
+                          color: isError
+                            ? t["--md-sys-color-error"]
+                            : isSuccess
+                              ? t["--md-sys-color-primary"]
+                              : t["--md-sys-color-on-surface-variant"],
+                        }}
+                      >
+                        {isError
+                          ? "错误提示：请使用有效 https:// 链接（不只靠颜色，带明确文案）"
+                          : isSuccess
+                            ? "校验通过：域名已就绪"
+                            : "输入框描边需满足 WCAG 2.2 非文本 ≥ 3.0:1"}
+                      </span>
+                    </div>
+
+                    {/* Buttons Row responding to active state */}
+                    <div className="adm-row" style={{ gap: 6 }}>
+                      <span
+                        className="tp-chip"
+                        style={{
+                          backgroundColor: t["--md-sys-color-primary"],
+                          color: t["--md-sys-color-on-primary"],
+                          fontWeight: 700,
+                          transform: btnTransform,
+                          boxShadow: focusRing,
+                        }}
+                      >
+                        主操作
+                      </span>
+                      <span
+                        className="tp-chip"
+                        style={{
+                          backgroundColor: t["--md-sys-color-secondary-container"],
+                          color: t["--md-sys-color-on-secondary-container"],
+                          fontWeight: 650,
+                          transform: btnTransform,
+                        }}
+                      >
+                        次操作
+                      </span>
+                      <span
+                        className="tp-chip"
+                        style={{
+                          backgroundColor: "transparent",
+                          color: t["--md-sys-color-on-surface"],
+                          border: `1px solid ${t["--md-sys-color-outline"]}`,
+                          transform: btnTransform,
+                        }}
+                      >
+                        描边按钮
+                      </span>
+                      <span
+                        className="tp-chip"
+                        style={{
+                          backgroundColor: t["--md-sys-color-error-container"],
+                          color: t["--md-sys-color-on-error-container"],
+                          fontWeight: 650,
+                        }}
+                      >
+                        删除/警告
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 8-Point WCAG 2.2 Audit Matrix (Normal Text 4.5:1 + Non-Text 3.0:1) */}
+                <div className="adm-audit-grid">
+                  {mode.audit.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="adm-audit-pill tp-mono"
+                      style={{
+                        backgroundColor: item.pass
+                          ? t["--md-sys-color-surface-container"]
+                          : t["--md-sys-color-error-container"],
+                        color: item.pass
+                          ? t["--md-sys-color-on-surface"]
+                          : t["--md-sys-color-on-error-container"],
+                      }}
+                      title={`${item.label} · 标准 ≥ ${item.threshold.toFixed(1)}:1 (${item.kind === "normal_text" ? "普通文本" : "非文本边界/焦点"})`}
+                    >
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {item.label}
+                      </span>
+                      <strong>
+                        {item.ratio.toFixed(1)}:1 {item.pass ? "✓" : `!`}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+
+        {/* 5-Tone Container Role Mapping Strip (§28) */}
+        <div className="adm-field">
+          <span className="adm-label">5 类容器语义色调映射（Surface / Primary / Secondary / Tertiary / Error）</span>
+          <div className="adm-tone-matrix-grid">
+            {previewModes[0]?.tones.map((tone) => (
+              <div
+                key={tone.id}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 14,
+                  backgroundColor: tone.bg,
+                  color: tone.fg,
+                  border: "1px solid var(--tp-border-subtle)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 3,
+                }}
+              >
+                <strong style={{ fontSize: "0.82rem" }}>{tone.label}</strong>
+                <span style={{ fontSize: "0.74rem", color: tone.muted, opacity: 0.92 }}>
+                  容器前景 / 辅文配对预览
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -608,7 +891,7 @@ export function VisualStudio({
 
       {/* Named Theme + Layout Preset Slots */}
       <div className="adm-card">
-        <strong>5. 主题与布局预设槽</strong>
+        <strong>6. 主题与布局预设槽</strong>
         <div className="adm-row">
           <input
             className="adm-input"

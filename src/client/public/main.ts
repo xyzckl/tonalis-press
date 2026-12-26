@@ -25,6 +25,7 @@ import {
   mountAnnouncementMotion,
   mountCardHoverLift,
   mountCopyButtons,
+  mountDesignWorkbench,
   mountDesktopNavIndicator,
   mountFloatingBackToTop,
   mountIconButtonMotion,
@@ -79,9 +80,10 @@ function bootPublicRuntime(): void {
 
   bindHapticTriggers(document);
   mountRipples(document);
-  mountPressMorph(document);
   mountCardHoverLift(document);
+  mountPressMorph(document);
   mountSurfaceSheen(document);
+  mountDesignWorkbench(document);
   mountDesktopNavIndicator();
   mountMobileNav();
   mountAccordions(document);

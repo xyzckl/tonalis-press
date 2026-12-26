@@ -78,6 +78,8 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
   const targets = root.querySelectorAll<HTMLElement>(".tp-press-morph");
 
   targets.forEach((el) => {
+    // Cards owned by the unified interactive surface state machine handle press scale & radius directly
+    if (el.dataset.surfaceEngine === "true") return;
     const computedRadius = Number.parseFloat(getComputedStyle(el).borderRadius) || 28;
     const isPill = computedRadius > 100;
     const isSmall = el.classList.contains("tp-btn--sm");
@@ -186,15 +188,22 @@ export function mountPressMorph(root: ParentNode = document): Array<() => void> 
 }
 
 /**
- * Unified Site-Wide M3 Expressive Container Hover Physics:
- * Covers EVERY container card across the portal & component museum with size-tuned
- * Q-bounce Spatial Springs (buoyant Y lift + subtle scale pop + inner icon/arrow/chevron springs).
+ * Unified Pointer-Driven Interactive Material & Layered State Engine:
+ * Single state compositor for EVERY card/surface across the portal & component museum.
+ * Coordinates hover -> press -> focus -> idle with continuous velocity inheritance:
+ * 1. Phase 1 (~100ms): pointer-tracked local specular sheen + directional border glow
+ * 2. Phase 2 (~200ms): calm spring lift (2-4px), subtle scale (1.007-1.014), & Hero-only micro-tilt (<= 0.75deg)
+ * 3. Phase 3 (~35-55ms lag): inner icon/arrow foreground depth parallax
+ * 4. Press reverses straight from current hover velocity (zero reset jump!) + smooth corner contraction
+ * 5. Keyboard focus-visible produces equivalent elevation/border state without cursor drift
+ * 6. Card grids gently dim non-active siblings for clear single-card focus hierarchy
  */
 export function mountCardHoverLift(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
-  if (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(hover: hover)").matches) {
-    return cleanups;
-  }
+  const canHover =
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(hover: hover) and (pointer: fine)").matches
+      : false;
 
   const cards = root.querySelectorAll<HTMLElement>(
     [
@@ -215,14 +224,19 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
       ".tp-md-link-card",
       ".tp-md-callout",
       ".tp-md-media",
+      ".tp-toc-card",
     ].join(", "),
   );
 
   cards.forEach((card) => {
+    if (card.dataset.surfaceEngine === "true") return;
+    card.dataset.surfaceEngine = "true";
+
     const isCompact =
       card.classList.contains("tp-lab-shape-card") || card.classList.contains("tp-widget-stat");
+    const isHero = card.classList.contains("tp-card--hero");
     const isGrand =
-      card.classList.contains("tp-card--hero") ||
+      isHero ||
       card.classList.contains("tp-card--release") ||
       card.classList.contains("tp-card--split") ||
       card.classList.contains("tp-card--code") ||
@@ -231,17 +245,49 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
       card.classList.contains("tp-timeline-card") ||
       card.classList.contains("tp-faq-item") ||
       card.classList.contains("tp-md-callout") ||
-      card.classList.contains("tp-md-media");
+      card.classList.contains("tp-md-media") ||
+      card.classList.contains("tp-toc-card");
+    const allowMicroTilt =
+      canHover &&
+      (isHero ||
+        card.classList.contains("tp-bento-card--span2") ||
+        card.classList.contains("tp-card--release"));
+    const isPressMorphCard = card.classList.contains("tp-press-morph");
+    const isInteractiveTarget =
+      isPressMorphCard ||
+      card.tagName === "A" ||
+      card.tagName === "BUTTON" ||
+      card.getAttribute("role") === "button";
 
-    const targetY = isCompact ? -6.5 : isGrand ? -4 : isSubtle ? -4 : -6;
-    const targetScale = isCompact ? 1.042 : isGrand ? 1.008 : isSubtle ? 1.011 : 1.018;
+    const targetY = isCompact ? -4.5 : isGrand ? -3 : isSubtle ? -2.5 : -4;
+    const targetScale = isCompact ? 1.028 : isGrand ? 1.007 : isSubtle ? 1.008 : 1.013;
+    const pressedY = 1.2;
+    const pressedScale = isGrand ? 0.992 : 0.985;
 
     const arrow = card.querySelector<HTMLElement>(".tp-bento-arrow");
     const isDiagonal = arrow?.dataset.arrowDir === "external";
-    const iconBox = card.querySelector<HTMLElement>(".tp-bookmark-icon-box, .tp-md-link-icon");
+    const innerLayer = card.querySelector<HTMLElement>(
+      ".tp-icon-tray, .tp-bookmark-icon-box, .tp-md-link-icon",
+    );
     const chevron = card.classList.contains("tp-faq-item")
       ? card.querySelector<HTMLElement>(".tp-accordion-chevron")
       : null;
+    const groupGrid = card.closest<HTMLElement>(
+      ".tp-bento-grid, .tp-bookmarks-grid, .tp-gallery-grid",
+    );
+
+    const baseRadius = isPressMorphCard
+      ? Number.parseFloat(getComputedStyle(card).borderRadius) || 28
+      : 28;
+    const pressedRadius = Math.max(14, Math.min(18, baseRadius * 0.62));
+
+    let hovered = false;
+    let focused = false;
+    let pressed = false;
+    let lagTimer: number | null = null;
+    let pendingTouchTimer: number | null = null;
+    let touchStartX = 0;
+    let touchStartY = 0;
 
     const ySpring = new SpringAnimator({
       initial: 0,
@@ -254,9 +300,7 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
         }
       },
       onRest: (y) => {
-        if (Math.abs(y) < 0.05) {
-          card.style.removeProperty("--tp-hover-y");
-        }
+        if (Math.abs(y) < 0.05) card.style.removeProperty("--tp-hover-y");
       },
     });
 
@@ -271,42 +315,124 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
         }
       },
       onRest: (s) => {
-        if (Math.abs(s - 1) < 0.0008) {
-          card.style.removeProperty("--tp-hover-scale");
-        }
+        if (Math.abs(s - 1) < 0.0008) card.style.removeProperty("--tp-hover-scale");
       },
     });
 
-    const arrowSpring = arrow
+    const radiusSpring = isPressMorphCard
       ? new SpringAnimator({
-          initial: 0,
-          config: SPRING_PRESETS.spatialFast,
-          onUpdate: (p) => {
-            const sc = 1 + p * 0.09;
-            if (isDiagonal) {
-              arrow.style.transform = `translate(${(p * 3.5).toFixed(2)}px, ${(-p * 3.5).toFixed(2)}px) scale(${sc.toFixed(3)})`;
-            } else {
-              arrow.style.transform = `translateX(${(p * 4.5).toFixed(2)}px) scale(${sc.toFixed(3)})`;
-            }
+          initial: baseRadius,
+          config: { stiffness: 680, dampingRatio: 0.66, restDelta: 0.05, restSpeed: 0.2 },
+          onUpdate: (r) => {
+            card.style.borderRadius = `${Math.max(12, r).toFixed(2)}px`;
           },
-          onRest: (p) => {
-            if (Math.abs(p) < 0.01) arrow.style.transform = "";
+          onRest: (r) => {
+            if (Math.abs(r - baseRadius) < 0.2) card.style.borderRadius = "";
           },
         })
       : null;
 
-    const iconBoxSpring = iconBox
+    const tiltSpring = allowMicroTilt
+      ? new Spring2D({
+          initialX: 0,
+          initialY: 0,
+          config: { stiffness: 260, dampingRatio: 0.82, restDelta: 0.01, restSpeed: 0.05 },
+          onUpdate: (rx, ry) => {
+            if (Math.abs(rx) < 0.01 && Math.abs(ry) < 0.01) {
+              card.style.removeProperty("--tp-tilt-x");
+              card.style.removeProperty("--tp-tilt-y");
+            } else {
+              card.style.setProperty("--tp-tilt-x", `${rx.toFixed(3)}deg`);
+              card.style.setProperty("--tp-tilt-y", `${ry.toFixed(3)}deg`);
+            }
+          },
+        })
+      : null;
+
+    const sheenPos = canHover
+      ? new Spring2D({
+          initialX: 50,
+          initialY: 50,
+          config: { stiffness: 310, dampingRatio: 0.84, restDelta: 0.1, restSpeed: 0.2 },
+          onUpdate: (x, y) => {
+            card.style.setProperty("--tp-sheen-x", `${x.toFixed(1)}%`);
+            card.style.setProperty("--tp-sheen-y", `${y.toFixed(1)}%`);
+            if (isHero) {
+              card.style.setProperty("--tp-sheen-nx", ((x - 50) / 50).toFixed(3));
+              card.style.setProperty("--tp-sheen-ny", ((y - 50) / 50).toFixed(3));
+            }
+          },
+        })
+      : null;
+
+    const sheenOpSpring = canHover
       ? new SpringAnimator({
           initial: 0,
-          config: SPRING_PRESETS.spatialFast,
+          config: { stiffness: 1200, dampingRatio: 1.0, restDelta: 0.005, restSpeed: 0.02 },
+          onUpdate: (op) => {
+            if (op <= 0.005) {
+              card.style.removeProperty("--tp-sheen-opacity");
+            } else {
+              card.style.setProperty("--tp-sheen-opacity", Math.min(1, op).toFixed(3));
+            }
+          },
+          onRest: (op) => {
+            if (op <= 0.01 && !hovered) {
+              delete card.dataset.sheen;
+              card.style.removeProperty("--tp-sheen-opacity");
+            }
+          },
+        })
+      : null;
+
+    const innerDepth = innerLayer
+      ? new Spring2D({
+          initialX: 0,
+          initialY: 0,
+          config: { stiffness: 240, dampingRatio: 0.74, restDelta: 0.02, restSpeed: 0.08 },
+          onUpdate: (ix, iy) => {
+            if (Math.abs(ix) < 0.03 && Math.abs(iy) < 0.03) {
+              innerLayer.style.removeProperty("--tp-inner-x");
+              innerLayer.style.removeProperty("--tp-inner-y");
+            } else {
+              innerLayer.style.setProperty("--tp-inner-x", `${ix.toFixed(2)}px`);
+              innerLayer.style.setProperty("--tp-inner-y", `${iy.toFixed(2)}px`);
+            }
+          },
+        })
+      : null;
+
+    const innerScaleSpring = innerLayer
+      ? new SpringAnimator({
+          initial: 1,
+          config: { stiffness: 260, dampingRatio: 0.72, restDelta: 0.001, restSpeed: 0.01 },
+          onUpdate: (sc) => {
+            if (Math.abs(sc - 1) < 0.001) {
+              innerLayer.style.removeProperty("--tp-inner-scale");
+            } else {
+              innerLayer.style.setProperty("--tp-inner-scale", sc.toFixed(4));
+            }
+          },
+          onRest: (sc) => {
+            if (Math.abs(sc - 1) < 0.002) innerLayer.style.removeProperty("--tp-inner-scale");
+          },
+        })
+      : null;
+
+    const arrowSpring = arrow
+      ? new SpringAnimator({
+          initial: 0,
+          config: { stiffness: 320, dampingRatio: 0.68, restDelta: 0.002, restSpeed: 0.01 },
           onUpdate: (p) => {
-            const sc = 1 + p * 0.12;
-            const rot = p * -5;
-            iconBox.style.transform =
-              Math.abs(p) < 0.005 ? "" : `scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+            const sc = 1 + p * 0.08;
+            if (isDiagonal) {
+              arrow.style.transform = `translate(${(p * 3.2).toFixed(2)}px, ${(-p * 3.2).toFixed(2)}px) scale(${sc.toFixed(3)})`;
+            } else {
+              arrow.style.transform = `translateX(${(p * 4).toFixed(2)}px) scale(${sc.toFixed(3)})`;
+            }
           },
           onRest: (p) => {
-            if (Math.abs(p) < 0.01) iconBox.style.transform = "";
+            if (Math.abs(p) < 0.01) arrow.style.transform = "";
           },
         })
       : null;
@@ -328,32 +454,220 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
         })
       : null;
 
-    const enter = () => {
-      ySpring.setTarget(targetY);
-      scaleSpring.setTarget(targetScale);
-      arrowSpring?.setTarget(1);
-      iconBoxSpring?.setTarget(1);
-      chevSpring?.setTarget(1.14);
-    };
-    const leave = () => {
-      ySpring.setTarget(0);
-      scaleSpring.setTarget(1);
-      arrowSpring?.setTarget(0);
-      iconBoxSpring?.setTarget(0);
-      chevSpring?.setTarget(1);
+    const syncGroupHierarchy = (active: boolean) => {
+      if (!groupGrid) return;
+      if (active) {
+        card.dataset.cardActive = "true";
+        groupGrid.dataset.hasActiveCard = "true";
+      } else {
+        delete card.dataset.cardActive;
+        if (!groupGrid.querySelector('[data-card-active="true"]')) {
+          delete groupGrid.dataset.hasActiveCard;
+        }
+      }
     };
 
-    card.addEventListener("pointerenter", enter, { passive: true });
-    card.addEventListener("pointerleave", leave, { passive: true });
+    const clearLagTimer = () => {
+      if (lagTimer !== null) {
+        window.clearTimeout(lagTimer);
+        lagTimer = null;
+      }
+    };
+
+    const syncState = (immediateInner = false) => {
+      const reduced = globalScheduler.isReducedMotion();
+      const state = pressed ? "pressed" : hovered ? "hover" : focused ? "focus" : "idle";
+      if (state === "idle") {
+        delete card.dataset.cardState;
+      } else {
+        card.dataset.cardState = state;
+      }
+      syncGroupHierarchy(state !== "idle");
+
+      if (reduced) {
+        ySpring.setImmediate(0);
+        scaleSpring.setImmediate(1);
+        tiltSpring?.setImmediate(0, 0);
+        innerDepth?.setImmediate(0, 0);
+        innerScaleSpring?.setImmediate(1);
+        arrowSpring?.setImmediate(0);
+        return;
+      }
+
+      if (pressed && isInteractiveTarget) {
+        clearLagTimer();
+        ySpring.setTarget(pressedY);
+        scaleSpring.setTarget(pressedScale);
+        radiusSpring?.setTarget(pressedRadius);
+        tiltSpring?.setTarget(0, 0);
+        innerDepth?.setTarget(0, 0.8);
+        innerScaleSpring?.setTarget(0.97);
+        arrowSpring?.setTarget(0.35);
+      } else if (hovered) {
+        ySpring.setTarget(targetY);
+        scaleSpring.setTarget(targetScale);
+        radiusSpring?.setTarget(baseRadius);
+        chevSpring?.setTarget(1.12);
+        const engageInner = () => {
+          if (!hovered || pressed) return;
+          innerScaleSpring?.setTarget(1.045);
+          arrowSpring?.setTarget(1);
+        };
+        if (immediateInner) {
+          engageInner();
+        } else {
+          clearLagTimer();
+          lagTimer = window.setTimeout(engageInner, 42);
+        }
+      } else if (focused) {
+        clearLagTimer();
+        ySpring.setTarget(-2);
+        scaleSpring.setTarget(1.006);
+        radiusSpring?.setTarget(baseRadius);
+        tiltSpring?.setTarget(0, 0);
+        innerDepth?.setTarget(0, -1);
+        innerScaleSpring?.setTarget(1.03);
+        arrowSpring?.setTarget(0.8);
+        chevSpring?.setTarget(1.08);
+      } else {
+        clearLagTimer();
+        ySpring.setTarget(0);
+        scaleSpring.setTarget(1);
+        radiusSpring?.setTarget(baseRadius);
+        tiltSpring?.setTarget(0, 0);
+        innerDepth?.setTarget(0, 0);
+        innerScaleSpring?.setTarget(1);
+        arrowSpring?.setTarget(0);
+        chevSpring?.setTarget(1);
+      }
+    };
+
+    const onPointerEnter = (ev: PointerEvent) => {
+      if (!canHover || ev.pointerType === "touch") return;
+      hovered = true;
+      if (!globalScheduler.isReducedMotion()) {
+        card.dataset.sheen = "on";
+        sheenOpSpring?.setTarget(1);
+      }
+      syncState(false);
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!canHover || ev.pointerType === "touch" || globalScheduler.isReducedMotion()) return;
+      const rect = card.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const px = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+      const py = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+      const nx = (px - 50) / 50; // -1 .. 1
+      const ny = (py - 50) / 50; // -1 .. 1
+      card.dataset.sheen = "on";
+      sheenPos?.setTarget(px, py);
+      sheenOpSpring?.setTarget(1);
+      if (!pressed) {
+        if (allowMicroTilt) {
+          // Subtle 0.7deg perspective tilt aligned with unified top-left light source
+          tiltSpring?.setTarget(-ny * 0.72, nx * 0.72);
+        }
+        innerDepth?.setTarget(nx * 2.4, ny * 2.0 - 1.2);
+      }
+    };
+
+    const onPointerLeave = () => {
+      hovered = false;
+      pressed = false;
+      sheenOpSpring?.setTarget(0);
+      if (isHero) sheenPos?.setTarget(50, 50);
+      syncState(true);
+    };
+
+    const clearPendingTouch = () => {
+      if (pendingTouchTimer !== null) {
+        window.clearTimeout(pendingTouchTimer);
+        pendingTouchTimer = null;
+      }
+      window.removeEventListener("pointermove", onTouchScrollCancel);
+    };
+
+    const onTouchScrollCancel = (me: PointerEvent) => {
+      if (Math.hypot(me.clientX - touchStartX, me.clientY - touchStartY) > 8) {
+        clearPendingTouch();
+        if (pressed) {
+          pressed = false;
+          syncState(true);
+        }
+      }
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (!isInteractiveTarget) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (ev.pointerType !== "touch") {
+        pressed = true;
+        syncState(true);
+        return;
+      }
+      clearPendingTouch();
+      touchStartX = ev.clientX;
+      touchStartY = ev.clientY;
+      window.addEventListener("pointermove", onTouchScrollCancel, { passive: true });
+      pendingTouchTimer = window.setTimeout(() => {
+        pendingTouchTimer = null;
+        pressed = true;
+        syncState(true);
+      }, 55);
+    };
+
+    const onPointerUp = () => {
+      clearPendingTouch();
+      if (!pressed) return;
+      pressed = false;
+      syncState(true);
+    };
+
+    const onFocusIn = () => {
+      if (card.matches(":focus-visible") || card.querySelector(":focus-visible")) {
+        focused = true;
+        syncState(true);
+      }
+    };
+
+    const onFocusOut = (ev: FocusEvent) => {
+      const next = ev.relatedTarget as Node | null;
+      if (next && card.contains(next)) return;
+      focused = false;
+      syncState(true);
+    };
+
+    card.addEventListener("pointerenter", onPointerEnter, { passive: true });
+    card.addEventListener("pointermove", onPointerMove, { passive: true });
+    card.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    card.addEventListener("pointerdown", onPointerDown, { passive: true });
+    card.addEventListener("pointerup", onPointerUp, { passive: true });
+    card.addEventListener("pointercancel", onPointerUp, { passive: true });
+    card.addEventListener("focusin", onFocusIn);
+    card.addEventListener("focusout", onFocusOut);
 
     cleanups.push(() => {
+      clearLagTimer();
+      clearPendingTouch();
       ySpring.stop();
       scaleSpring.stop();
+      radiusSpring?.stop();
+      tiltSpring?.stop();
+      sheenPos?.stop();
+      sheenOpSpring?.stop();
+      innerDepth?.stop();
+      innerScaleSpring?.stop();
       arrowSpring?.stop();
-      iconBoxSpring?.stop();
       chevSpring?.stop();
-      card.removeEventListener("pointerenter", enter);
-      card.removeEventListener("pointerleave", leave);
+      card.removeEventListener("pointerenter", onPointerEnter);
+      card.removeEventListener("pointermove", onPointerMove);
+      card.removeEventListener("pointerleave", onPointerLeave);
+      card.removeEventListener("pointerdown", onPointerDown);
+      card.removeEventListener("pointerup", onPointerUp);
+      card.removeEventListener("pointercancel", onPointerUp);
+      card.removeEventListener("focusin", onFocusIn);
+      card.removeEventListener("focusout", onFocusOut);
     });
   });
 
@@ -361,74 +675,47 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
 }
 
 /**
- * 2D Spring Surface Specular Sheen:
- * Subtle Monet radial tonal light that smoothly follows pointer across ALL desktop cards.
+ * Backwards-compatible Surface Specular Sheen hook:
+ * Surfaces owned by `mountCardHoverLift` already run the unified pointer-driven sheen & edge rim.
+ * This hook only covers any standalone custom `[data-sheen-host]` elements outside the main card set.
  */
 export function mountSurfaceSheen(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
   if (
     globalScheduler.isReducedMotion() ||
-    (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(hover: hover)").matches)
+    (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches)
   ) {
     return cleanups;
   }
 
-  const hosts = root.querySelectorAll<HTMLElement>(
-    [
-      ".tp-bento-card",
-      ".tp-card--hero",
-      ".tp-card--release",
-      ".tp-card--split",
-      ".tp-card--code",
-      ".tp-lab-panel",
-      ".tp-lab-shape-card",
-      ".tp-bookmark-card",
-      ".tp-gallery-card",
-      ".tp-timeline-card",
-      ".tp-faq-item",
-      ".tp-two-col-card",
-      ".tp-widget-card",
-      ".tp-md-link-card",
-      ".tp-md-callout",
-      ".tp-toc-card",
-    ].join(", "),
-  );
-
+  const hosts = root.querySelectorAll<HTMLElement>("[data-sheen-host]");
   hosts.forEach((host) => {
-    const isHero = host.classList.contains("tp-card--hero");
+    if (host.dataset.surfaceEngine === "true") return;
     const pos = new Spring2D({
       initialX: 50,
       initialY: 50,
-      config: { stiffness: 280, dampingRatio: 0.82, restDelta: 0.1, restSpeed: 0.2 },
+      config: { stiffness: 300, dampingRatio: 0.84, restDelta: 0.1, restSpeed: 0.2 },
       onUpdate: (x, y) => {
         host.style.setProperty("--tp-sheen-x", `${x.toFixed(1)}%`);
         host.style.setProperty("--tp-sheen-y", `${y.toFixed(1)}%`);
-        if (isHero) {
-          const nx = ((x - 50) / 50).toFixed(3);
-          const ny = ((y - 50) / 50).toFixed(3);
-          host.style.setProperty("--tp-sheen-nx", nx);
-          host.style.setProperty("--tp-sheen-ny", ny);
-        }
       },
     });
-
     const onMove = (ev: PointerEvent) => {
       const rect = host.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const px = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
-      const py = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
       host.dataset.sheen = "on";
-      pos.setTarget(px, py);
+      host.style.setProperty("--tp-sheen-opacity", "1");
+      pos.setTarget(
+        Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100)),
+        Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100)),
+      );
     };
-
     const onLeave = () => {
       delete host.dataset.sheen;
-      if (isHero) pos.setTarget(50, 50);
+      host.style.removeProperty("--tp-sheen-opacity");
     };
-
     host.addEventListener("pointermove", onMove, { passive: true });
     host.addEventListener("pointerleave", onLeave, { passive: true });
-
     cleanups.push(() => {
       pos.stop();
       host.removeEventListener("pointermove", onMove);
@@ -2365,6 +2652,58 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
       clearSprings();
       feed.removeEventListener("click", onClick);
     });
+  }
+
+  return () => cleanups.forEach((fn) => fn());
+}
+
+/**
+ * Interactive Component Acceptance Workbench (/design-preview §25-29):
+ * Wires category filter chips and live Default/Hover/Focus/Pressed/Selected/Disabled/Error/Success switcher.
+ */
+export function mountDesignWorkbench(root: ParentNode = document): () => void {
+  const workbenches = Array.from(root.querySelectorAll<HTMLElement>("[data-design-workbench]"));
+  if (workbenches.length === 0) return () => {};
+  const cleanups: Array<() => void> = [];
+
+  for (const wb of workbenches) {
+    const stateBtns = Array.from(wb.querySelectorAll<HTMLButtonElement>("[data-wb-state-btn]"));
+    const catBtns = Array.from(wb.querySelectorAll<HTMLButtonElement>("[data-wb-cat-btn]"));
+    const panels = Array.from(wb.querySelectorAll<HTMLElement>("[data-wb-panel]"));
+    const readout = wb.querySelector<HTMLElement>("[data-wb-state-readout]");
+
+    const onClick = (ev: Event) => {
+      const target = ev.target as HTMLElement | null;
+      const stateBtn = target?.closest<HTMLButtonElement>("[data-wb-state-btn]");
+      if (stateBtn && wb.contains(stateBtn)) {
+        const nextState = stateBtn.dataset.wbStateBtn || "default";
+        wb.dataset.wbState = nextState;
+        stateBtns.forEach((b) => {
+          b.dataset.active = String(b === stateBtn);
+          b.setAttribute("aria-pressed", String(b === stateBtn));
+        });
+        if (readout) readout.textContent = nextState.toUpperCase();
+        triggerHaptic("tap");
+        return;
+      }
+
+      const catBtn = target?.closest<HTMLButtonElement>("[data-wb-cat-btn]");
+      if (catBtn && wb.contains(catBtn)) {
+        const nextCat = catBtn.dataset.wbCatBtn || "all";
+        catBtns.forEach((b) => {
+          b.dataset.active = String(b === catBtn);
+          b.setAttribute("aria-pressed", String(b === catBtn));
+        });
+        panels.forEach((panel) => {
+          const cat = panel.dataset.wbPanel || "";
+          panel.dataset.wbHidden = nextCat === "all" || cat === nextCat ? "false" : "true";
+        });
+        triggerHaptic("tap");
+      }
+    };
+
+    wb.addEventListener("click", onClick);
+    cleanups.push(() => wb.removeEventListener("click", onClick));
   }
 
   return () => cleanups.forEach((fn) => fn());

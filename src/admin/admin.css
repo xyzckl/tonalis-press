@@ -156,8 +156,8 @@
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
   border-radius: var(--tp-radius-pill);
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: var(--tp-ctrl-lg);
+  padding: 6px var(--tp-space-2);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -169,9 +169,9 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+    background-color var(--tp-dur-fast) var(--tp-ease-standard),
+    color var(--tp-dur-fast) var(--tp-ease-standard),
+    transform var(--tp-dur-spring) var(--tp-ease-spring);
 }
 
 @media (hover: hover) {
@@ -271,11 +271,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-5);
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
 }
 
 .adm-topbar--sticky {
@@ -283,6 +284,7 @@
   top: max(12px, env(safe-area-inset-top));
   z-index: 25;
   background-color: rgba(var(--md-sys-color-surface-container-low-rgb), 0.92);
+  box-shadow: var(--tp-shadow-floating);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -321,12 +323,114 @@
 }
 
 .adm-contrast-card {
-  padding: 16px;
+  padding: var(--tp-space-4);
   border-radius: var(--tp-radius-md);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--tp-space-3);
+  overflow: hidden;
+}
+
+.adm-contrast-stage {
+  position: relative;
+  padding: var(--tp-space-3);
+  border-radius: var(--tp-radius-sm);
+  overflow: hidden;
+}
+
+.adm-contrast-glass {
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-sm);
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-3);
+}
+
+.adm-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.adm-audit-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--tp-radius-sm);
+  font-size: 0.74rem;
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-tone-preview-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--tp-card-bg);
+  color: var(--tp-card-fg);
+  border: 1px solid var(--tp-border-subtle);
+  box-shadow: var(--tp-highlight-top);
+}
+
+.adm-tone-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--tp-space-2);
+}
+
+.adm-og-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+  padding: var(--tp-space-3);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid var(--tp-border-default);
+}
+
+.adm-og-frame {
+  position: relative;
+  aspect-ratio: 1200 / 630;
+  border-radius: var(--tp-radius-sm);
+  overflow: hidden;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--tp-space-4);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-og-safezone {
+  position: relative;
+  z-index: 2;
+  padding: var(--tp-space-3);
+  border-radius: 10px;
+  border: 1px dashed rgba(var(--md-sys-color-on-primary-container-rgb), 0.45);
+  background-color: rgba(var(--md-sys-color-surface-container-low-rgb), 0.88);
+  color: var(--md-sys-color-on-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-og-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.42;
+  z-index: 1;
 }
 
 .adm-data-table-details {
@@ -358,11 +462,12 @@
 .adm-card {
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.55);
-  padding: 18px;
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
+  padding: var(--tp-space-5);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--tp-space-4);
   min-width: 0;
 }
 
@@ -404,9 +509,9 @@
 .adm-select,
 .adm-textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: var(--tp-radius-sm);
+  min-height: var(--tp-ctrl-md);
+  padding: 10px var(--tp-space-4);
+  border-radius: var(--tp-radius-control);
   border: 1px solid var(--md-sys-color-outline-variant);
   background-color: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-on-surface);
@@ -414,6 +519,9 @@
   line-height: 1.45;
   touch-action: manipulation;
   min-width: 0;
+  transition:
+    border-color var(--tp-dur-fast) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .adm-textarea {
@@ -764,15 +872,16 @@
 .adm-modal-dialog {
   width: min(100%, 860px);
   max-height: 86dvh;
-  padding: 20px;
+  padding: var(--tp-space-5);
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container-high);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.65);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-modal);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--tp-space-4);
   overflow: hidden;
-  animation: adm-dialog-enter 0.26s cubic-bezier(0.2, 0, 0, 1);
+  animation: adm-dialog-enter var(--tp-dur-modal) var(--tp-ease-standard);
 }
 
 .adm-media-scroll {

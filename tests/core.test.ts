@@ -3,10 +3,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Hct, argbFromHex } from "@material/material-color-utilities";
 import {
+  compositeHexOverBackdrop,
+  contrastRatioHex,
+  evaluateThemeContrastAudit,
   extractCandidateSeedsFromRgba,
   generateMd3Tokens,
   generateThemeCssBlock,
   interpolateHexColor,
+  solveMinimumSurfaceOpacity,
 } from "../src/shared/monet";
 import {
   EXPRESSIVE_SHAPES,
@@ -25,7 +29,10 @@ import {
   validateVerificationPath,
 } from "../src/shared/validation";
 import { renderMarkdownContainerized } from "../src/shared/markdown";
-import { renderPageBlocks } from "../src/shared/render-blocks";
+import {
+  renderDesignPreviewLabHtml,
+  renderPageBlocks,
+} from "../src/shared/render-blocks";
 import { SPRING_PRESETS, Spring2D, SpringAnimator } from "../src/client/engine/spring";
 import {
   createSessionToken,
@@ -930,5 +937,54 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
       statsSummary: { totalViews7d: 42, totalViews30d: 128, daily: [], topPaths: [] },
     });
     expect(htmlWithTax).toContain("分类标签");
+  });
+
+  it("audits alpha-composited WCAG 2.2 contrast (text 4.5:1 & non-text 3.0:1) and renders the component acceptance workbench", () => {
+    const lightTokens = generateMd3Tokens("#4f639a", "expressive", false, 0);
+    const darkTokens = generateMd3Tokens("#4f639a", "expressive", true, 0);
+
+    // Alpha compositing produces distinct surface between opaque surface and dark backdrop
+    const surface = lightTokens["--md-sys-color-surface-container-low"]!;
+    const comp = compositeHexOverBackdrop(surface, 0.85, "#111622");
+    expect(comp).toMatch(/^#[0-9a-f]{6}$/);
+    expect(comp).not.toBe(surface);
+
+    // Opacity solver finds valid alpha ensuring >= 4.5:1 contrast over opposite-polarity wallpaper
+    const solved = solveMinimumSurfaceOpacity(
+      lightTokens["--md-sys-color-on-surface"]!,
+      surface,
+      "#111622",
+      4.5,
+      0.65,
+      0.98,
+    );
+    expect(solved).toBeGreaterThanOrEqual(0.65);
+    expect(solved).toBeLessThanOrEqual(0.98);
+    expect(
+      contrastRatioHex(
+        lightTokens["--md-sys-color-on-surface"]!,
+        compositeHexOverBackdrop(surface, solved, "#111622"),
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    // Full 8-check audit differentiates normal_text (4.5) and non_text (3.0)
+    const audit = evaluateThemeContrastAudit(darkTokens, {
+      surfaceOpacity: 0.94,
+      backdropHex: "#edf2f9",
+      wallpaperBrightness: 0.68,
+    });
+    expect(audit.items.length).toBe(8);
+    expect(audit.items.some((i) => i.id === "variant" && i.threshold === 4.5)).toBe(true);
+    expect(audit.items.some((i) => i.id === "outline_ui" && i.threshold === 3.0)).toBe(true);
+    expect(audit.items.some((i) => i.id === "focus_ring" && i.threshold === 3.0)).toBe(true);
+
+    // Component museum workbench exposes live state switcher & 5-tone matrix
+    const labHtml = renderDesignPreviewLabHtml();
+    expect(labHtml).toContain("data-design-workbench");
+    expect(labHtml).toContain('data-wb-state-btn="hover"');
+    expect(labHtml).toContain('data-wb-state-btn="focus"');
+    expect(labHtml).toContain('data-wb-state-btn="pressed"');
+    expect(labHtml).toContain('data-wb-state-btn="disabled"');
+    expect(labHtml).toContain('data-wb-panel="tones"');
   });
 });

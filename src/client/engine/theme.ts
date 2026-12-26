@@ -10,10 +10,13 @@
  */
 import type { MonetVariant, ThemeConfig } from "../../shared/types";
 import {
+  applyBrightnessToHex,
   extractCandidateSeedsFromRgba,
   generateMd3Tokens,
   interpolateHexColor,
   interpolateRgbTriplet,
+  rgbToHex,
+  solveMinimumSurfaceOpacity,
   type Md3TokenMap,
 } from "../../shared/monet";
 import { SPRING_PRESETS, SpringAnimator } from "./spring";
@@ -47,39 +50,87 @@ function getOrCreateWallpaperSessionId(forceRotate = false): string {
   }
 }
 
-function applyAdaptiveContrastGuard(rgba: Uint8ClampedArray, theme: ThemeConfig): void {
-  if (theme.adaptiveContrastGuard === false) return;
+interface WallpaperLumaProfile {
+  avgLum: number;
+  lumStdDev: number;
+  darkBackdropHex: string;
+  brightBackdropHex: string;
+}
+
+let lastWallpaperProfile: WallpaperLumaProfile | null = null;
+let activeThemeConfig: ThemeConfig | null = null;
+
+function sampleWallpaperProfile(rgba: Uint8ClampedArray): WallpaperLumaProfile | null {
+  const samples: Array<{ lum: number; r: number; g: number; b: number }> = [];
   let lumSum = 0;
   let lumSqSum = 0;
-  let samples = 0;
   for (let i = 0; i < rgba.length; i += 16) {
     const a = rgba[i + 3] ?? 255;
     if (a < 128) continue;
-    const r = (rgba[i] ?? 0) / 255;
-    const g = (rgba[i + 1] ?? 0) / 255;
-    const b = (rgba[i + 2] ?? 0) / 255;
-    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const r = rgba[i] ?? 0;
+    const g = rgba[i + 1] ?? 0;
+    const b = rgba[i + 2] ?? 0;
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     lumSum += lum;
     lumSqSum += lum * lum;
-    samples++;
+    samples.push({ lum, r, g, b });
   }
-  if (samples === 0) return;
-  const avgLum = lumSum / samples;
-  const lumStdDev = Math.sqrt(Math.max(0, lumSqSum / samples - avgLum * avgLum));
-  const isBusyWallpaper = lumStdDev > 0.24;
-  const isDark = getActiveTheme() === "dark";
-  const baseSurfaceOp = Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9;
-  const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
+  if (samples.length === 0) return null;
+  samples.sort((a, b) => a.lum - b.lum);
+  const p15 = samples[Math.floor(samples.length * 0.15)] ?? samples[0]!;
+  const p85 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.85))] ?? samples[samples.length - 1]!;
+  const avgLum = lumSum / samples.length;
+  const lumStdDev = Math.sqrt(Math.max(0, lumSqSum / samples.length - avgLum * avgLum));
+  return {
+    avgLum,
+    lumStdDev,
+    darkBackdropHex: rgbToHex({ r: p15.r, g: p15.g, b: p15.b }),
+    brightBackdropHex: rgbToHex({ r: p85.r, g: p85.g, b: p85.b }),
+  };
+}
 
-  // Protect WCAG AA text contrast against extreme bright/dark OR visually busy high-contrast wallpapers
-  if (isDark && avgLum > 0.58) {
-    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.94).toFixed(2));
-    document.documentElement.style.setProperty("--tp-wallpaper-brightness", Math.min(baseBrightness, 0.7).toFixed(2));
-  } else if (!isDark && avgLum < 0.34) {
-    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.94).toFixed(2));
-  } else if (isBusyWallpaper) {
-    document.documentElement.style.setProperty("--tp-surface-opacity", Math.max(baseSurfaceOp, 0.93).toFixed(2));
+function applyAdaptiveContrastGuardFromProfile(
+  profile: WallpaperLumaProfile,
+  theme: ThemeConfig,
+  tokensOverride?: Md3TokenMap,
+): void {
+  if (theme.adaptiveContrastGuard === false) return;
+  const isDark = getActiveTheme() === "dark";
+  const tokens = tokensOverride ?? generateMd3Tokens(currentSeed, currentVariant, isDark, currentContrast);
+  const surfaceHex = tokens["--md-sys-color-surface-container-low"] || tokens["--md-sys-color-surface"] || "#f6f6fa";
+  const onSurfaceHex = tokens["--md-sys-color-on-surface"] || "#1a1b20";
+  const onVariantHex = tokens["--md-sys-color-on-surface-variant"] || "#44474f";
+
+  const baseSurfaceOp = Math.max(0.6, Math.min(0.98, Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9));
+  const rawBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
+  let effectiveBrightness = isDark ? Math.max(0.22, rawBrightness - 0.14) : rawBrightness;
+
+  // Gently soften dazzling wallpapers in dark mode before solving surface opacity
+  if (isDark && profile.avgLum > 0.58) {
+    effectiveBrightness = Math.min(effectiveBrightness, 0.68);
   }
+
+  // Test the ACTUAL worst-case wallpaper region (darkest p15 and brightest p85 after brightness filter)
+  const darkWp = applyBrightnessToHex(profile.darkBackdropHex, effectiveBrightness);
+  const brightWp = applyBrightnessToHex(profile.brightBackdropHex, effectiveBrightness);
+  const worstWp = isDark ? brightWp : darkWp;
+
+  // Solve exact minimum surface opacity for WCAG 2.2 AA (4.5:1 body, 4.5:1 secondary copy)
+  const neededForBody = solveMinimumSurfaceOpacity(onSurfaceHex, surfaceHex, worstWp, 4.5, baseSurfaceOp, 0.98);
+  const neededForVariant = solveMinimumSurfaceOpacity(onVariantHex, surfaceHex, worstWp, 4.5, baseSurfaceOp, 0.98);
+  const busyFloor = profile.lumStdDev > 0.24 ? Math.max(baseSurfaceOp, 0.92) : baseSurfaceOp;
+  const resolvedOpacity = Math.min(0.98, Math.max(baseSurfaceOp, busyFloor, neededForBody, neededForVariant));
+
+  document.documentElement.style.setProperty("--tp-surface-opacity", resolvedOpacity.toFixed(3));
+  document.documentElement.style.setProperty("--tp-wallpaper-brightness", effectiveBrightness.toFixed(3));
+}
+
+function applyAdaptiveContrastGuard(rgba: Uint8ClampedArray, theme: ThemeConfig): void {
+  const profile = sampleWallpaperProfile(rgba);
+  if (!profile) return;
+  lastWallpaperProfile = profile;
+  activeThemeConfig = theme;
+  applyAdaptiveContrastGuardFromProfile(profile, theme);
 }
 
 let currentSeed = "#4f639a";
@@ -259,9 +310,13 @@ function transitionToThemeMode(next: "light" | "dark", animateIcon: boolean): vo
 
   syncThemeMetaAndToggle(next, animateIcon);
   applyMonetTokensSmoothly(currentSeed, currentVariant, currentContrast, false, beforeTokens);
+  if (lastWallpaperProfile && activeThemeConfig) {
+    applyAdaptiveContrastGuardFromProfile(lastWallpaperProfile, activeThemeConfig);
+  }
 }
 
 export function mountThemeToggle(initialThemeConfig: ThemeConfig): () => void {
+  activeThemeConfig = initialThemeConfig;
   currentSeed = initialThemeConfig.seedColor;
   currentVariant = initialThemeConfig.variant;
   currentContrast = initialThemeConfig.contrastLevel;
@@ -383,10 +438,6 @@ export function hydrateWallpaperMonet(
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       extracted = true;
 
-      if (shouldGuardContrast) {
-        applyAdaptiveContrastGuard(imageData.data, theme);
-      }
-
       if (shouldExtract) {
         const candidates = extractCandidateSeedsFromRgba(
           imageData.data,
@@ -413,6 +464,10 @@ export function hydrateWallpaperMonet(
             );
           }
         }
+      }
+
+      if (shouldGuardContrast) {
+        applyAdaptiveContrastGuard(imageData.data, theme);
       }
     } catch {
       // Cross-origin canvas taint fallback: wallpaper still displays cleanly.

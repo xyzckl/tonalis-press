@@ -42,29 +42,36 @@
 
 .tp-tone--error {
   --tp-card-bg: var(--md-sys-color-error-container);
-  --tp-card-bg-rgb: var(--md-sys-color-surface-container-high-rgb);
+  --tp-card-bg-rgb: var(--md-sys-color-error-container-rgb, var(--md-sys-color-surface-container-high-rgb));
   --tp-card-fg: var(--md-sys-color-on-error-container);
   --tp-card-muted: var(--md-sys-color-on-error-container);
-  --tp-state-rgb: var(--md-sys-color-on-surface-rgb);
+  --tp-state-rgb: var(--md-sys-color-on-error-container-rgb, var(--md-sys-color-on-surface-rgb));
 }
 
 /* Outer Card Base (Single-layer glass ONLY on top-level cards, NEVER nested) */
 .tp-card {
   position: relative;
-  border-radius: var(--tp-radius-outer);
+  border-radius: var(--tp-radius-card);
   background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
   color: var(--tp-card-fg, var(--md-sys-color-on-surface));
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.44);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
   padding: var(--tp-pad-card);
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
   container-type: inline-size;
-  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+  transform: perspective(1200px)
+    translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    rotateX(var(--tp-tilt-x, 0deg))
+    rotateY(var(--tp-tilt-y, 0deg))
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   will-change: transform;
-  transition: border-color 0.24s ease, background-color 0.24s ease;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    background-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    opacity var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .tp-lab-panel,
@@ -75,8 +82,11 @@
 }
 
 @media (hover: hover) {
-  .tp-card:not(.tp-card--markdown):hover {
-    border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+  .tp-card:not(.tp-card--markdown):hover,
+  .tp-card[data-card-state="hover"],
+  .tp-card[data-card-state="focus"] {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
   }
 }
 
@@ -92,14 +102,22 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));
 }
 
-/* Reduced-motion safeguard: keep crisp color/border feedback, disable moving sheen */
+/* Reduced-motion safeguard: keep crisp color/border feedback, disable moving sheen & 3D tilt */
 @media (prefers-reduced-motion: reduce) {
   [data-sheen]::after {
     display: none !important;
   }
+
+  .tp-card,
+  .tp-bento-card,
+  .tp-bookmark-card,
+  .tp-gallery-card {
+    --tp-tilt-x: 0deg !important;
+    --tp-tilt-y: 0deg !important;
+  }
 }
 
-/* Unified Site-Wide 2D Spring Surface Specular Sheen (pure Monet tonal light, zero shadow) */
+/* Unified Site-Wide 2D Spring Surface Specular Sheen + Directional Edge Reflection */
 .tp-bento-card::after,
 .tp-card--hero::after,
 .tp-card--release::after,
@@ -122,13 +140,21 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   z-index: 1;
   pointer-events: none;
   border-radius: inherit;
-  opacity: 0;
-  background: radial-gradient(
-    360px circle at var(--tp-sheen-x, 50%) var(--tp-sheen-y, 50%),
-    rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.085),
-    transparent 68%
-  );
-  transition: opacity 0.28s ease;
+  opacity: var(--tp-sheen-opacity, 0);
+  background:
+    radial-gradient(
+      340px circle at var(--tp-sheen-x, 50%) var(--tp-sheen-y, 50%),
+      rgba(var(--md-sys-color-surface-bright-rgb, var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb))), 0.16),
+      rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.045) 42%,
+      transparent 70%
+    ),
+    radial-gradient(
+      190px circle at var(--tp-sheen-x, 50%) var(--tp-sheen-y, 50%),
+      rgba(var(--md-sys-color-primary-rgb), 0.1),
+      transparent 66%
+    );
+  box-shadow: inset 0 0 0 1px rgba(var(--md-sys-color-primary-rgb), calc(var(--tp-sheen-opacity, 0) * 0.24));
+  transition: opacity var(--tp-dur-sheen) var(--tp-ease-standard);
 }
 
 .tp-bento-card[data-sheen="on"]::after,
@@ -147,7 +173,16 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 .tp-md-link-card[data-sheen="on"]::after,
 .tp-md-callout[data-sheen="on"]::after,
 .tp-toc-card[data-sheen="on"]::after {
-  opacity: 1;
+  opacity: var(--tp-sheen-opacity, 1);
+}
+
+/* Card Group Micro-Hierarchy: focused/hovered card stays luminous, siblings gently yield */
+@media (hover: hover) {
+  .tp-bento-grid[data-has-active-card="true"] > :not([data-card-active="true"]),
+  .tp-bookmarks-grid[data-has-active-card="true"] > :not([data-card-active="true"]),
+  .tp-gallery-grid[data-has-active-card="true"] > :not([data-card-active="true"]) {
+    opacity: 0.92;
+  }
 }
 
 /* --- MD3 State Layers (Hover 8% / Focus 10% / Pressed 12%) --- */
@@ -196,13 +231,13 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   will-change: transform, opacity;
 }
 
-/* --- Buttons (<= 5% high-saturation Primary focus discipline) --- */
+/* --- Buttons (Unified Control Heights & Separated Hover/Press/Focus/Disabled States) --- */
 .tp-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
+  gap: var(--tp-space-2);
+  min-height: var(--tp-ctrl-md);
   padding: 0 22px;
   border-radius: var(--tp-radius-pill);
   border: 1px solid transparent;
@@ -215,10 +250,15 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+  box-shadow: var(--tp-highlight-top);
   transform: translate3d(0, var(--tp-hover-y, 0px), 0)
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   will-change: transform;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition:
+    background-color var(--tp-dur-fast) var(--tp-ease-standard),
+    border-color var(--tp-dur-fast) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-fast) var(--tp-ease-standard),
+    opacity var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .tp-btn > :not(.tp-ripple-wave) {
@@ -231,7 +271,7 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 }
 
 .tp-btn--sm {
-  min-height: 36px;
+  min-height: var(--tp-ctrl-sm);
   padding: 0 14px;
   font-size: 0.82rem;
   gap: 6px;
@@ -253,6 +293,42 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   background-color: transparent;
   border-color: var(--md-sys-color-outline);
   color: var(--md-sys-color-on-surface);
+  box-shadow: none;
+}
+
+.tp-btn--text {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--md-sys-color-primary);
+  box-shadow: none;
+  padding: 0 var(--tp-space-3);
+}
+
+.tp-btn--destructive {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  border-color: rgba(var(--md-sys-color-error-rgb, var(--md-sys-color-outline-rgb)), 0.36);
+  --tp-state-rgb: var(--md-sys-color-on-error-container-rgb, var(--md-sys-color-on-surface-rgb));
+}
+
+.tp-btn:disabled,
+.tp-btn[aria-disabled="true"] {
+  opacity: 0.48;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: none;
+  transform: none;
+}
+
+@media (hover: hover) {
+  .tp-btn:not(:disabled):hover {
+    --tp-hover-y: -1px;
+    box-shadow: var(--tp-shadow-card);
+  }
+
+  .tp-btn--outlined:not(:disabled):hover {
+    border-color: var(--md-sys-color-primary);
+  }
 }
 
 /* Context-Aware AAA Button Pairing inside Tinted Expressive Containers (2025 MD3 Light & Dark safe) */
@@ -501,27 +577,41 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   display: flex;
   flex-direction: column;
   text-decoration: none;
-  border-radius: var(--tp-radius-outer);
+  border-radius: var(--tp-radius-card);
   background-color: rgba(var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)), var(--tp-surface-opacity));
   backdrop-filter: blur(var(--tp-glass-blur));
   -webkit-backdrop-filter: blur(var(--tp-glass-blur));
   color: var(--tp-card-fg, var(--md-sys-color-on-surface));
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.44);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
   min-width: 0;
   height: 100%;
   container-type: inline-size;
-  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+  transform: perspective(1200px)
+    translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    rotateX(var(--tp-tilt-x, 0deg))
+    rotateY(var(--tp-tilt-y, 0deg))
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   will-change: transform;
-  transition: border-color 0.24s ease, background-color 0.24s ease;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    background-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    opacity var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 @media (hover: hover) {
   .tp-bento-card:hover,
+  .tp-bento-card[data-card-state="hover"],
+  .tp-bento-card[data-card-state="focus"],
   .tp-bookmark-card:hover,
-  .tp-gallery-card:hover {
-    border-color: var(--tp-border-emphasis, rgba(var(--md-sys-color-primary-rgb), 0.48));
+  .tp-bookmark-card[data-card-state="hover"],
+  .tp-bookmark-card[data-card-state="focus"],
+  .tp-gallery-card:hover,
+  .tp-gallery-card[data-card-state="hover"],
+  .tp-gallery-card[data-card-state="focus"] {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
   }
 
   .tp-bento-card.tp-tone--surface:hover,
@@ -576,6 +666,9 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   flex-shrink: 0;
   display: grid;
   place-items: center;
+  transform: translate3d(var(--tp-inner-x, 0px), var(--tp-inner-y, 0px), 0)
+    scale(var(--tp-inner-scale, 1));
+  will-change: transform;
 }
 
 .tp-icon-tray-bg {
@@ -1294,19 +1387,23 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  border-radius: var(--tp-radius-outer);
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-5);
+  border-radius: var(--tp-radius-card);
   background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
   text-decoration: none;
   min-width: 0;
   height: 100%;
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   will-change: transform;
-  transition: border-color 0.24s ease, background-color 0.24s ease;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    background-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    opacity var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .tp-bookmark-head {
@@ -1422,10 +1519,10 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   overflow: hidden;
   margin: 0;
   padding: var(--tp-pad-media);
-  border-radius: var(--tp-radius-outer);
+  border-radius: var(--tp-radius-card);
   background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.06);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1433,7 +1530,10 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   will-change: transform;
-  transition: border-color 0.24s ease;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    opacity var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .tp-gallery-trigger {
@@ -2333,12 +2433,12 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-4);
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.65);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.08);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-modal);
   will-change: transform;
 }
 
@@ -2591,8 +2691,8 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
   flex-direction: column;
   border-radius: var(--tp-radius-outer);
   background-color: var(--md-sys-color-surface-container-high);
-  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.65);
-  box-shadow: inset 0 1px 0 rgba(var(--md-sys-color-on-surface-rgb), 0.08);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-modal);
   overflow: hidden;
   will-change: transform;
 }
@@ -2753,11 +2853,239 @@ body[data-wallpaper-active="true"] .tp-bookmark-card {
 
 .tp-password-gate-input {
   flex: 1 1 220px;
-  min-height: 46px;
-  padding: 0 16px;
+  min-height: var(--tp-ctrl-md);
+  padding: 0 var(--tp-space-4);
   border-radius: var(--tp-radius-pill);
   border: 1px solid var(--md-sys-color-outline);
   background-color: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-on-surface);
   font-size: 1rem;
+}
+
+/* ==========================================================================
+ * Unified Component Acceptance Workbench (Design Preview Museum §25–29)
+ * Pure Monet CSS custom properties, ZERO hardcoded #hex colors.
+ * ========================================================================== */
+.tp-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-5);
+}
+
+.tp-wb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid var(--tp-border-subtle);
+  box-shadow: var(--tp-highlight-top);
+}
+
+.tp-wb-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-wb-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-gap-grid);
+}
+
+@container tp-main (min-width: 720px) {
+  .tp-wb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tp-wb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-4);
+}
+
+.tp-wb-panel[data-wb-hidden="true"] {
+  display: none;
+}
+
+.tp-wb-panel--full {
+  grid-column: 1 / -1;
+}
+
+.tp-wb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-2);
+}
+
+.tp-wb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.tp-wb-label {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-wb-input {
+  width: 100%;
+  min-height: var(--tp-ctrl-md);
+  padding: 0 var(--tp-space-3);
+  border-radius: var(--tp-radius-control);
+  border: 1px solid var(--md-sys-color-outline);
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.94rem;
+  transition:
+    border-color var(--tp-dur-fast) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+.tp-wb-helper {
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Interactive State Simulation Hooks on Workbench */
+.tp-workbench[data-wb-state="hover"] .tp-wb-sim-btn {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: var(--tp-shadow-card);
+  border-color: var(--tp-border-emphasis);
+}
+
+.tp-workbench[data-wb-state="focus"] .tp-wb-sim-btn,
+.tp-workbench[data-wb-state="focus"] .tp-wb-input {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-color: var(--md-sys-color-primary);
+}
+
+.tp-workbench[data-wb-state="pressed"] .tp-wb-sim-btn {
+  transform: translate3d(0, 1px, 0) scale(0.96);
+  border-radius: 12px;
+}
+
+.tp-workbench[data-wb-state="selected"] .tp-wb-sim-selectable {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: var(--md-sys-color-primary);
+}
+
+.tp-workbench[data-wb-state="disabled"] .tp-wb-sim-btn,
+.tp-workbench[data-wb-state="disabled"] .tp-wb-input {
+  opacity: 0.46;
+  box-shadow: none;
+  transform: none;
+}
+
+.tp-workbench[data-wb-state="error"] .tp-wb-input {
+  border-color: var(--md-sys-color-error);
+  box-shadow: 0 0 0 2px rgba(var(--md-sys-color-error-rgb, var(--md-sys-color-outline-rgb)), 0.18);
+}
+
+.tp-workbench[data-wb-state="error"] .tp-wb-helper {
+  color: var(--md-sys-color-error);
+  font-weight: 600;
+}
+
+.tp-workbench[data-wb-state="success"] .tp-wb-input {
+  border-color: var(--md-sys-color-tertiary);
+}
+
+.tp-workbench[data-wb-state="success"] .tp-wb-helper {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.tp-wb-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-control);
+  border: 1px solid var(--tp-border-subtle);
+  font-size: 0.88rem;
+}
+
+.tp-wb-banner--info {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.tp-wb-banner--error {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  border-color: rgba(var(--md-sys-color-error-rgb, var(--md-sys-color-outline-rgb)), 0.4);
+}
+
+.tp-wb-skeleton-bar {
+  height: 12px;
+  border-radius: var(--tp-radius-pill);
+  background: linear-gradient(
+    110deg,
+    var(--md-sys-color-surface-container-high) 20%,
+    var(--md-sys-color-surface-container-highest) 45%,
+    var(--md-sys-color-surface-container-high) 70%
+  );
+  background-size: 220% 100%;
+  animation: tp-media-shimmer 1.4s linear infinite;
+}
+
+.tp-wb-progress {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-surface-container-highest);
+  overflow: hidden;
+}
+
+.tp-wb-progress-fill {
+  height: 100%;
+  width: 68%;
+  border-radius: inherit;
+  background-color: var(--md-sys-color-primary);
+}
+
+.tp-wb-tone-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--tp-space-3);
+}
+
+.tp-wb-tone-tile {
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--tp-card-bg);
+  color: var(--tp-card-fg);
+  border: 1px solid var(--tp-border-subtle);
+  box-shadow: var(--tp-highlight-top);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+}
+
+.tp-wb-breadcrumb {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-wb-breadcrumb strong {
+  color: var(--md-sys-color-on-surface);
 }

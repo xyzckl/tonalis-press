@@ -133,14 +133,17 @@ export function generateMd3Tokens(
     tokens[`--md-sys-color-${role}`] = hexFromArgb(argb);
   }
 
-  // RGB triplets for single-layer frosted surfaces & MD3 state layers (zero hardcoded hex)
+  // RGB triplets for single-layer frosted surfaces, shadows & MD3 state layers (zero hardcoded hex)
   const rgbRoles: Array<[string, number]> = [
     ["surface", dynamicColors.surface().getArgb(scheme)],
     ["surface-dim", dynamicColors.surfaceDim().getArgb(scheme)],
+    ["surface-bright", dynamicColors.surfaceBright().getArgb(scheme)],
     ["surface-container-low", dynamicColors.surfaceContainerLow().getArgb(scheme)],
     ["surface-container", dynamicColors.surfaceContainer().getArgb(scheme)],
     ["surface-container-high", dynamicColors.surfaceContainerHigh().getArgb(scheme)],
+    ["surface-container-highest", dynamicColors.surfaceContainerHighest().getArgb(scheme)],
     ["on-surface", dynamicColors.onSurface().getArgb(scheme)],
+    ["on-surface-variant", dynamicColors.onSurfaceVariant().getArgb(scheme)],
     ["primary", dynamicColors.primary().getArgb(scheme)],
     ["on-primary", dynamicColors.onPrimary().getArgb(scheme)],
     ["primary-container", dynamicColors.primaryContainer().getArgb(scheme)],
@@ -151,8 +154,12 @@ export function generateMd3Tokens(
     ["tertiary", dynamicColors.tertiary().getArgb(scheme)],
     ["tertiary-container", dynamicColors.tertiaryContainer().getArgb(scheme)],
     ["on-tertiary-container", dynamicColors.onTertiaryContainer().getArgb(scheme)],
+    ["error", dynamicColors.error().getArgb(scheme)],
+    ["error-container", dynamicColors.errorContainer().getArgb(scheme)],
+    ["on-error-container", dynamicColors.onErrorContainer().getArgb(scheme)],
     ["outline", dynamicColors.outline().getArgb(scheme)],
     ["outline-variant", dynamicColors.outlineVariant().getArgb(scheme)],
+    ["shadow", dynamicColors.shadow().getArgb(scheme)],
     ["scrim", dynamicColors.scrim().getArgb(scheme)],
   ];
 
@@ -395,3 +402,212 @@ export const MONET_VARIANTS: Array<{ id: MonetVariant; label: string; descriptio
   { id: "neutral", label: "Neutral", description: "极简低饱和中性优雅风格" },
   { id: "monochrome", label: "Monochrome", description: "纯粹单色灰度高雅对比" },
 ];
+
+/* ==================== WCAG 2.2 Alpha-Composited Contrast Engine ==================== */
+
+export interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export function hexToRgb(hex: string): RgbColor {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return { r: 128, g: 128, b: 128 };
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return {
+    r: Number.isFinite(r) ? r : 128,
+    g: Number.isFinite(g) ? g : 128,
+    b: Number.isFinite(b) ? b : 128,
+  };
+}
+
+export function rgbToHex(rgb: RgbColor): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    "#" +
+    [clamp(rgb.r), clamp(rgb.g), clamp(rgb.b)]
+      .map((n) => n.toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+
+export function relativeLuminanceRgb(rgb: RgbColor): number {
+  const lin = (c: number) => {
+    const s = Math.max(0, Math.min(1, c / 255));
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
+}
+
+export function relativeLuminanceHex(hex: string): number {
+  return relativeLuminanceRgb(hexToRgb(hex));
+}
+
+export function contrastRatioHex(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminanceHex(fgHex);
+  const l2 = relativeLuminanceHex(bgHex);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Alpha-composites a translucent surface (fgHex @ alpha) over an opaque backdrop (backdropHex)
+ * using standard sRGB source-over compositing, matching browser frosted-card paint output.
+ */
+export function compositeHexOverBackdrop(fgHex: string, alpha: number, backdropHex: string): string {
+  const a = Math.max(0, Math.min(1, alpha));
+  const fg = hexToRgb(fgHex);
+  const bg = hexToRgb(backdropHex);
+  return rgbToHex({
+    r: fg.r * a + bg.r * (1 - a),
+    g: fg.g * a + bg.g * (1 - a),
+    b: fg.b * a + bg.b * (1 - a),
+  });
+}
+
+export function applyBrightnessToHex(hex: string, brightness: number): string {
+  const k = Math.max(0, Math.min(1.5, brightness));
+  const rgb = hexToRgb(hex);
+  return rgbToHex({ r: rgb.r * k, g: rgb.g * k, b: rgb.b * k });
+}
+
+/**
+ * Solves the minimum surface opacity in [minOpacity, maxOpacity] required so that
+ * `fgHex` rendered over `surfaceHex @ alpha` over `backdropHex` reaches `targetRatio`.
+ */
+export function solveMinimumSurfaceOpacity(
+  fgHex: string,
+  surfaceHex: string,
+  backdropHex: string,
+  targetRatio = 4.5,
+  minOpacity = 0.72,
+  maxOpacity = 0.98,
+): number {
+  const baseComp = compositeHexOverBackdrop(surfaceHex, minOpacity, backdropHex);
+  if (contrastRatioHex(fgHex, baseComp) >= targetRatio) {
+    return minOpacity;
+  }
+  const maxComp = compositeHexOverBackdrop(surfaceHex, maxOpacity, backdropHex);
+  if (contrastRatioHex(fgHex, maxComp) < targetRatio) {
+    return maxOpacity;
+  }
+  let lo = minOpacity;
+  let hi = maxOpacity;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    const comp = compositeHexOverBackdrop(surfaceHex, mid, backdropHex);
+    if (contrastRatioHex(fgHex, comp) >= targetRatio) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return Math.min(maxOpacity, Math.ceil(hi * 100) / 100);
+}
+
+export type WcagCheckKind = "normal_text" | "large_text" | "non_text";
+
+export interface ContrastAuditItem {
+  id: string;
+  label: string;
+  kind: WcagCheckKind;
+  threshold: number;
+  ratio: number;
+  pass: boolean;
+  fgHex: string;
+  bgHex: string;
+}
+
+export interface ThemeContrastAuditResult {
+  compositedSurfaceHex: string;
+  effectiveBackdropHex: string;
+  items: ContrastAuditItem[];
+  allPass: boolean;
+  failedCount: number;
+}
+
+/**
+ * Evaluates full WCAG 2.2 AA compliance across Normal Text (4.5:1), Large Text (3.0:1),
+ * and Non-Text UI Controls / Focus Rings (3.0:1, SC 1.4.11) on actual alpha-composited glass surfaces.
+ */
+export function evaluateThemeContrastAudit(
+  tokens: Md3TokenMap,
+  options?: {
+    surfaceOpacity?: number;
+    backdropHex?: string | null;
+    wallpaperBrightness?: number;
+  },
+): ThemeContrastAuditResult {
+  const surface = tokens["--md-sys-color-surface-container-low"] || tokens["--md-sys-color-surface"] || "#f6f6fa";
+  const onSurface = tokens["--md-sys-color-on-surface"] || "#1a1b20";
+  const onSurfaceVariant = tokens["--md-sys-color-on-surface-variant"] || "#44474f";
+  const primary = tokens["--md-sys-color-primary"] || "#4f639a";
+  const onPrimary = tokens["--md-sys-color-on-primary"] || "#ffffff";
+  const primaryC = tokens["--md-sys-color-primary-container"] || "#dbe1ff";
+  const onPrimaryC = tokens["--md-sys-color-on-primary-container"] || "#0d1c47";
+  const secondaryC = tokens["--md-sys-color-secondary-container"] || "#dde2f0";
+  const onSecondaryC = tokens["--md-sys-color-on-secondary-container"] || "#151b2c";
+  const errorC = tokens["--md-sys-color-error-container"] || "#ffdad6";
+  const onErrorC = tokens["--md-sys-color-on-error-container"] || "#410002";
+  const outline = tokens["--md-sys-color-outline"] || "#74777f";
+
+  const opacity = Math.max(0.5, Math.min(1, options?.surfaceOpacity ?? 1));
+  const rawBackdrop = options?.backdropHex;
+  const effectiveBackdropHex = rawBackdrop
+    ? applyBrightnessToHex(rawBackdrop, options?.wallpaperBrightness ?? 1)
+    : surface;
+  const compositedSurfaceHex = rawBackdrop
+    ? compositeHexOverBackdrop(surface, opacity, effectiveBackdropHex)
+    : surface;
+  const compositedPrimaryC = rawBackdrop
+    ? compositeHexOverBackdrop(primaryC, Math.min(0.98, opacity + 0.03), effectiveBackdropHex)
+    : primaryC;
+  const compositedSecondaryC = rawBackdrop
+    ? compositeHexOverBackdrop(secondaryC, Math.min(0.98, opacity + 0.03), effectiveBackdropHex)
+    : secondaryC;
+
+  const check = (
+    id: string,
+    label: string,
+    kind: WcagCheckKind,
+    fgHex: string,
+    bgHex: string,
+  ): ContrastAuditItem => {
+    const threshold = kind === "normal_text" ? 4.5 : 3.0;
+    const ratio = contrastRatioHex(fgHex, bgHex);
+    return {
+      id,
+      label,
+      kind,
+      threshold,
+      ratio,
+      pass: ratio >= threshold,
+      fgHex,
+      bgHex,
+    };
+  };
+
+  const items: ContrastAuditItem[] = [
+    check("body", "正文/合成卡面", "normal_text", onSurface, compositedSurfaceHex),
+    check("variant", "辅助说明文案", "normal_text", onSurfaceVariant, compositedSurfaceHex),
+    check("primary_btn", "主操作按钮", "normal_text", onPrimary, primary),
+    check("primary_container", "主容器文字", "normal_text", onPrimaryC, compositedPrimaryC),
+    check("secondary_container", "次容器文字", "normal_text", onSecondaryC, compositedSecondaryC),
+    check("error_container", "错误提示文字", "normal_text", onErrorC, errorC),
+    check("outline_ui", "控件描边边界", "non_text", outline, compositedSurfaceHex),
+    check("focus_ring", "键盘焦点环", "non_text", primary, compositedSurfaceHex),
+  ];
+
+  const failedCount = items.filter((item) => !item.pass).length;
+  return {
+    compositedSurfaceHex,
+    effectiveBackdropHex,
+    items,
+    allPass: failedCount === 0,
+    failedCount,
+  };
+}

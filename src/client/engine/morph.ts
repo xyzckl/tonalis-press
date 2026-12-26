@@ -239,13 +239,69 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
     });
 
     const isLabShapeCard = tray.classList.contains("tp-lab-shape-card");
-    const activate = () => {
-      rotateSpring.setTarget(16);
-      morphSpring.setTarget(1);
+    let enterLagTimer: number | null = null;
+    let isHovered = false;
+    let isFocused = false;
+    let isPressed = false;
+
+    const clearEnterLag = () => {
+      if (enterLagTimer !== null) {
+        window.clearTimeout(enterLagTimer);
+        enterLagTimer = null;
+      }
     };
-    const deactivate = () => {
-      rotateSpring.setTarget(0);
-      morphSpring.setTarget(0);
+
+    const syncTray = (withEntranceLag: boolean) => {
+      if (isPressed) {
+        clearEnterLag();
+        rotateSpring.setTarget(8);
+        morphSpring.setTarget(0.65);
+      } else if (isHovered || isFocused) {
+        const run = () => {
+          if (!isHovered && !isFocused) return;
+          rotateSpring.setTarget(14);
+          morphSpring.setTarget(1);
+        };
+        if (withEntranceLag) {
+          clearEnterLag();
+          enterLagTimer = window.setTimeout(run, 36);
+        } else {
+          run();
+        }
+      } else {
+        clearEnterLag();
+        rotateSpring.setTarget(0);
+        morphSpring.setTarget(0);
+      }
+    };
+
+    const onEnter = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch") return;
+      isHovered = true;
+      syncTray(true);
+    };
+    const onLeave = () => {
+      isHovered = false;
+      isPressed = false;
+      syncTray(false);
+    };
+    const onDown = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      isPressed = true;
+      syncTray(false);
+    };
+    const onUp = () => {
+      if (!isPressed) return;
+      isPressed = false;
+      syncTray(false);
+    };
+    const onFocusIn = () => {
+      isFocused = true;
+      syncTray(false);
+    };
+    const onFocusOut = () => {
+      isFocused = false;
+      syncTray(false);
     };
     const onLabTap = () => {
       if (!isLabShapeCard) return;
@@ -256,21 +312,28 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
       morphSpring.setTarget(nextTarget);
     };
 
-    cardHost.addEventListener("pointerenter", activate);
-    cardHost.addEventListener("pointerleave", deactivate);
-    cardHost.addEventListener("focusin", activate);
-    cardHost.addEventListener("focusout", deactivate);
+    cardHost.addEventListener("pointerenter", onEnter, { passive: true });
+    cardHost.addEventListener("pointerleave", onLeave, { passive: true });
+    cardHost.addEventListener("pointerdown", onDown, { passive: true });
+    cardHost.addEventListener("pointerup", onUp, { passive: true });
+    cardHost.addEventListener("pointercancel", onUp, { passive: true });
+    cardHost.addEventListener("focusin", onFocusIn);
+    cardHost.addEventListener("focusout", onFocusOut);
     if (isLabShapeCard) {
       cardHost.addEventListener("click", onLabTap);
     }
 
     cleanups.push(() => {
+      clearEnterLag();
       rotateSpring.stop();
       morphSpring.stop();
-      cardHost.removeEventListener("pointerenter", activate);
-      cardHost.removeEventListener("pointerleave", deactivate);
-      cardHost.removeEventListener("focusin", activate);
-      cardHost.removeEventListener("focusout", deactivate);
+      cardHost.removeEventListener("pointerenter", onEnter);
+      cardHost.removeEventListener("pointerleave", onLeave);
+      cardHost.removeEventListener("pointerdown", onDown);
+      cardHost.removeEventListener("pointerup", onUp);
+      cardHost.removeEventListener("pointercancel", onUp);
+      cardHost.removeEventListener("focusin", onFocusIn);
+      cardHost.removeEventListener("focusout", onFocusOut);
       if (isLabShapeCard) {
         cardHost.removeEventListener("click", onLabTap);
       }

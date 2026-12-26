@@ -32,6 +32,8 @@ export function PagesManager({
   taxonomies,
   starterTemplates,
   r2Enabled,
+  siteUrl = "",
+  siteName = "Tonalis Press",
   designPreviewPublic,
   onPreviewVisibilityChange,
   initialEditId,
@@ -43,6 +45,8 @@ export function PagesManager({
   taxonomies: Taxonomy[];
   starterTemplates: StarterTemplate[];
   r2Enabled: boolean;
+  siteUrl?: string;
+  siteName?: string;
   designPreviewPublic: boolean;
   onPreviewVisibilityChange: (isPublic: boolean) => Promise<void>;
   initialEditId: string | null;
@@ -317,15 +321,135 @@ export function PagesManager({
     const iframeWidth =
       previewViewport === "mobile" ? "390px" : previewViewport === "tablet" ? "768px" : "100%";
 
-    const visibleBlocksCount = editing.blocks.filter((b) => b.visible !== false).length;
+    const visibleBlocks = editing.blocks.filter((b) => b.visible !== false);
+    const visibleBlocksCount = visibleBlocks.length;
     const seoTitleLen = (editing.seoTitle || editing.title || "").trim().length;
     const seoDescLen = (editing.seoDescription || editing.excerpt || "").trim().length;
-    const checklist = [
-      { ok: editing.title.trim().length > 0, label: "页面标题" },
-      { ok: isSpecial || /^[a-z0-9][a-z0-9/-]*$/.test(editing.slug.trim()), label: "路径格式" },
-      { ok: visibleBlocksCount > 0, label: `${visibleBlocksCount} 个可见区块` },
-      { ok: seoDescLen >= 20 && seoDescLen <= 160, label: seoDescLen === 0 ? "缺少摘要" : `摘要 ${seoDescLen} 字` },
+    const trimmedSlug = editing.slug.trim();
+    const slugValid = isSpecial || /^[a-z0-9][a-z0-9/-]*$/.test(trimmedSlug);
+    const slugDuplicate =
+      !isSpecial &&
+      slugValid &&
+      pages.some((p) => p.id !== editing.id && p.slug.trim().toLowerCase() === trimmedSlug.toLowerCase());
+
+    // Audit missing image alt text across visible blocks
+    let missingAltCount = 0;
+    const internalLinks = new Set<string>();
+    const collectHref = (href?: string) => {
+      if (!href) return;
+      const trimmed = href.trim();
+      if (trimmed.startsWith("/") && !trimmed.startsWith("//") && trimmed.length > 1) {
+        const clean = trimmed.split(/[?#]/)[0]!.replace(/^\/+|\/+$/g, "");
+        if (clean && !clean.startsWith("admin") && !clean.startsWith("api") && clean !== "design-preview") {
+          internalLinks.add(clean);
+        }
+      }
+    };
+
+    for (const blk of visibleBlocks) {
+      if (blk.type === "hero") {
+        if (blk.avatarUrl?.trim() && !(blk.avatarText?.trim() || blk.title?.trim())) missingAltCount++;
+        blk.actions.forEach((a) => collectHref(a.href));
+      } else if (blk.type === "bento_grid") {
+        blk.items.filter((it) => it.visible !== false).forEach((it) => collectHref(it.href));
+      } else if (blk.type === "gallery") {
+        blk.items
+          .filter((it) => it.visible !== false)
+          .forEach((it) => {
+            if (it.src.trim() && !it.alt.trim()) missingAltCount++;
+          });
+      } else if (blk.type === "split_feature") {
+        if (blk.mediaUrl.trim() && !blk.mediaAlt.trim()) missingAltCount++;
+        collectHref(blk.cta?.href);
+      } else if (blk.type === "release_card") {
+        collectHref(blk.primaryCta?.href);
+        collectHref(blk.secondaryCta?.href);
+      } else if (blk.type === "two_column") {
+        collectHref(blk.left.cta?.href);
+        collectHref(blk.right.cta?.href);
+      } else if (blk.type === "markdown") {
+        const emptyAltMatches = blk.content.match(/!\[\s*\]\([^)]+\)/g);
+        if (emptyAltMatches) missingAltCount += emptyAltMatches.length;
+        const linkRegex = /(?<!!)\[[^\]]+\]\((\/[^)\s]+)\)/g;
+        let m: RegExpExecArray | null;
+        while ((m = linkRegex.exec(blk.content)) !== null) {
+          collectHref(m[1]);
+        }
+      }
+    }
+
+    const unpublishedTargets = Array.from(internalLinks).filter((slug) => {
+      const target = pages.find((p) => p.slug === slug);
+      return Boolean(target && target.status !== "published");
+    });
+
+    const trimmedSiteUrl = siteUrl.trim();
+    const hasProdDomain =
+      trimmedSiteUrl.startsWith("https://") &&
+      !/localhost|127\.0\.0\.1|example\.com/i.test(trimmedSiteUrl);
+
+    type CheckSeverity = "pass" | "warning" | "blocking";
+    const qualityChecks: Array<{ id: string; severity: CheckSeverity; label: string; detail?: string }> = [
+      {
+        id: "title",
+        severity: editing.title.trim().length > 0 ? "pass" : "blocking",
+        label: editing.title.trim().length > 0 ? "页面标题 ✓" : "阻止发布：缺少页面标题",
+      },
+      {
+        id: "slug",
+        severity: slugValid && !slugDuplicate ? "pass" : "blocking",
+        label: slugDuplicate
+          ? "阻止发布：路径与其他页面冲突"
+          : slugValid
+            ? "路径格式 ✓"
+            : "阻止发布：路径仅限小写字母/数字/-",
+      },
+      {
+        id: "blocks",
+        severity: visibleBlocksCount > 0 ? "pass" : "blocking",
+        label: visibleBlocksCount > 0 ? `${visibleBlocksCount} 个可见区块 ✓` : "阻止发布：无可见内容区块",
+      },
+      {
+        id: "seo_desc",
+        severity: seoDescLen >= 20 && seoDescLen <= 155 ? "pass" : "warning",
+        label:
+          seoDescLen === 0
+            ? "提醒：未填写摘要/SEO描述"
+            : seoDescLen > 155
+              ? `提醒：摘要偏长 (${seoDescLen}/155)`
+              : `摘要 ${seoDescLen} 字 ✓`,
+      },
+      {
+        id: "seo_title",
+        severity: seoTitleLen > 0 && seoTitleLen <= 60 ? "pass" : "warning",
+        label: seoTitleLen > 60 ? `提醒：SEO标题偏长 (${seoTitleLen}/60)` : `标题长度 ${seoTitleLen}/60 ✓`,
+      },
+      {
+        id: "alt",
+        severity: missingAltCount === 0 ? "pass" : "warning",
+        label: missingAltCount === 0 ? "图片 Alt 完整 ✓" : `提醒：${missingAltCount} 处图片缺少 Alt 文本`,
+      },
+      {
+        id: "domain",
+        severity: hasProdDomain ? "pass" : "warning",
+        label: hasProdDomain ? "主域名已就绪 ✓" : "提醒：未配置正式 https:// 主域名",
+      },
+      ...(unpublishedTargets.length > 0
+        ? [
+            {
+              id: "unpub_links",
+              severity: "warning" as const,
+              label: `提醒：包含 ${unpublishedTargets.length} 个未发布站内链接 (/${unpublishedTargets.slice(0, 2).join(", /")})`,
+            },
+          ]
+        : []),
     ];
+
+    const blockingIssues = qualityChecks.filter((c) => c.severity === "blocking");
+    const resolvedOgTitle = (editing.seoTitle || editing.title || siteName).trim();
+    const resolvedOgDesc = (editing.seoDescription || editing.excerpt || "点击访问以查看完整页面内容。").trim();
+    const resolvedOgImage = (editing.ogImage || editing.coverUrl || "").trim();
+    const resolvedDomain = hasProdDomain ? trimmedSiteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "") : "未配置主域名";
 
     return (
       <div className="adm-container" style={splitPreview ? { maxWidth: 1480 } : undefined}>
@@ -393,10 +517,15 @@ export function PagesManager({
               <button
                 type="button"
                 className="tp-btn tp-btn--filled tp-btn--sm"
-                disabled={saving}
+                disabled={saving || blockingIssues.length > 0}
+                title={
+                  blockingIssues.length > 0
+                    ? blockingIssues.map((b) => b.label).join("；")
+                    : "发布上线并刷新边缘缓存"
+                }
                 onClick={() => handleSavePage("published")}
               >
-                发布上线
+                {blockingIssues.length > 0 ? `需修复 ${blockingIssues.length} 项再发布` : "发布上线"}
               </button>
             ) : (
               <button
@@ -512,14 +641,20 @@ export function PagesManager({
                 </button>
               </div>
 
-              {/* Pre-publish quality checklist */}
-              <div className="adm-checklist" aria-label="发布前检查清单">
-                {checklist.map((item) => (
+              {/* Pre-publish quality checklist with Blocking vs Warning severity separation (§18, §24) */}
+              <div className="adm-checklist" aria-label="发布前上线质量检查清单">
+                {qualityChecks.map((item) => (
                   <span
-                    key={item.label}
-                    className={`tp-chip ${item.ok ? "tp-chip--surface" : "tp-chip--tertiary"}`}
+                    key={item.id}
+                    className={`tp-chip ${
+                      item.severity === "blocking"
+                        ? "tp-chip--error"
+                        : item.severity === "warning"
+                          ? "tp-chip--tertiary"
+                          : "tp-chip--surface"
+                    }`}
                   >
-                    <MaterialIcon name={item.ok ? "check" : "info"} size={13} />
+                    <MaterialIcon name={item.severity === "pass" ? "check" : "info"} size={13} />
                     <span>{item.label}</span>
                   </span>
                 ))}
@@ -659,6 +794,30 @@ export function PagesManager({
                         }
                       />
                     </label>
+                  </div>
+
+                  {/* Live Social / OG Share Card Preview with Mobile Safe-Zone Crop Guide (§24) */}
+                  <div className="adm-og-preview" aria-label="社交分享卡实时预览">
+                    <div className="adm-row adm-row--between">
+                      <span className="adm-label">社交分享卡（OG 1200×630）预览</span>
+                      <span className="tp-chip tp-chip--surface tp-mono">{resolvedDomain}</span>
+                    </div>
+                    <div className="adm-og-frame">
+                      {resolvedOgImage ? (
+                        <img className="adm-og-bg-img" src={resolvedOgImage} alt="" />
+                      ) : null}
+                      <div className="adm-og-safezone" title="虚线框为移动端信息流裁切安全区">
+                        <span className="tp-mono" style={{ fontSize: "0.7rem", opacity: 0.72 }}>
+                          {resolvedDomain}/{editing.pageType === "home" ? "" : editing.slug} · 移动端安全区
+                        </span>
+                        <strong style={{ fontSize: "0.94rem", lineHeight: 1.3 }}>
+                          {resolvedOgTitle.slice(0, 64)}
+                        </strong>
+                        <span style={{ fontSize: "0.78rem", opacity: 0.85, lineHeight: 1.4 }}>
+                          {resolvedOgDesc.slice(0, 120)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Page Password Protection */}

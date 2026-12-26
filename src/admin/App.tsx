@@ -654,6 +654,8 @@ export function App() {
                 taxonomies={data.taxonomies}
                 starterTemplates={data.starterTemplates}
                 r2Enabled={data.r2Enabled}
+                siteUrl={data.settings.siteUrl}
+                siteName={data.settings.siteName}
                 designPreviewPublic={data.settings.designPreviewPublic}
                 onPreviewVisibilityChange={updatePreviewVisibility}
                 initialEditId={editPageId}
