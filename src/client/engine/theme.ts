@@ -12,13 +12,13 @@ import type { MonetVariant, ThemeConfig } from "../../shared/types";
 import {
   applyBrightnessToHex,
   extractCandidateSeedsFromRgba,
-  generateMd3Tokens,
   interpolateHexColor,
   interpolateRgbTriplet,
   rgbToHex,
   solveMinimumSurfaceOpacity,
   type Md3TokenMap,
 } from "../../shared/monet";
+import { generateExtendedMd3Tokens } from "../../shared/color";
 import { SPRING_PRESETS, SpringAnimator } from "./spring";
 import { triggerHaptic } from "./haptics";
 import { renderIconSvg } from "../../shared/icons";
@@ -96,7 +96,7 @@ function applyAdaptiveContrastGuardFromProfile(
 ): void {
   if (theme.adaptiveContrastGuard === false) return;
   const isDark = getActiveTheme() === "dark";
-  const tokens = tokensOverride ?? generateMd3Tokens(currentSeed, currentVariant, isDark, currentContrast);
+  const tokens = tokensOverride ?? generateExtendedMd3Tokens(currentSeed, currentVariant, isDark, currentContrast);
   const surfaceHex = tokens["--md-sys-color-surface-container-low"] || tokens["--md-sys-color-surface"] || "#f6f6fa";
   const onSurfaceHex = tokens["--md-sys-color-on-surface"] || "#1a1b20";
   const onVariantHex = tokens["--md-sys-color-on-surface-variant"] || "#44474f";
@@ -219,7 +219,7 @@ export function applyMonetTokensSmoothly(
   currentContrast = contrastLevel;
 
   const isDark = getActiveTheme() === "dark";
-  const nextTokens = generateMd3Tokens(seedHex, variant, isDark, contrastLevel);
+  const nextTokens = generateExtendedMd3Tokens(seedHex, variant, isDark, contrastLevel);
   const keys = Object.keys(nextTokens);
 
   if (activeTokenSpring) {
@@ -291,6 +291,13 @@ export function applyMonetTokensSmoothly(
         if (val) document.documentElement.style.setProperty(key, val);
       }
       syncThemeMetaAndToggle(getActiveTheme(), false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("tp:theme-updated", {
+            detail: { seed: currentSeed, variant: currentVariant, contrast: currentContrast, mode: getActiveTheme() },
+          }),
+        );
+      }
     },
   });
 
@@ -299,7 +306,7 @@ export function applyMonetTokensSmoothly(
 
 function transitionToThemeMode(next: "light" | "dark", animateIcon: boolean): void {
   // Capture LIVE computed tokens BEFORE flipping data-theme so Effects Spring smoothly crossfades!
-  const sampleKeys = Object.keys(generateMd3Tokens(currentSeed, currentVariant, next === "dark", currentContrast));
+  const sampleKeys = Object.keys(generateExtendedMd3Tokens(currentSeed, currentVariant, next === "dark", currentContrast));
   const beforeTokens = readCurrentTokens(sampleKeys);
 
   // Pin inline styles to beforeTokens so setting data-theme never causes a 1-frame snap

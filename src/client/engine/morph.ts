@@ -1,10 +1,11 @@
 /**
  * Tonalis Press — Expressive Polygon Rotation & Continuous Shape Morphing
  * - Android 16 Expressive Loading Indicator:
- *   Bounded spring pulses + slow ambient drift + rhythmic shape morph + elastic breath.
- * - Hero Avatar / Logo calm rotation + interruptible hover morph + tap-to-cycle on touch devices.
- * - Bento Icon Tray & Release Badge restrained hover rotation + neighbor polygon morph + gentle scale pop.
- * - Topbar Brand Polygon subtle hover twist + morph
+ *   Viewport-gated, reduced-motion-safe pulsed rotation + bounded ambient drift + rhythmic shape morph
+ * - Hero Avatar / Logo:
+ *   Viewport-gated calm rotation (<= 45 deg/s), modulo-360 bounded angles, capped tap impulses
+ * - Bento Icon Tray & Release Badge:
+ *   Discrete event-driven hover/focus/press morph coordination with zero background loop subscriptions
  */
 import type { ExpressiveShape } from "../../shared/types";
 import {
@@ -14,33 +15,44 @@ import {
   interpolateShapePoints,
   pointsToSvgPath,
 } from "../../shared/shapes";
-import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "./spring";
+import { SPRING_PRESETS, SpringAnimator, globalScheduler, wrapAngleDeg } from "./spring";
+import { observeViewportLoop } from "./lifecycle";
 import { triggerHaptic } from "./haptics";
 
 const LOADER_SEQUENCE = SYMMETRIC_LOADER_SEQUENCE;
+const LOADER_DRIFT_DEG_PER_SEC = 28;
+const LOADER_PULSE_STEP_DEG = 64;
+const MIN_MORPH_INTERVAL_SEC = 0.9;
+const MAX_BREATH_IMPULSE = 0.45;
+
+const HERO_IDLE_SPEED_DEG_PER_SEC = 6.5;
+const HERO_HOVER_SPEED_DEG_PER_SEC = 14;
+const HERO_MAX_SPEED_DEG_PER_SEC = 40;
+const HERO_TAP_SCALE_IMPULSE = 1.1;
+const MIN_HERO_TAP_INTERVAL_MS = 220;
 
 export function mountExpressiveLoaders(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
   const loaders = root.querySelectorAll<HTMLElement>("[data-expressive-loader]");
 
-  loaders.forEach((loaderEl) => {
+  loaders.forEach((loaderEl, idx) => {
     const svg = loaderEl.querySelector<SVGSVGElement>(".tp-loader-svg");
     const pathEl = loaderEl.querySelector<SVGPathElement>(".tp-loader-path");
     if (!svg || !pathEl) return;
 
-    let shapeIdx = 0;
-    let baseDriftDeg = 0;
-    let pulseStepTarget = 0;
-    let elapsedSinceSwitch = 0;
-    let fromPoints = getShapePoints(LOADER_SEQUENCE[0]!);
-    let toPoints = getShapePoints(LOADER_SEQUENCE[1]!);
-
     const preloaderHost = loaderEl.closest<HTMLElement>(".tp-page-preloader");
     if (preloaderHost) {
       preloaderHost.dataset.jsMorph = "true";
+      if (preloaderHost.dataset.state === "hidden") return;
     }
 
-    // Expressive Spatial Spring for shape morphing (gentle bounded overshoot, zero kink!)
+    let shapeIdx = 0;
+    let baseDriftDeg = 0;
+    let elapsedSinceSwitch = 0;
+    let unsubFrame: (() => void) | null = null;
+    let fromPoints = getShapePoints(LOADER_SEQUENCE[0]!);
+    let toPoints = getShapePoints(LOADER_SEQUENCE[1]!);
+
     const morphSpring = new SpringAnimator({
       initial: 0,
       config: { stiffness: 420, dampingRatio: 0.66, restDelta: 0.001, restSpeed: 0.01 },
@@ -51,63 +63,116 @@ export function mountExpressiveLoaders(root: ParentNode = document): Array<() =>
       },
     });
 
-    // Signature Android 16 pulsed rotational impulse matching Admin ExpressiveLoadingSpinner
     const pulseRotSpring = new SpringAnimator({
       initial: 0,
       config: { stiffness: 340, dampingRatio: 0.78, restDelta: 0.05, restSpeed: 0.1 },
     });
 
-    // Subtle organic breathing scale pulse synchronized with morph
     const breathSpring = new SpringAnimator({
       initial: 1,
       config: SPRING_PRESETS.spatialFast,
     });
 
-    const unsub = globalScheduler.subscribe((dt) => {
-      if (globalScheduler.isReducedMotion()) {
-        return;
+    const stopAll = () => {
+      if (unsubFrame) {
+        unsubFrame();
+        unsubFrame = null;
       }
-      if (preloaderHost && preloaderHost.dataset.state === "hidden") {
-        unsub();
-        morphSpring.stop();
-        pulseRotSpring.stop();
-        breathSpring.stop();
-        return;
-      }
-      baseDriftDeg = (baseDriftDeg + dt * 30) % 360;
-      const totalAngle = (baseDriftDeg + pulseRotSpring.position) % 360;
-      const scale = breathSpring.position;
-      svg.style.transform = `rotate(${totalAngle.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-
-      elapsedSinceSwitch += dt;
-      if (elapsedSinceSwitch >= 0.9) {
-        elapsedSinceSwitch -= 0.9;
-        const currentBlended = interpolateShapePoints(
-          fromPoints,
-          toPoints,
-          Math.max(0, Math.min(1, morphSpring.position)),
-        );
-        shapeIdx = (shapeIdx + 1) % LOADER_SEQUENCE.length;
-        fromPoints = currentBlended;
-        toPoints = getShapePoints(LOADER_SEQUENCE[shapeIdx]!);
-
-        morphSpring.position = 0;
-        morphSpring.velocity = 0.6;
-        morphSpring.setTarget(1);
-
-        pulseStepTarget += 68;
-        pulseRotSpring.setTarget(pulseStepTarget);
-
-        // Quick joyful elastic breath pop
-        breathSpring.setTarget(1, 0.55);
-      }
-    });
-
-    cleanups.push(() => {
-      unsub();
       morphSpring.stop();
       pulseRotSpring.stop();
       breathSpring.stop();
+      elapsedSinceSwitch = 0;
+    };
+
+    const renderStaticShape = () => {
+      stopAll();
+      shapeIdx = 0;
+      baseDriftDeg = 0;
+      fromPoints = getShapePoints(LOADER_SEQUENCE[0]!);
+      toPoints = getShapePoints(LOADER_SEQUENCE[1]!);
+      morphSpring.setImmediate(0);
+      pulseRotSpring.setImmediate(0);
+      breathSpring.setImmediate(1);
+      pathEl.setAttribute("d", pointsToSvgPath(fromPoints, 1));
+      svg.style.transform = "";
+    };
+
+    const triggerMorphStep = () => {
+      const currentBlended = interpolateShapePoints(
+        fromPoints,
+        toPoints,
+        Math.max(0, Math.min(1, morphSpring.position)),
+      );
+      shapeIdx = (shapeIdx + 1) % LOADER_SEQUENCE.length;
+      fromPoints = currentBlended;
+      toPoints = getShapePoints(LOADER_SEQUENCE[shapeIdx]!);
+
+      morphSpring.position = 0;
+      morphSpring.velocity = 0.5;
+      morphSpring.setTarget(1);
+
+      // Re-anchor pulse angle modulo 360 so position/target never grow unboundedly over hours
+      const wrappedPulsePos = wrapAngleDeg(pulseRotSpring.position);
+      pulseRotSpring.position = wrappedPulsePos;
+      pulseRotSpring.target = wrappedPulsePos;
+      pulseRotSpring.setTarget(wrappedPulsePos + LOADER_PULSE_STEP_DEG);
+
+      breathSpring.velocity = 0;
+      breathSpring.setTarget(1, MAX_BREATH_IMPULSE);
+    };
+
+    const tick = (dt: number) => {
+      if (preloaderHost && preloaderHost.dataset.state === "hidden") {
+        loopController.destroy();
+        return;
+      }
+
+      baseDriftDeg = wrapAngleDeg(baseDriftDeg + dt * LOADER_DRIFT_DEG_PER_SEC);
+      const totalAngle = wrapAngleDeg(baseDriftDeg + pulseRotSpring.position);
+      const scale = Math.max(0.88, Math.min(1.12, breathSpring.position));
+      svg.style.transform = `rotate(${totalAngle.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+
+      elapsedSinceSwitch += dt;
+      if (elapsedSinceSwitch >= MIN_MORPH_INTERVAL_SEC) {
+        elapsedSinceSwitch = 0;
+        triggerMorphStep();
+      }
+    };
+
+    const loopController = observeViewportLoop(
+      loaderEl,
+      {
+        onStart: () => {
+          if (preloaderHost && preloaderHost.dataset.state === "hidden") {
+            loopController.destroy();
+            return;
+          }
+          if (unsubFrame || globalScheduler.isReducedMotion()) return;
+          elapsedSinceSwitch = 0;
+          unsubFrame = globalScheduler.subscribe(tick);
+        },
+        onPause: () => {
+          stopAll();
+        },
+        onReducedMotion: () => {
+          renderStaticShape();
+        },
+        onReplay: () => {
+          renderStaticShape();
+          if (!globalScheduler.isReducedMotion()) {
+            triggerMorphStep();
+          }
+        },
+      },
+      {
+        id: `tp-loader-${idx}-${loaderEl.id || "auto"}`,
+        registerManaged: !preloaderHost,
+      },
+    );
+
+    cleanups.push(() => {
+      loopController.destroy();
+      stopAll();
     });
   });
 
@@ -118,7 +183,7 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
   const cleanups: Array<() => void> = [];
   const hosts = root.querySelectorAll<HTMLElement>("[data-hero-polygon-host]");
 
-  hosts.forEach((host) => {
+  hosts.forEach((host, idx) => {
     const svg = host.querySelector<SVGSVGElement>(".tp-poly-svg");
     const pathEl = host.querySelector<SVGPathElement>(".tp-poly-path");
     if (!svg || !pathEl) return;
@@ -132,8 +197,12 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
     let toPoints = getShapePoints(getNeighborShape(heroCycle[baseIdx]!));
 
     let angleDeg = 0;
+    let isHovered = false;
+    let lastTapMs = 0;
+    let unsubFrame: (() => void) | null = null;
+
     const speedSpring = new SpringAnimator({
-      initial: 6.5, // ultra-calm ambient rotation (deg/sec)
+      initial: HERO_IDLE_SPEED_DEG_PER_SEC,
       config: SPRING_PRESETS.spatialSlow,
     });
 
@@ -146,29 +215,112 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
       initial: 0,
       config: { stiffness: 360, dampingRatio: 0.64, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(fromPoints, toPoints, Math.max(-0.08, Math.min(1.08, t)));
+        const blended = interpolateShapePoints(
+          fromPoints,
+          toPoints,
+          Math.max(-0.08, Math.min(1.08, t)),
+        );
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
 
-    const unsub = globalScheduler.subscribe((dt) => {
-      if (globalScheduler.isReducedMotion()) return;
-      angleDeg = (angleDeg + speedSpring.position * dt) % 360;
-      svg.style.transform = `rotate(${angleDeg.toFixed(2)}deg) scale(${scaleSpring.position.toFixed(4)})`;
-    });
+    const stopAll = () => {
+      if (unsubFrame) {
+        unsubFrame();
+        unsubFrame = null;
+      }
+      speedSpring.stop();
+      scaleSpring.stop();
+      morphSpring.stop();
+    };
+
+    const renderStatic = () => {
+      stopAll();
+      angleDeg = 0;
+      const pts = getShapePoints(heroCycle[baseIdx]!);
+      fromPoints = pts;
+      toPoints = getShapePoints(getNeighborShape(heroCycle[baseIdx]!));
+      speedSpring.setImmediate(HERO_IDLE_SPEED_DEG_PER_SEC);
+      scaleSpring.setImmediate(1);
+      morphSpring.setImmediate(0);
+      pathEl.setAttribute("d", pointsToSvgPath(pts, 1));
+      svg.style.transform = "";
+    };
+
+    const tick = (dt: number) => {
+      const clampedSpeed = Math.max(
+        -HERO_MAX_SPEED_DEG_PER_SEC,
+        Math.min(HERO_MAX_SPEED_DEG_PER_SEC, speedSpring.position),
+      );
+      angleDeg = wrapAngleDeg(angleDeg + clampedSpeed * dt);
+      const boundedScale = Math.max(0.9, Math.min(1.16, scaleSpring.position));
+      svg.style.transform = `rotate(${angleDeg.toFixed(2)}deg) scale(${boundedScale.toFixed(4)})`;
+    };
+
+    const loopController = observeViewportLoop(
+      host,
+      {
+        onStart: () => {
+          if (unsubFrame || globalScheduler.isReducedMotion()) return;
+          speedSpring.setTarget(
+            isHovered ? HERO_HOVER_SPEED_DEG_PER_SEC : HERO_IDLE_SPEED_DEG_PER_SEC,
+          );
+          unsubFrame = globalScheduler.subscribe(tick);
+        },
+        onPause: () => {
+          stopAll();
+        },
+        onReducedMotion: () => {
+          renderStatic();
+        },
+        onReplay: () => {
+          angleDeg = 0;
+          speedSpring.setImmediate(HERO_IDLE_SPEED_DEG_PER_SEC);
+          scaleSpring.setImmediate(1);
+          const nextIdx = (baseIdx + 1) % heroCycle.length;
+          baseIdx = nextIdx;
+          const nextPts = getShapePoints(heroCycle[baseIdx]!);
+          if (globalScheduler.isReducedMotion()) {
+            fromPoints = nextPts;
+            toPoints = getShapePoints(getNeighborShape(heroCycle[baseIdx]!));
+            pathEl.setAttribute("d", pointsToSvgPath(nextPts, 1));
+            svg.style.transform = "";
+          } else {
+            toPoints = nextPts;
+            morphSpring.position = 0;
+            morphSpring.velocity = 0;
+            morphSpring.setTarget(1);
+            scaleSpring.setTarget(1.03, 0.8);
+          }
+        },
+      },
+      {
+        id: `tp-hero-poly-${idx}-${host.id || "auto"}`,
+        registerManaged: true,
+      },
+    );
 
     const onEnter = () => {
-      speedSpring.setTarget(14);
+      isHovered = true;
+      if (!loopController.isActive() || globalScheduler.isReducedMotion()) return;
+      speedSpring.setTarget(HERO_HOVER_SPEED_DEG_PER_SEC);
       scaleSpring.setTarget(1.075);
       morphSpring.setTarget(1);
     };
+
     const onLeave = () => {
-      speedSpring.setTarget(6.5);
+      isHovered = false;
+      if (!loopController.isActive() || globalScheduler.isReducedMotion()) return;
+      speedSpring.setTarget(HERO_IDLE_SPEED_DEG_PER_SEC);
       scaleSpring.setTarget(1);
       morphSpring.setTarget(0);
     };
-    // Playful tap-to-cycle strictly through 4-fold symmetric shapes (zero lopsided wobble!)
+
     const onClick = () => {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - lastTapMs < MIN_HERO_TAP_INTERVAL_MS) return;
+      lastTapMs = now;
+
       triggerHaptic("tap");
       const snapshot = interpolateShapePoints(
         fromPoints,
@@ -176,12 +328,26 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
         Math.max(0, Math.min(1, morphSpring.position)),
       );
       baseIdx = (baseIdx + 1) % heroCycle.length;
+      const nextPts = getShapePoints(heroCycle[baseIdx]!);
+
+      if (globalScheduler.isReducedMotion() || !loopController.isActive()) {
+        fromPoints = nextPts;
+        toPoints = getShapePoints(getNeighborShape(heroCycle[baseIdx]!));
+        morphSpring.setImmediate(0);
+        pathEl.setAttribute("d", pointsToSvgPath(nextPts, 1));
+        return;
+      }
+
       fromPoints = snapshot;
-      toPoints = getShapePoints(heroCycle[baseIdx]!);
+      toPoints = nextPts;
       morphSpring.position = 0;
+      morphSpring.velocity = 0;
       morphSpring.setTarget(1);
-      speedSpring.setTarget(9);
-      scaleSpring.setTarget(1.04, 1.4);
+      speedSpring.setTarget(
+        isHovered ? HERO_HOVER_SPEED_DEG_PER_SEC : HERO_IDLE_SPEED_DEG_PER_SEC,
+      );
+      scaleSpring.velocity = Math.max(-2, Math.min(2, scaleSpring.velocity));
+      scaleSpring.setTarget(1.04, HERO_TAP_SCALE_IMPULSE);
     };
 
     host.style.cursor = "pointer";
@@ -190,10 +356,8 @@ export function mountHeroPolygons(root: ParentNode = document): Array<() => void
     host.addEventListener("click", onClick);
 
     cleanups.push(() => {
-      unsub();
-      speedSpring.stop();
-      scaleSpring.stop();
-      morphSpring.stop();
+      loopController.destroy();
+      stopAll();
       host.removeEventListener("pointerenter", onEnter);
       host.removeEventListener("pointerleave", onLeave);
       host.removeEventListener("click", onClick);
@@ -224,8 +388,9 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
       initial: 0,
       config: { stiffness: 320, dampingRatio: 0.58, restDelta: 0.01, restSpeed: 0.05 },
       onUpdate: (deg) => {
-        const scale = 1 + Math.min(0.14, Math.abs(deg) * 0.0062);
-        svg.style.transform = `rotate(${deg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+        const clampedDeg = Math.max(-45, Math.min(45, deg));
+        const scale = 1 + Math.min(0.14, Math.abs(clampedDeg) * 0.0062);
+        svg.style.transform = `rotate(${clampedDeg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
       },
     });
 
@@ -233,7 +398,11 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
       initial: 0,
       config: { stiffness: 340, dampingRatio: 0.64, restDelta: 0.001, restSpeed: 0.01 },
       onUpdate: (t) => {
-        const blended = interpolateShapePoints(basePoints, targetPoints, Math.max(-0.08, Math.min(1.08, t)));
+        const blended = interpolateShapePoints(
+          basePoints,
+          targetPoints,
+          Math.max(-0.08, Math.min(1.08, t)),
+        );
         pathEl.setAttribute("d", pointsToSvgPath(blended, 1));
       },
     });
@@ -243,6 +412,7 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
     let isHovered = false;
     let isFocused = false;
     let isPressed = false;
+    let lastLabTapMs = 0;
 
     const clearEnterLag = () => {
       if (enterLagTimer !== null) {
@@ -305,10 +475,13 @@ export function mountIconTrays(root: ParentNode = document): Array<() => void> {
     };
     const onLabTap = () => {
       if (!isLabShapeCard) return;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - lastLabTapMs < 180) return;
+      lastLabTapMs = now;
       triggerHaptic("tap");
-      // Joyful continuous elastic spin & morph toggle on tap (works smoothly on mobile & desktop!)
       const nextTarget = morphSpring.target > 0.5 ? 0 : 1;
-      rotateSpring.setTarget(nextTarget > 0.5 ? 20 : 0, 420);
+      rotateSpring.velocity = Math.max(-180, Math.min(180, rotateSpring.velocity));
+      rotateSpring.setTarget(nextTarget > 0.5 ? 20 : 0, 260);
       morphSpring.setTarget(nextTarget);
     };
 

@@ -14,13 +14,19 @@ import {
   MONET_VARIANTS,
   evaluateThemeContrastAudit,
   extractCandidateSeedsFromRgba,
-  generateMd3Tokens,
 } from "../../shared/monet";
+import { generateExtendedMd3Tokens } from "../../shared/color";
 import { applyMonetTokensSmoothly } from "../../client/engine/theme";
 import { globalScheduler } from "../../client/engine/spring";
 import { configureHaptics } from "../../client/engine/haptics";
 import { adminApi } from "../api";
 import { Md3Switch } from "./Md3Controls";
+import {
+  ColorRoleInspector,
+  ContrastAuditMatrix,
+  HorizontalStateMatrix,
+  MaterialPreviewGrid,
+} from "./visual";
 
 type PreviewUiState = "default" | "hover" | "focus" | "pressed" | "selected" | "disabled" | "error" | "success";
 type BackdropSimMode = "solid" | "light_wp" | "dark_wp" | "vivid_wp";
@@ -82,6 +88,7 @@ export function VisualStudio({
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [previewState, setPreviewState] = useState<PreviewUiState>("default");
+  const [inspectDark, setInspectDark] = useState(false);
   const [backdropMode, setBackdropMode] = useState<BackdropSimMode>(() =>
     settings.theme.wallpaperMode === "solid" ? "solid" : "light_wp",
   );
@@ -96,7 +103,7 @@ export function VisualStudio({
     const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
     const effectiveSurfaceOp = Math.min(0.97, (Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9) + 0.03);
     return ([false, true] as const).map((isDark) => {
-      const t = generateMd3Tokens(safeSeed, theme.variant, isDark, theme.contrastLevel);
+      const t = generateExtendedMd3Tokens(safeSeed, theme.variant, isDark, theme.contrastLevel);
       const wpBrightness = isDark ? Math.max(0.22, baseBrightness - 0.14) : baseBrightness;
       const audit = evaluateThemeContrastAudit(t, {
         surfaceOpacity: effectiveSurfaceOp,
@@ -105,41 +112,42 @@ export function VisualStudio({
       });
       return {
         isDark,
-        label: isDark ? "深色模式 · 真实合成预览" : "浅色模式 · 真实合成预览",
+        label: isDark ? "深色模式预览" : "浅色模式预览",
+        wpBrightness,
         tokens: t,
         audit,
         tones: [
           {
             id: "surface",
-            label: "Surface 常规",
+            label: "常规表面",
             bg: audit.compositedSurfaceHex,
             fg: t["--md-sys-color-on-surface"]!,
             muted: t["--md-sys-color-on-surface-variant"]!,
           },
           {
             id: "primary",
-            label: "Primary 重点",
+            label: "重点主色",
             bg: t["--md-sys-color-primary-container"]!,
             fg: t["--md-sys-color-on-primary-container"]!,
             muted: t["--md-sys-color-on-primary-container"]!,
           },
           {
             id: "secondary",
-            label: "Secondary 次级",
+            label: "柔和次色",
             bg: t["--md-sys-color-secondary-container"]!,
             fg: t["--md-sys-color-on-secondary-container"]!,
             muted: t["--md-sys-color-on-secondary-container"]!,
           },
           {
             id: "tertiary",
-            label: "Tertiary 点睛",
+            label: "点睛强调",
             bg: t["--md-sys-color-tertiary-container"]!,
             fg: t["--md-sys-color-on-tertiary-container"]!,
             muted: t["--md-sys-color-on-tertiary-container"]!,
           },
           {
             id: "error",
-            label: "Error 警示",
+            label: "警示提醒",
             bg: t["--md-sys-color-error-container"]!,
             fg: t["--md-sys-color-on-error-container"]!,
             muted: t["--md-sys-color-on-error-container"]!,
@@ -148,6 +156,8 @@ export function VisualStudio({
       };
     });
   }, [theme.seedColor, theme.variant, theme.contrastLevel, theme.surfaceOpacity, theme.wallpaperDim, activeBackdrop]);
+
+  const activeInspectMode = inspectDark ? previewModes[1]! : previewModes[0]!;
 
   useEffect(() => {
     setTheme({ ...settings.theme });
@@ -215,7 +225,7 @@ export function VisualStudio({
       );
       const best = candidates[0] || theme.seedColor;
       patchTheme({ candidateSeeds: candidates, seedColor: best });
-      onToast(`已通过官方 Monet 算法提取 ${candidates.length} 个候选种子色`);
+      onToast(`已从壁纸自动提取 ${candidates.length} 个候选主题色`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : "壁纸取色失败");
     } finally {
@@ -228,7 +238,7 @@ export function VisualStudio({
     try {
       const res = await adminApi.saveSettings({ theme });
       onSaved(res.settings);
-      onToast("视觉、Monet 取色、帧率与触觉配置已全局生效");
+      onToast("外观配色、动效帧率与触觉设置已全局生效");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -239,30 +249,31 @@ export function VisualStudio({
   return (
     <div className="adm-container">
       <div className="adm-topbar adm-topbar--sticky">
-        <h1 className="adm-topbar-title">视觉、Monet 取色与引擎控制</h1>
+        <h1 className="adm-topbar-title">外观、动态取色与动效控制</h1>
         <button
           type="button"
           className="tp-btn tp-btn--filled tp-btn--sm"
           disabled={saving}
           onClick={handleSave}
         >
-          {saving ? "保存中..." : "保存视觉配置"}
+          {saving ? "保存中..." : "保存外观设置"}
         </button>
       </div>
 
       {/* Sectioned Quick Navigation (P1 #15) */}
-      <nav className="adm-section-nav" aria-label="视觉配置分组导航">
+      <nav className="adm-section-nav" aria-label="外观设置分组导航">
         <a className="adm-icon-chip-btn" href="#vs-monet">1. 壁纸与取色</a>
-        <a className="adm-icon-chip-btn" href="#vs-preview">2. 组件与对比度预览</a>
-        <a className="adm-icon-chip-btn" href="#vs-surface">3. 材质与透明</a>
-        <a className="adm-icon-chip-btn" href="#vs-motion">4. 帧率与触觉</a>
-        <a className="adm-icon-chip-btn" href="#vs-type">5. 排版与预设</a>
+        <a className="adm-icon-chip-btn" href="#vs-preview">2. 清晰度与状态矩阵</a>
+        <a className="adm-icon-chip-btn" href="#vs-materials">3. 材质与色板</a>
+        <a className="adm-icon-chip-btn" href="#vs-surface">4. 透明与暗化</a>
+        <a className="adm-icon-chip-btn" href="#vs-motion">5. 动效与触感</a>
+        <a className="adm-icon-chip-btn" href="#vs-type">6. 排版与预设</a>
       </nav>
 
       {/* Monet Wallpaper & Candidate Seeds */}
       <div id="vs-monet" className="adm-card">
-        <strong>1. 壁纸来源与官方 Monet 连续动态取色</strong>
-        <p className="tp-card-desc">影响全站浅色与深色配色的主色、容器表面与动态壁纸氛围。</p>
+        <strong>1. 壁纸来源与自动取色</strong>
+        <p className="tp-card-desc">决定全站浅色与深色模式的主色基调、卡片质感与动态壁纸氛围。</p>
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
             <span className="adm-label">壁纸模式</span>
@@ -277,13 +288,13 @@ export function VisualStudio({
                 });
               }}
             >
-              <option value="solid">纯色 Monet 氛围画布</option>
-              <option value="static_url">静态壁纸 URL</option>
-              <option value="random_api">动态随机壁纸接口 URL</option>
+              <option value="solid">纯色柔和氛围背景</option>
+              <option value="static_url">固定壁纸图片地址</option>
+              <option value="random_api">随机壁纸接口地址</option>
             </select>
           </label>
           <label className="adm-field">
-            <span className="adm-label">官方 Monet 衍生算法</span>
+            <span className="adm-label">整体配色风格</span>
             <select
               className="adm-select"
               value={theme.variant}
@@ -301,7 +312,7 @@ export function VisualStudio({
         {theme.wallpaperMode !== "solid" ? (
           <label className="adm-field">
             <span className="adm-label">
-              {theme.wallpaperMode === "random_api" ? "随机壁纸接口 URL" : "固定壁纸图片 URL"}
+              {theme.wallpaperMode === "random_api" ? "随机壁纸接口地址" : "固定壁纸图片地址"}
             </span>
             <div className="adm-row">
               <input
@@ -327,7 +338,7 @@ export function VisualStudio({
                   disabled={extracting}
                   onClick={extractSeedsFromWallpaper}
                 >
-                  {extracting ? "QuantizerCelebi 提取中..." : "从固定壁纸提取 4 个候选色"}
+                  {extracting ? "正在分析壁纸主色..." : "从壁纸提取 4 个候选色"}
                 </button>
               ) : null}
             </div>
@@ -337,7 +348,7 @@ export function VisualStudio({
         {theme.wallpaperMode === "random_api" ? (
           <>
             <label className="adm-field">
-              <span className="adm-label">随机壁纸缓存策略</span>
+              <span className="adm-label">随机壁纸刷新策略</span>
               <select
                 className="adm-select"
                 value={theme.randomWallpaperPersistence ?? "session"}
@@ -347,12 +358,12 @@ export function VisualStudio({
                   })
                 }
               >
-                <option value="session">单次会话保持一致</option>
-                <option value="per_load">每次打开或刷新更换</option>
+                <option value="session">同一次访问保持同一张壁纸</option>
+                <option value="per_load">每次刷新页面重新获取壁纸</option>
               </select>
             </label>
             <div className="adm-notice">
-              随机壁纸模式下，访客浏览器通过同源 <code>/api/wallpaper</code> 加载壁纸并实时运行 Google Monet 提取主色；下方种子色作为首屏 SSR 与网络异常时的兜底色。
+              随机壁纸模式下，浏览器会自动为当前展示的壁纸提取主题色并柔和过渡；下方选择的主题基础颜色将用于首屏加载与网络异常时的兜底配色。
             </div>
           </>
         ) : null}
@@ -360,22 +371,22 @@ export function VisualStudio({
         <Md3Switch
           checked={theme.dynamicExtractEnabled}
           onChange={(v) => patchTheme({ dynamicExtractEnabled: v })}
-          label={theme.wallpaperMode === "random_api" ? "启用访客端随机壁纸自动取色" : "启用前台壁纸实时取色"}
-          description="开启后，访客浏览器在壁纸加载完毕时自动运行 QuantizerCelebi + Score.score 平滑过渡配色；首屏始终带 SSR 兜底色防闪烁。"
+          label={theme.wallpaperMode === "random_api" ? "启用访客端壁纸自动取色" : "启用前台壁纸实时取色"}
+          description="开启后，访客端会在壁纸加载完成时自动分析画面主色并平滑切换整站配色，同时保留首屏默认底色避免画面闪烁。"
         />
 
         <Md3Switch
           checked={theme.adaptiveContrastGuard !== false}
           onChange={(v) => patchTheme({ adaptiveContrastGuard: v })}
-          label="启用壁纸自适应对比度保护"
-          description="自动分析壁纸平均亮度，当壁纸过亮或过暗时平滑收紧卡片透明度与明度，保障文字可读性。"
+          label="启用壁纸自适应清晰度保护"
+          description="自动分析壁纸整体明暗，当壁纸过亮或过暗时平滑收紧卡片透明度与明度，保障文字清晰易读。"
         />
 
         <div className="adm-field">
           <span className="adm-label">
             {theme.wallpaperMode === "random_api"
-              ? "首屏 SSR 兜底种子色"
-              : "候选种子色与手动选色"}
+              ? "默认兜底主题基础颜色"
+              : "候选主题色与自定义基础颜色"}
           </span>
           <div className="adm-swatch-row">
             {theme.candidateSeeds.map((hex) => (
@@ -695,37 +706,95 @@ export function VisualStudio({
           })}
         </div>
 
-        {/* 5-Tone Container Role Mapping Strip (§28) */}
+        {/* 5-Tone Container Role Mapping Strip */}
         <div className="adm-field">
-          <span className="adm-label">5 类容器语义色调映射（Surface / Primary / Secondary / Tertiary / Error）</span>
-          <div className="adm-tone-matrix-grid">
-            {previewModes[0]?.tones.map((tone) => (
-              <div
-                key={tone.id}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: 14,
-                  backgroundColor: tone.bg,
-                  color: tone.fg,
-                  border: "1px solid var(--tp-border-subtle)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 3,
-                }}
+          <div className="adm-row adm-row--between">
+            <span className="adm-label">20 项文字与控件清晰度细查 · 横向状态对照</span>
+            <div className="adm-row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                aria-pressed={!inspectDark}
+                style={
+                  !inspectDark
+                    ? {
+                        backgroundColor: "var(--md-sys-color-primary-container)",
+                        color: "var(--md-sys-color-on-primary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => setInspectDark(false)}
               >
-                <strong style={{ fontSize: "0.82rem" }}>{tone.label}</strong>
-                <span style={{ fontSize: "0.74rem", color: tone.muted, opacity: 0.92 }}>
-                  容器前景 / 辅文配对预览
-                </span>
-              </div>
-            ))}
+                检查浅色模式
+              </button>
+              <button
+                type="button"
+                className="adm-icon-chip-btn"
+                aria-pressed={inspectDark}
+                style={
+                  inspectDark
+                    ? {
+                        backgroundColor: "var(--md-sys-color-primary-container)",
+                        color: "var(--md-sys-color-on-primary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => setInspectDark(true)}
+              >
+                检查深色模式
+              </button>
+            </div>
           </div>
+          <ContrastAuditMatrix
+            tokens={activeInspectMode.tokens}
+            theme={theme}
+            isDark={inspectDark}
+            backdropHex={activeBackdrop.hex}
+            backdropLabel={activeBackdrop.label}
+            wallpaperBrightness={activeInspectMode.wpBrightness}
+            onApplyFix={(patch) => {
+              patchTheme(patch);
+              onToast("已应用推荐的清晰度调整参数，点击右上角保存后持久生效");
+            }}
+          />
         </div>
+
+        <HorizontalStateMatrix
+          tokens={activeInspectMode.tokens}
+          surfaceOpacity={theme.surfaceOpacity}
+          backdropHex={activeBackdrop.hex}
+          wallpaperBrightness={activeInspectMode.wpBrightness}
+          modeLabel={inspectDark ? "深色模式" : "浅色模式"}
+        />
+      </div>
+
+      {/* 5 Material Presets & Full Color Role Inspector */}
+      <div id="vs-materials" className="adm-card">
+        <strong>3. 5 种卡片材质效果与完整主题色板</strong>
+        <p className="tp-card-desc">
+          预览实底、柔和底色、浮起卡片、磨砂玻璃与重点强调五种材质，并可点选复制任意色值用于配图设计。
+        </p>
+        <MaterialPreviewGrid
+          tokens={activeInspectMode.tokens}
+          surfaceOpacity={theme.surfaceOpacity}
+          glassBlurPx={theme.glassBlurPx ?? 18}
+          backdropHex={activeBackdrop.hex}
+          backdropCss={activeBackdrop.cssBg}
+          backdropLabel={activeBackdrop.label}
+          wallpaperBrightness={activeInspectMode.wpBrightness}
+        />
+        <ColorRoleInspector
+          tokens={activeInspectMode.tokens}
+          isDark={inspectDark}
+          onCopyColor={(hex, roleName) => onToast(`已复制「${roleName}」色值 ${hex}`)}
+        />
       </div>
 
       {/* Atmosphere Sliders */}
       <div id="vs-surface" className="adm-card">
-        <strong>3. 表面氛围与对比度调校</strong>
+        <strong>4. 表面透明度与壁纸氛围调校</strong>
         <p className="tp-card-desc">影响全站卡片不透明度、单层毛玻璃模糊度与壁纸暗化层级。</p>
         <label className="adm-field">
           <span className="adm-label">对比度档位：{theme.contrastLevel.toFixed(2)}</span>
@@ -803,9 +872,9 @@ export function VisualStudio({
 
       {/* Max FPS & Cross-Platform Haptics */}
       <div id="vs-motion" className="adm-card">
-        <strong>4. 渲染帧率与跨端原生触觉反馈</strong>
+        <strong>5. 动效流畅度与触觉反馈</strong>
         <div className="adm-field">
-          <span className="adm-label">物理弹簧与形变引擎 Max FPS 档位</span>
+          <span className="adm-label">页面动画目标帧率上限（默认 60 fps 平衡流畅与省电）</span>
           <div className="adm-row">
             {FPS_OPTIONS.map((opt) => {
               const active = theme.maxFps === opt.value;
@@ -849,7 +918,7 @@ export function VisualStudio({
 
       {/* Typography Density & Font Strategy */}
       <div id="vs-type" className="adm-card">
-        <strong>5. 排版密度与字体加载策略</strong>
+        <strong>6. 排版密度、字体来源与主题预设</strong>
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
             <span className="adm-label">全局字号与留白密度</span>

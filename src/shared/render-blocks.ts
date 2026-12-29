@@ -25,10 +25,13 @@ import type {
   TwoColumnBlock,
   TwoColumnSlot,
 } from "./types";
-import { EXPRESSIVE_SHAPES, SHAPE_LABELS, getNeighborShape, getShapeCssPolygon, getShapePath } from "./shapes";
+import { getNeighborShape, getShapeCssPolygon, getShapePath } from "./shapes";
 import { highlightCodeSafe, renderMarkdownContainerized, renderNumberedCodeLines, type TocEntry } from "./markdown";
 import { isIconName, renderIconSvg, type IconName } from "./icons";
 import { escapeHtml, extractDomain, sanitizeUrl } from "./validation";
+import { isExtendedBlock, renderExtendedBlock } from "./renderers";
+import { renderCompleteDesignMuseumHtml } from "./museum";
+import type { Md3TokenMap } from "./monet";
 
 export interface RenderBlocksContext {
   publishedPages?: readonly PageRecord[];
@@ -624,13 +627,19 @@ export function renderBlock(block: PageBlock, ctx?: RenderBlocksContext): string
     case "two_column":
       inner = renderTwoColumnBlock(block);
       break;
+    default:
+      if (isExtendedBlock(block)) {
+        inner = renderExtendedBlock(block);
+      }
+      break;
   }
 
   if (!inner) return "";
 
   const width = block.width ?? "standard";
   const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, "");
-  return `<section id="${escapeHtml(safeId)}" class="tp-section tp-section--${width}" data-block-type="${block.type}">${renderSectionHeader(block)}${inner}</section>`;
+  const materialAttr = block.material && block.material !== "inherit" ? ` data-material="${escapeHtml(block.material)}"` : "";
+  return `<section id="${escapeHtml(safeId)}" class="tp-section tp-section--${width}" data-block-type="${block.type}"${materialAttr}>${renderSectionHeader(block)}${inner}</section>`;
 }
 
 export function renderPageBlocks(blocks: readonly PageBlock[], ctx?: RenderBlocksContext): string {
@@ -641,165 +650,9 @@ export function renderPageBlocks(blocks: readonly PageBlock[], ctx?: RenderBlock
 }
 
 /**
- * Renders the Expressive Motion & Shape Laboratory section exclusively for /design-preview.
- * Showcases all 12 Expressive polygons, pulsed Android 16 Loader, Interactive Dual-Spring
- * Interruptibility Track (Spatial vs Effects), MD3 Switch, and live HCT Monet switching.
+ * Renders the complete Material Design 3 Component Museum & Interactive Acceptance Workbench
+ * exclusively for /design-preview (delegates cleanly to modular `src/shared/museum/`).
  */
-export function renderDesignPreviewLabHtml(): string {
-  const shapeCards = EXPRESSIVE_SHAPES.map((shape) => {
-    const neighbor = getNeighborShape(shape);
-    return [
-      `<div class="tp-lab-shape-card tp-press-morph" data-icon-tray data-poly-shape="${shape}" data-morph-target="${neighbor}" data-haptic="tap">`,
-      renderPolygonBadgeSvg(shape, { className: "tp-lab-poly", morphTarget: neighbor }),
-      `<span class="tp-lab-shape-name">${escapeHtml(SHAPE_LABELS[shape])}</span>`,
-      `</div>`,
-    ].join("");
-  }).join("");
-
-  return [
-    `<section class="tp-section tp-section--wide" id="museum-lab">`,
-    `<header class="tp-section-head">`,
-    `<h2 class="tp-section-title">0. Expressive 动效物理实验室</h2>`,
-    `<p class="tp-section-sub">体验 Android 16 脉冲形变加载器、12 款钝角多边形库、可打断双弹簧对比轨道与 HCT 感知空间实时取色</p>`,
-    `</header>`,
-    `<div class="tp-lab-grid">`,
-    `<div class="tp-card tp-tone--surface tp-lab-panel">`,
-    `<div class="tp-lab-panel-head">`,
-    `<h3 class="tp-card-title">Android 16 脉冲形变加载器</h3>`,
-    `<span class="tp-chip tp-chip--tertiary tp-mono">64-PT BEZIER</span>`,
-    `</div>`,
-    `<p class="tp-card-desc">在 6 款钝角几何间执行受限角度轻脉冲、轻柔缩放呼吸与连续样条路径插值。</p>`,
-    `<div class="tp-loader-stage">`,
-    `<div class="tp-expressive-loader" data-expressive-loader role="status" aria-label="Expressive Loading">`,
-    `<svg class="tp-loader-svg" viewBox="0 0 100 100"><path class="tp-loader-path" d="${getShapePath("soft-burst")}" /></svg>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-spring-lab-box">`,
-    `<div class="tp-spring-lab-head">`,
-    `<strong>可打断双弹簧对比</strong>`,
-    `<span class="tp-spring-lab-legend"><span class="tp-legend-dot tp-legend-dot--spatial"></span>Spatial 轻过冲 <span class="tp-legend-dot tp-legend-dot--effects"></span>Effects 临界 1.0</span>`,
-    `</div>`,
-    `<div class="tp-spring-lab-track" data-spring-lab-track data-haptic="tap" role="button" tabindex="0" aria-label="点击触发可打断弹簧测试">`,
-    `<span class="tp-spring-puck tp-spring-puck--effects" data-spring-lab-effects aria-hidden="true"></span>`,
-    `<span class="tp-spring-puck tp-spring-puck--spatial" data-spring-lab-spatial aria-hidden="true"></span>`,
-    `</div>`,
-    `<div class="tp-spring-lab-stats tp-mono" data-spring-lab-stats>点击轨道观察速度继承与零跳变转向</div>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-card tp-tone--surface tp-lab-panel">`,
-    `<div class="tp-lab-panel-head">`,
-    `<h3 class="tp-card-title">可打断控件与 HCT 动态取色</h3>`,
-    `<span class="tp-chip tp-chip--primary tp-mono" data-preview-monet-readout>EXPRESSIVE</span>`,
-    `</div>`,
-    `<p class="tp-card-desc">快速连续点击 Switch、分段滑块或色块，体验按压胀大、速度拉伸与 HCT 色彩空间无灰段平滑过渡。</p>`,
-    `<div class="tp-lab-controls-stack">`,
-    `<label class="tp-switch-row">`,
-    `<span>MD3 Expressive Switch</span>`,
-    `<button type="button" role="switch" aria-checked="true" class="tp-md3-switch" data-md3-switch data-haptic="switch"><span class="tp-md3-switch-track"><span class="tp-md3-switch-thumb"><span class="tp-md3-switch-icon" aria-hidden="true">${renderIconSvg("check", 14)}</span></span></span></button>`,
-    `</label>`,
-    `<div class="tp-slider-row" data-md3-slider data-value="64">`,
-    `<div class="tp-slider-head"><span>MD3 连续物理滑块</span><span class="tp-chip tp-chip--secondary tp-mono" data-md3-slider-val>64%</span></div>`,
-    `<div class="tp-md3-slider-track" data-md3-slider-track role="slider" tabindex="0" aria-label="MD3 连续物理滑块" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64">`,
-    `<div class="tp-md3-slider-fill" data-md3-slider-fill></div>`,
-    `<span class="tp-md3-slider-thumb" data-md3-slider-thumb></span>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-segmented" role="radiogroup" aria-label="Monet 算法预览" data-segmented-control data-preview-variant-picker>`,
-    `<div class="tp-segmented-indicator" data-segmented-indicator aria-hidden="true"></div>`,
-    `<button type="button" class="tp-segmented-btn" role="radio" aria-checked="true" data-value="expressive" data-haptic="tap">Expressive</button>`,
-    `<button type="button" class="tp-segmented-btn" role="radio" aria-checked="false" data-value="tonal_spot" data-haptic="tap">Tonal Spot</button>`,
-    `<button type="button" class="tp-segmented-btn" role="radio" aria-checked="false" data-value="vibrant" data-haptic="tap">Vibrant</button>`,
-    `<button type="button" class="tp-segmented-btn" role="radio" aria-checked="false" data-value="fidelity" data-haptic="tap">Fidelity</button>`,
-    `</div>`,
-    `<div class="tp-seed-swatches" data-preview-seed-picker aria-label="候选种子色测试">`,
-    `<button type="button" class="tp-seed-dot" data-seed="#4f639a" data-active="true" style="background-color:hsl(224 32% 46%)" aria-label="Seed Indigo" data-haptic="tap">${renderIconSvg("check", 16)}</button>`,
-    `<button type="button" class="tp-seed-dot" data-seed="#2e6b52" style="background-color:hsl(155 40% 30%)" aria-label="Seed Forest" data-haptic="tap">${renderIconSvg("check", 16)}</button>`,
-    `<button type="button" class="tp-seed-dot" data-seed="#9a4528" style="background-color:hsl(15 59% 38%)" aria-label="Seed Terracotta" data-haptic="tap">${renderIconSvg("check", 16)}</button>`,
-    `<button type="button" class="tp-seed-dot" data-seed="#8b4172" style="background-color:hsl(320 36% 40%)" aria-label="Seed Plum" data-haptic="tap">${renderIconSvg("check", 16)}</button>`,
-    `<button type="button" class="tp-seed-dot" data-seed="#0f6c8d" style="background-color:hsl(196 81% 31%)" aria-label="Seed Cerulean" data-haptic="tap">${renderIconSvg("check", 16)}</button>`,
-    `</div>`,
-    `</div>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-lab-shapes-row">${shapeCards}</div>`,
-    `</section>`,
-    `<section class="tp-section tp-section--wide" id="museum-workbench">`,
-    `<header class="tp-section-head">`,
-    `<h2 class="tp-section-title">0.5 组件状态矩阵与配色验收台</h2>`,
-    `<p class="tp-section-sub">在同一画板中切换 Default / Hover / Focus / Pressed / Selected / Disabled / Error / Success 状态，并验证 5 类语义容器色调映射</p>`,
-    `</header>`,
-    `<div class="tp-workbench" data-design-workbench data-wb-state="default">`,
-    `<div class="tp-wb-toolbar">`,
-    `<div class="tp-wb-chip-group" role="group" aria-label="组件分类筛选">`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="all" data-active="true" aria-pressed="true">全部组件</button>`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="actions" data-active="false" aria-pressed="false">操作按钮</button>`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="forms" data-active="false" aria-pressed="false">表单输入</button>`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="nav" data-active="false" aria-pressed="false">导航筛选</button>`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="feedback" data-active="false" aria-pressed="false">提示反馈</button>`,
-    `<button type="button" class="tp-feed-filter-chip tp-press-morph" data-wb-cat-btn="tones" data-active="false" aria-pressed="false">5 色调矩阵</button>`,
-    `</div>`,
-    `<div class="tp-wb-chip-group" role="group" aria-label="交互状态切换">`,
-    `<span class="tp-chip tp-chip--primary tp-mono" data-wb-state-readout>DEFAULT</span>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="default" data-active="true" aria-pressed="true">Default</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="hover" data-active="false" aria-pressed="false">Hover</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="focus" data-active="false" aria-pressed="false">Focus</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="pressed" data-active="false" aria-pressed="false">Pressed</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="selected" data-active="false" aria-pressed="false">Selected</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="disabled" data-active="false" aria-pressed="false">Disabled</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="error" data-active="false" aria-pressed="false">Error</button>`,
-    `<button type="button" class="tp-feed-filter-chip" data-wb-state-btn="success" data-active="false" aria-pressed="false">Success</button>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-wb-grid">`,
-    `<div class="tp-card tp-tone--surface tp-wb-panel" data-wb-panel="actions">`,
-    `<h3 class="tp-card-title">操作按钮体系（Actions）</h3>`,
-    `<p class="tp-card-desc">主操作、次操作、描边、文字与危险操作共享统一控件高度（--tp-ctrl-md）与状态层。</p>`,
-    `<div class="tp-wb-row">`,
-    `<button type="button" class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host tp-wb-sim-btn">主操作 Filled</button>`,
-    `<button type="button" class="tp-btn tp-btn--tonal tp-press-morph tp-ripple-host tp-wb-sim-btn">次操作 Tonal</button>`,
-    `<button type="button" class="tp-btn tp-btn--outlined tp-press-morph tp-ripple-host tp-wb-sim-btn">描边 Outlined</button>`,
-    `<button type="button" class="tp-btn tp-btn--text tp-press-morph tp-ripple-host tp-wb-sim-btn">文字 Text</button>`,
-    `<button type="button" class="tp-btn tp-btn--destructive tp-press-morph tp-ripple-host tp-wb-sim-btn">危险操作</button>`,
-    `<button type="button" class="tp-icon-btn tp-press-morph tp-ripple-host tp-wb-sim-btn" aria-label="图标操作">${renderIconSvg("sparkles", 18)}</button>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-card tp-tone--surface tp-wb-panel" data-wb-panel="forms">`,
-    `<h3 class="tp-card-title">表单输入与校验状态（Forms）</h3>`,
-    `<div class="tp-wb-row">`,
-    `<label class="tp-wb-field"><span class="tp-wb-label">站点路由 / 关键词</span><input class="tp-wb-input" type="text" value="tonalis-press" aria-label="示例输入框" /><span class="tp-wb-helper">切换 Focus / Error / Success 查看描边、焦点环与提示文案同步变化</span></label>`,
-    `<label class="tp-wb-field"><span class="tp-wb-label">容器表面密度</span><select class="tp-wb-input" aria-label="示例下拉框"><option>标准密度 (Standard)</option><option>紧凑模式 (Compact)</option><option>舒展阅读 (Relaxed)</option></select><span class="tp-wb-helper">控件最小高度 44px（触控友好）</span></label>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-card tp-tone--surface tp-wb-panel" data-wb-panel="nav">`,
-    `<h3 class="tp-card-title">导航、面包屑与筛选（Navigation）</h3>`,
-    `<nav class="tp-wb-breadcrumb" aria-label="示例面包屑"><span>首页</span><span>/</span><span>设计系统</span><span>/</span><strong>组件验收台</strong></nav>`,
-    `<div class="tp-wb-row">`,
-    `<span class="tp-feed-filter-chip tp-wb-sim-selectable" data-active="true">当前分类</span>`,
-    `<span class="tp-feed-filter-chip tp-wb-sim-selectable">开源项目</span>`,
-    `<span class="tp-feed-filter-chip tp-wb-sim-selectable">在线服务</span>`,
-    `<span class="tp-chip tp-chip--secondary tp-mono">1 / 4 页</span>`,
-    `</div>`,
-    `</div>`,
-    `<div class="tp-card tp-tone--surface tp-wb-panel" data-wb-panel="feedback">`,
-    `<h3 class="tp-card-title">反馈横幅、骨架屏与进度（Feedback）</h3>`,
-    `<div class="tp-wb-banner tp-wb-banner--info"><span>状态提示：内容已与边缘缓存同步完成。</span><span class="tp-chip tp-chip--surface tp-mono">INFO</span></div>`,
-    `<div class="tp-wb-banner tp-wb-banner--error"><span>错误提示：请补充图片替代文本后再发布。</span><span class="tp-chip tp-chip--error tp-mono">ERROR</span></div>`,
-    `<div class="tp-wb-progress" role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100" aria-label="上传进度示例"><div class="tp-wb-progress-fill"></div></div>`,
-    `<div class="tp-wb-skeleton-bar" aria-hidden="true"></div>`,
-    `</div>`,
-    `<div class="tp-card tp-tone--surface tp-wb-panel tp-wb-panel--full" data-wb-panel="tones">`,
-    `<h3 class="tp-card-title">5 类语义容器色调矩阵 & 数据表（Tone Matrix）</h3>`,
-    `<div class="tp-wb-tone-matrix">`,
-    `<div class="tp-wb-tone-tile tp-tone--surface"><strong class="tp-mono">surface</strong><span>正文与通用容器基准面</span></div>`,
-    `<div class="tp-wb-tone-tile tp-tone--primary"><strong class="tp-mono">primary</strong><span>单屏主视觉焦点与 Hero</span></div>`,
-    `<div class="tp-wb-tone-tile tp-tone--secondary"><strong class="tp-mono">secondary</strong><span>辅助信息块与次级强调</span></div>`,
-    `<div class="tp-wb-tone-tile tp-tone--tertiary"><strong class="tp-mono">tertiary</strong><span>发布卡片与点睛徽标</span></div>`,
-    `<div class="tp-wb-tone-tile tp-tone--error"><strong class="tp-mono">error</strong><span>风险警告与阻断提示</span></div>`,
-    `</div>`,
-    `<div class="tp-table-container"><table class="tp-table"><thead><tr><th>角色 Token</th><th>适用场景</th><th>WCAG 2.2 基准</th><th>状态</th></tr></thead><tbody><tr><td class="tp-mono">on-surface</td><td>主正文与卡片标题</td><td class="tp-mono">≥ 4.5:1</td><td><span class="tp-chip tp-chip--primary">AA 必检</span></td></tr><tr><td class="tp-mono">on-surface-variant</td><td>辅助说明、日期、来源域名</td><td class="tp-mono">≥ 4.5:1</td><td><span class="tp-chip tp-chip--secondary">AA 必检</span></td></tr><tr><td class="tp-mono">outline / primary</td><td>控件边框、键盘焦点环</td><td class="tp-mono">≥ 3.0:1</td><td><span class="tp-chip tp-chip--tertiary">非文本 AA</span></td></tr></tbody></table></div>`,
-    `</div>`,
-    `</div>`,
-    `</div>`,
-    `</section>`,
-  ].join("");
+export function renderDesignPreviewLabHtml(tokens?: Md3TokenMap): string {
+  return renderCompleteDesignMuseumHtml({ tokens });
 }

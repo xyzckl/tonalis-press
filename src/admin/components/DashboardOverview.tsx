@@ -1,5 +1,6 @@
 import React from "react";
 import type { AdminBootstrapData } from "../api";
+import { OnboardingChecklistCard } from "../ui";
 import { MaterialIcon } from "./Md3Controls";
 
 export function DashboardOverview({
@@ -7,11 +8,13 @@ export function DashboardOverview({
   onOpenPage,
   onNavigateTab,
   onOpenMedia,
+  onOpenLaunchAudit,
 }: {
   data: AdminBootstrapData;
   onOpenPage: (pageId: string) => void;
   onNavigateTab: (tab: "pages" | "layout" | "visual" | "security" | "seo") => void;
   onOpenMedia: () => void;
+  onOpenLaunchAudit?: () => void;
 }) {
   const publishedPages = data.pages.filter(
     (p) => p.status === "published" && p.pageType !== "error_404",
@@ -37,6 +40,16 @@ export function DashboardOverview({
           <h1 className="adm-topbar-title">{data.settings.siteName} · 站点总览</h1>
         </div>
         <div className="adm-topbar-actions">
+          {onOpenLaunchAudit ? (
+            <button
+              type="button"
+              className="tp-btn tp-btn--outlined tp-btn--sm"
+              onClick={onOpenLaunchAudit}
+            >
+              <MaterialIcon name="check_circle" size={16} />
+              <span>全站上线体检</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="tp-btn tp-btn--tonal tp-btn--sm"
@@ -56,6 +69,16 @@ export function DashboardOverview({
         </div>
       </div>
 
+      {/* Onboarding & Launch Progress Checklist */}
+      <OnboardingChecklistCard
+        settings={data.settings}
+        pages={data.pages}
+        taxonomies={data.taxonomies}
+        onNavigateTab={onNavigateTab}
+        onOpenPage={onOpenPage}
+        onOpenMedia={onOpenMedia}
+      />
+
       {/* KPI Metrics */}
       <div className="adm-kpi-grid">
         <div className="adm-kpi-card adm-kpi-card--primary">
@@ -68,12 +91,12 @@ export function DashboardOverview({
         <div className="adm-kpi-card">
           <span className="adm-kpi-label">近 7 日访问</span>
           <strong className="adm-kpi-val tp-mono">{data.stats?.totalViews7d ?? 0}</strong>
-          <span className="adm-kpi-sub">无 Cookie 聚合计数</span>
+          <span className="adm-kpi-sub">无追踪匿名计数</span>
         </div>
         <div className="adm-kpi-card">
           <span className="adm-kpi-label">近 30 日访问</span>
           <strong className="adm-kpi-val tp-mono">{data.stats?.totalViews30d ?? 0}</strong>
-          <span className="adm-kpi-sub">边缘 SSR 实时统计</span>
+          <span className="adm-kpi-sub">实时访问汇总</span>
         </div>
         <div className="adm-kpi-card">
           <span className="adm-kpi-label">媒体与分类</span>
@@ -113,7 +136,7 @@ export function DashboardOverview({
         </div>
         {daily.length > 0 ? (
           <details className="adm-data-table-details">
-            <summary>查看近 14 日访问数据表摘要（辅助技术可读）</summary>
+            <summary>查看近 14 日访问数据明细表</summary>
             <div className="tp-table-container" style={{ marginTop: 10 }}>
               <table className="tp-table">
                 <thead>
@@ -157,30 +180,33 @@ export function DashboardOverview({
         </div>
 
         <div className="adm-card">
-          <strong>系统状态与快捷入口</strong>
+          <strong>站点运行状态与快捷入口</strong>
           <div className="adm-row" style={{ gap: 8 }}>
             <span className={`tp-chip ${data.r2Enabled ? "tp-chip--primary" : "tp-chip--secondary"}`}>
-              R2 存储：{data.r2Enabled ? "已连接" : "未绑定"}
+              图片存储：{data.r2Enabled ? "已连接云存储" : "外链模式"}
             </span>
             <span className="tp-chip tp-chip--secondary">
-              字体策略：{data.settings.theme.fontMode === "google" ? "Google Fonts" : data.settings.theme.fontMode === "custom" ? "自定义 CSS" : "系统原生"}
+              字体来源：{data.settings.theme.fontMode === "google" ? "在线字库" : data.settings.theme.fontMode === "custom" ? "自定义字体" : "系统原生字体"}
             </span>
             <span className="tp-chip tp-chip--secondary">
               排版密度：{data.settings.theme.density === "compact" ? "紧凑" : data.settings.theme.density === "relaxed" ? "舒展" : "标准"}
             </span>
             <span className="tp-chip tp-chip--secondary">
-              风控规则：{data.accessRules.filter((r) => r.enabled).length} 条启用
+              防护规则：{data.accessRules.filter((r) => r.enabled).length} 条生效中
             </span>
           </div>
           <div className="adm-row" style={{ gap: 8, marginTop: 4 }}>
             <button type="button" className="adm-icon-chip-btn" onClick={() => onNavigateTab("layout")}>
-              侧边栏与页眉设计
+              布局与侧边栏
             </button>
             <button type="button" className="adm-icon-chip-btn" onClick={() => onNavigateTab("visual")}>
-              Monet 视觉与预设
+              配色与壁纸外观
+            </button>
+            <button type="button" className="adm-icon-chip-btn" onClick={() => onNavigateTab("security")}>
+              安全体检与审计
             </button>
             <button type="button" className="adm-icon-chip-btn" onClick={() => onNavigateTab("seo")}>
-              备份与恢复
+              备份与导出
             </button>
           </div>
         </div>

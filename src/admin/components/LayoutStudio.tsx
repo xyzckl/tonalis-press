@@ -16,6 +16,7 @@ import type {
 } from "../../shared/types";
 import { DEFAULT_LAYOUT_CONFIG } from "../../shared/types";
 import { adminApi } from "../api";
+import { LayoutPreviewCanvas } from "./LayoutPreviewCanvas";
 import { Md3Switch } from "./Md3Controls";
 
 type LayoutSubTab = "sidebars" | "header" | "footer";
@@ -43,7 +44,7 @@ function createWidget(type: SidebarWidgetType): SidebarWidget {
         type,
         visible: true,
         title: "最新公告",
-        badge: "NOTICE",
+        badge: "公告",
         tone: "tertiary",
         content: "在这里发布站点最新公告或维护说明。",
       };
@@ -248,16 +249,16 @@ function SidebarEditorCard({
                     />
                   </label>
                   <label className="adm-field">
-                    <span className="adm-label">MD3 容器色调</span>
+                    <span className="adm-label">卡片色调风格</span>
                     <select
                       className="adm-select"
                       value={widget.tone ?? "surface"}
                       onChange={(e) => updateWidget(idx, { ...widget, tone: e.target.value as ContainerTone })}
                     >
-                      <option value="surface">Surface 柔和表面</option>
-                      <option value="primary">Primary 主色容器</option>
-                      <option value="secondary">Secondary 次色容器</option>
-                      <option value="tertiary">Tertiary 第三强调色</option>
+                      <option value="surface">常规浅底表面</option>
+                      <option value="primary">重点主色卡片</option>
+                      <option value="secondary">柔和次色卡片</option>
+                      <option value="tertiary">点睛强调卡片</option>
                     </select>
                   </label>
                 </div>
@@ -444,6 +445,13 @@ export function LayoutStudio({
         ))}
       </div>
 
+      <LayoutPreviewCanvas
+        siteName={settings.siteName}
+        siteTagline={settings.siteTagline}
+        layout={layout}
+        navItems={navItems}
+      />
+
       {subTab === "sidebars" ? (
         <>
           <div className="adm-card">
@@ -479,7 +487,7 @@ export function LayoutStudio({
               </label>
             </div>
             <div className="adm-notice">
-              网格卡片（Bento / 书签 / 画廊）采用 <code>@container</code> 容器查询自动适配主体真实列宽：开启双侧栏时自动收敛为 2 列避免挤压，横屏手机自动居中在 760px 舒适区内，彻底杜绝全屏拉伸变形。
+              网格与卡片区域会根据实际栏宽自动调整排列：开启双侧栏时自动收敛列数避免内容拥挤，在平板或横屏手机上也会保持在舒适的阅读宽度内，不会出现卡片被拉长或挤扁的问题。
             </div>
           </div>
 

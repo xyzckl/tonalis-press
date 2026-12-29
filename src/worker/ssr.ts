@@ -19,6 +19,7 @@ import type {
 } from "../shared/types";
 import { DEFAULT_LAYOUT_CONFIG, DEFAULT_SITE_SETTINGS } from "../shared/types";
 import { generateMd3Tokens, generateThemeCssBlock } from "../shared/monet";
+import { generateExtendedMd3Tokens } from "../shared/color";
 import {
   getNeighborShape,
   getShapeCssPolygon,
@@ -26,6 +27,7 @@ import {
   renderExpressiveClipDefsSvg,
 } from "../shared/shapes";
 import { extractBlocksToc, renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
+import { renderUnifiedStateCard } from "../shared/ui";
 import { renderMarkdownContainerized, type TocEntry } from "../shared/markdown";
 import { renderIconSvg } from "../shared/icons";
 import { escapeHtml, sanitizeUrl, validateExternalHttpsUrl } from "../shared/validation";
@@ -624,13 +626,30 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     logoFavicon || `/favicon.svg?v=${encodeURIComponent(settings.updatedAt || settings.siteName)}`;
   const faviconType = logoFavicon ? "" : ' type="image/svg+xml"';
 
-  const monetCss = generateThemeCssBlock(settings.theme);
-  const lightSurface = generateMd3Tokens(
+  const lightTokens = generateExtendedMd3Tokens(
     settings.theme.seedColor,
     settings.theme.variant,
     false,
     settings.theme.contrastLevel,
-  )["--md-sys-color-surface"]!;
+  );
+  const darkTokens = generateExtendedMd3Tokens(
+    settings.theme.seedColor,
+    settings.theme.variant,
+    true,
+    settings.theme.contrastLevel,
+  );
+  const serializeExtra = (t: Record<string, string>) =>
+    Object.entries(t)
+      .filter(([k]) => k.includes("-success") || k.includes("-info") || k.includes("-warning"))
+      .map(([k, v]) => `${k}:${v};`)
+      .join("");
+  const extendedCss = [
+    `:root,:root[data-theme="light"]{${serializeExtra(lightTokens)}}`,
+    `:root[data-theme="dark"]{${serializeExtra(darkTokens)}}`,
+    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${serializeExtra(darkTokens)}}}`,
+  ].join("\n");
+  const monetCss = `${generateThemeCssBlock(settings.theme)}\n${extendedCss}`;
+  const lightSurface = lightTokens["--md-sys-color-surface"]!;
 
   const jsonLd = buildJsonLd(origin, settings, currentPath, page);
 
@@ -693,7 +712,10 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
   const mainContent = options.customMainHtml
     ? options.customMainHtml
     : [
-        options.includeDesignPreviewLab ? renderDesignPreviewLabHtml() : "",
+        options.includeDesignPreviewLab ? renderDesignPreviewLabHtml(lightTokens) : "",
+        options.includeDesignPreviewLab
+          ? `<section class="tp-section tp-section--wide"><div class="tp-museum-utility-strip"><div class="tp-motion-pref-bar"><div class="tp-motion-pref-meta"><span class="tp-motion-pref-title">动效偏好</span><p class="tp-motion-pref-status" data-motion-pref-status></p></div><div data-motion-pref-group></div></div><button type="button" class="tp-footer-shortcuts-btn tp-press-morph" data-shortcuts-open>${renderIconSvg("help_circle", 16)}<span>键盘快捷键</span></button></div></section>`
+          : "",
         page
           ? renderPageBlocks(page.blocks, {
               publishedPages,
@@ -917,13 +939,13 @@ export function renderUninitializedLandingHtml(): string {
     `<div class="tp-hero-avatar-foreground"><span class="tp-hero-avatar-text">TP</span></div>`,
     `</div>`,
     `<div class="tp-hero-content">`,
-    `<span class="tp-eyebrow">TONALIS PRESS · READY TO INITIALIZE</span>`,
-    `<h1 class="tp-display-title">Tonalis Press 站点待初始化</h1>`,
-    `<p class="tp-hero-subtitle">当前站点尚未完成首次部署向导，已自动启用 noindex 防止空壳被搜索引擎收录。</p>`,
-    `<p class="tp-hero-desc">请管理员使用环境变量 <code>ADMIN_PASSWORD</code> 登录鉴权后，完成三步引导即可上线。</p>`,
+    `<span class="tp-eyebrow">站点初始化准备</span>`,
+    `<h1 class="tp-display-title">站点尚未完成首次设置</h1>`,
+    `<p class="tp-hero-subtitle">完成初始化前，首页会自动暂停搜索引擎收录，避免展示空白内容。</p>`,
+    `<p class="tp-hero-desc">请使用管理员密码完成身份验证，按三步引导填写站点名称、选择主题颜色和首页模板后即可正式公开访问。</p>`,
     `<div class="tp-hero-actions">`,
-    `<a class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" data-haptic="tap" href="/admin/setup">进入鉴权初始化向导</a>`,
-    `<a class="tp-btn tp-btn--tonal tp-press-morph tp-ripple-host" data-haptic="tap" href="/design-preview">预览 MD3 组件博物馆</a>`,
+    `<a class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" data-haptic="tap" href="/admin/setup">开始三步初始化</a>`,
+    `<a class="tp-btn tp-btn--tonal tp-press-morph tp-ripple-host" data-haptic="tap" href="/design-preview">查看组件展示</a>`,
     `</div>`,
     `</div>`,
     `</div>`,
@@ -935,16 +957,24 @@ export function renderUninitializedLandingHtml(): string {
 export function renderHttpErrorHtml(
   config: Pick<ErrorPageConfig, "statusCode" | "title" | "description" | "actionLabel" | "actionHref">,
 ): string {
-  return [
-    `<section class="tp-section tp-section--narrow">`,
-    `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface">`,
-    `<span class="tp-chip tp-chip--error tp-mono">HTTP ${config.statusCode}</span>`,
-    `<h1 class="tp-display-title">${escapeHtml(config.title)}</h1>`,
-    `<p class="tp-hero-subtitle">${escapeHtml(config.description)}</p>`,
-    `<div class="tp-hero-actions"><a class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" href="${escapeHtml(config.actionHref)}">${escapeHtml(config.actionLabel)}</a></div>`,
-    `</div>`,
-    `</section>`,
-  ].join("");
+  const preset =
+    config.statusCode === 403
+      ? "403"
+      : config.statusCode === 410
+        ? "410"
+        : "500";
+  return renderUnifiedStateCard({
+    preset,
+    statusCode: config.statusCode,
+    title: config.title,
+    description: config.description,
+    actions: [
+      { label: config.actionLabel, href: config.actionHref, style: "filled", iconName: "home" },
+      ...(config.statusCode === 500
+        ? [{ label: "重新加载", style: "tonal" as const, iconName: "refresh" as const, actionKind: "retry" as const }]
+        : [{ label: "返回上一页", style: "tonal" as const, iconName: "arrow_back" as const, actionKind: "back" as const }]),
+    ],
+  });
 }
 
 export function renderUnsupportedBrowserHtml(
@@ -953,29 +983,29 @@ export function renderUnsupportedBrowserHtml(
 ): string {
   const detectedBrowser = browser
     ? browser.browser === "Opera"
-      ? `Opera（Chromium 内核 ${escapeHtml(browser.detectedVersion)}）`
+      ? `Opera（内核版本 ${escapeHtml(browser.detectedVersion)}）`
       : `${escapeHtml(browser.browser)} ${escapeHtml(browser.detectedVersion)}`
     : "当前浏览器版本";
   const requiredVersion = browser
     ? browser.browser === "Opera"
-      ? `Opera（Chromium 内核 ${escapeHtml(browser.requiredVersion)} 或更新版本）`
+      ? `Opera（内核版本 ${escapeHtml(browser.requiredVersion)} 或更新版本）`
       : `${escapeHtml(browser.browser)} ${escapeHtml(browser.requiredVersion)} 或更新版本`
     : "2024 年及之后发布的主流浏览器版本";
   const explanation = browser
-    ? `${detectedBrowser} 已低于支持基线。为保证页面安全、排版和交互正常，请升级到 ${requiredVersion}。`
-    : `本项目支持 ${requiredVersion}。如果你已在使用较新版本，请选择“仍要继续访问”。`;
+    ? `${detectedBrowser} 版本较低。为保证页面安全、排版与交互体验正常，建议升级到 ${requiredVersion}。`
+    : `本站支持 ${requiredVersion}。如果你已在使用较新版本，可选择“仍要继续访问”。`;
 
   return [
     `<section class="tp-section tp-section--narrow">`,
     `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface">`,
-    `<span class="tp-eyebrow">BROWSER UPDATE REQUIRED</span>`,
-    `<h1 class="tp-display-title">请更新浏览器后继续</h1>`,
+    `<span class="tp-eyebrow">浏览器版本提示</span>`,
+    `<h1 class="tp-display-title">建议更新浏览器后继续</h1>`,
     `<p class="tp-hero-subtitle">${explanation}</p>`,
     `<div class="tp-hero-actions">`,
-    `<a class="tp-btn tp-btn--tonal" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Chrome</a>`,
-    `<a class="tp-btn tp-btn--tonal" href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener noreferrer">Edge</a>`,
-    `<a class="tp-btn tp-btn--tonal" href="https://www.mozilla.org/firefox/new/" target="_blank" rel="noopener noreferrer">Firefox</a>`,
-    `<a class="tp-btn tp-btn--tonal" href="https://support.apple.com/downloads/safari" target="_blank" rel="noopener noreferrer">Safari</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">下载 Chrome</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener noreferrer">下载 Edge</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://www.mozilla.org/firefox/new/" target="_blank" rel="noopener noreferrer">下载 Firefox</a>`,
+    `<a class="tp-btn tp-btn--tonal" href="https://support.apple.com/downloads/safari" target="_blank" rel="noopener noreferrer">了解 Safari</a>`,
     `</div>`,
     `<form class="tp-hero-actions" action="/unsupported-browser/continue" method="get">`,
     `<input type="hidden" name="from" value="${escapeHtml(returnPath)}" />`,
@@ -992,11 +1022,11 @@ export function renderPasswordGateHtml(page: PageRecord, errorMessage?: string):
     `<div class="tp-card tp-card--hero tp-tone--surface tp-glass-surface tp-password-gate" data-stagger-item>`,
     `<span class="tp-chip tp-chip--tertiary">${renderIconSvg("lock", 15)}<span>受密码保护</span></span>`,
     `<h1 class="tp-display-title">${escapeHtml(page.title)}</h1>`,
-    `<p class="tp-hero-subtitle">请输入访问密码以解锁此页面内容。</p>`,
-    errorMessage ? `<p class="tp-password-gate-error">${escapeHtml(errorMessage)}</p>` : "",
+    `<p class="tp-hero-subtitle">此页面已开启访问密码保护，请输入密码继续查看。</p>`,
+    errorMessage ? `<p class="tp-password-gate-error" role="alert">${escapeHtml(errorMessage)}</p>` : "",
     `<form class="tp-password-gate-form" method="post" action="/api/page-unlock/${encodeURIComponent(page.slug)}">`,
     `<input class="tp-password-gate-input" type="password" name="password" placeholder="输入访问密码" required autocomplete="off" />`,
-    `<button type="submit" class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" data-haptic="tap">${renderIconSvg("lock", 16)}<span>解锁页面</span></button>`,
+    `<button type="submit" class="tp-btn tp-btn--filled tp-press-morph tp-ripple-host" data-haptic="tap">${renderIconSvg("unlock", 16)}<span>解锁查看</span></button>`,
     `</form>`,
     `</div>`,
     `</section>`,
@@ -1025,7 +1055,7 @@ export function renderTagArchiveHtml(taxonomy: Taxonomy, pages: readonly PageRec
   return [
     `<section class="tp-section tp-section--wide">`,
     `<div class="tp-card tp-tone--secondary tp-glass-surface">`,
-    `<span class="tp-eyebrow">TAG ARCHIVE</span>`,
+    `<span class="tp-eyebrow">分类浏览</span>`,
     `<h1 class="tp-display-title"># ${escapeHtml(taxonomy.name)}</h1>`,
     taxonomy.description ? `<p class="tp-hero-subtitle">${escapeHtml(taxonomy.description)}</p>` : "",
     `</div>`,
@@ -1033,7 +1063,13 @@ export function renderTagArchiveHtml(taxonomy: Taxonomy, pages: readonly PageRec
     `<section class="tp-section tp-section--wide">`,
     cards
       ? `<div class="tp-bento-grid tp-cols-3">${cards}</div>`
-      : `<div class="tp-card tp-tone--surface"><p class="tp-card-desc">该标签下暂无已发布内容。</p></div>`,
+      : renderUnifiedStateCard({
+          preset: "empty_list",
+          title: "该分类下暂无公开内容",
+          description: "管理员尚未在这个分类下发布页面或文章。",
+          wrapSection: false,
+          compact: true,
+        }),
     `</section>`,
   ].join("");
 }

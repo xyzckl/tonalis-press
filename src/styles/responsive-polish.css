@@ -1,0 +1,811 @@
+/* ==========================================================================
+ * Tonalis Press — Accessibility, Motion Preference Degradation & Responsive Polish
+ * - Pure Material Design 3 Monet CSS tokens only (zero hardcoded hex literals)
+ * - Zero dense grid packing, zero multi-column masonry
+ * - Covers motion-pref degradation, keyboard/pointer focus ergonomics, forced-colors,
+ *   200% zoom safety, horizontal scroll cues, shortcuts dialog, motion switcher,
+ *   320px-390px ultra-narrow & landscape phone ergonomics
+ * ========================================================================== */
+
+/* --- 1. Motion Preference Degradation ([data-motion-pref="reduced" | "off"]) --- */
+html[data-motion-pref="reduced"] {
+  scroll-behavior: auto;
+  --tp-dur-sheen: 0.01ms;
+  --tp-dur-fast: 110ms;
+  --tp-dur-default: 150ms;
+  --tp-dur-modal: 170ms;
+  --tp-dur-spring: 150ms;
+}
+
+html[data-motion-pref="reduced"] [data-sheen]::after,
+html[data-motion-pref="off"] [data-sheen]::after {
+  display: none !important;
+}
+
+html[data-motion-pref="reduced"] .tp-card,
+html[data-motion-pref="reduced"] .tp-bento-card,
+html[data-motion-pref="reduced"] .tp-bookmark-card,
+html[data-motion-pref="reduced"] .tp-gallery-card,
+html[data-motion-pref="reduced"] .tp-widget-card,
+html[data-motion-pref="reduced"] .tp-timeline-card,
+html[data-motion-pref="off"] .tp-card,
+html[data-motion-pref="off"] .tp-bento-card,
+html[data-motion-pref="off"] .tp-bookmark-card,
+html[data-motion-pref="off"] .tp-gallery-card,
+html[data-motion-pref="off"] .tp-widget-card,
+html[data-motion-pref="off"] .tp-timeline-card {
+  --tp-tilt-x: 0deg !important;
+  --tp-tilt-y: 0deg !important;
+  --tp-enter-y: 0px !important;
+  --tp-hover-y: 0px !important;
+  --tp-hover-scale: 1 !important;
+}
+
+html[data-motion-pref="reduced"] .tp-hero-watermark,
+html[data-motion-pref="off"] .tp-hero-watermark {
+  transform: rotate(14deg) !important;
+  will-change: auto;
+}
+
+html[data-motion-pref="reduced"] .tp-preloader-aura,
+html[data-motion-pref="reduced"] .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg,
+html[data-motion-pref="off"] .tp-preloader-aura,
+html[data-motion-pref="off"] .tp-page-preloader:not([data-js-morph="true"]) .tp-loader-svg {
+  animation: none !important;
+}
+
+html[data-motion-pref="reduced"] .tp-media-display-frame:hover .tp-media-artwork-svg,
+html[data-motion-pref="off"] .tp-media-display-frame:hover .tp-media-artwork-svg,
+html[data-motion-pref="off"] .adm-material-card:hover {
+  transform: none !important;
+}
+
+html[data-motion-pref="off"] {
+  scroll-behavior: auto;
+  --tp-dur-sheen: 0.01ms;
+  --tp-dur-fast: 0.01ms;
+  --tp-dur-default: 0.01ms;
+  --tp-dur-modal: 0.01ms;
+  --tp-dur-spring: 0.01ms;
+}
+
+html[data-motion-pref="off"] *,
+html[data-motion-pref="off"] *::before,
+html[data-motion-pref="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+html[data-motion-pref="off"] .tp-btn,
+html[data-motion-pref="off"] .tp-icon-btn,
+html[data-motion-pref="off"] .tp-nav-link,
+html[data-motion-pref="off"] .tp-mobile-nav-link,
+html[data-motion-pref="off"] .tp-footer-pill,
+html[data-motion-pref="off"] .tp-widget-link,
+html[data-motion-pref="off"] .tp-widget-stat,
+html[data-motion-pref="off"] .tp-motion-pref-btn {
+  --tp-hover-y: 0px !important;
+  --tp-hover-x: 0px !important;
+  --tp-hover-scale: 1 !important;
+  --tp-press-scale: 1 !important;
+  will-change: auto;
+}
+
+html[data-motion-pref="off"] .tp-ripple-wave {
+  display: none !important;
+}
+
+html[data-motion-pref="off"]::view-transition-group(*),
+html[data-motion-pref="off"]::view-transition-old(*),
+html[data-motion-pref="off"]::view-transition-new(*) {
+  animation-duration: 0.01ms !important;
+}
+
+/* Preserve crisp color, border, and state-layer cues when motion is reduced or off */
+html[data-motion-pref="reduced"] .tp-card:not(.tp-card--markdown):hover,
+html[data-motion-pref="off"] .tp-card:not(.tp-card--markdown):hover,
+html[data-motion-pref="reduced"] .tp-bento-card:hover,
+html[data-motion-pref="off"] .tp-bento-card:hover,
+html[data-motion-pref="reduced"] .tp-bookmark-card:hover,
+html[data-motion-pref="off"] .tp-bookmark-card:hover {
+  border-color: var(--md-sys-color-primary);
+}
+
+/* --- 2. Keyboard vs Pointer Modality Focus Ergonomics --- */
+html[data-input-mode="keyboard"] :is(
+  a[href],
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex]:not([tabindex="-1"]),
+  [role="button"],
+  [role="tab"],
+  [role="radio"],
+  [role="switch"],
+  [role="slider"],
+  .tp-scroll-cue-host
+):focus {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(var(--md-sys-color-surface-rgb), 0.92);
+}
+
+html[data-input-mode="pointer"] :focus:not(:focus-visible) {
+  outline: none;
+}
+
+#tp-main-content:focus {
+  outline: none;
+}
+
+html[data-input-mode="keyboard"] #tp-main-content:focus-visible {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 6px;
+  border-radius: var(--tp-radius-panel);
+}
+
+/* --- 3. Horizontal Scroll-Edge Gradient Cues (.tp-scroll-cue-host) --- */
+.tp-scroll-cue-host {
+  position: relative;
+  overscroll-behavior-x: contain;
+}
+
+.tp-scroll-cue-host::before,
+.tp-scroll-cue-host::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+.tp-scroll-cue-host::before {
+  left: 0;
+  transform: translate3d(var(--tp-scroll-x, 0px), 0, 0);
+  background: linear-gradient(
+    to right,
+    rgba(var(--md-sys-color-surface-container-rgb), 0.94) 0%,
+    rgba(var(--md-sys-color-surface-container-rgb), 0.56) 50%,
+    rgba(var(--md-sys-color-surface-container-rgb), 0) 100%
+  );
+}
+
+.tp-scroll-cue-host::after {
+  right: 0;
+  transform: translate3d(var(--tp-scroll-x, 0px), 0, 0);
+  background: linear-gradient(
+    to left,
+    rgba(var(--md-sys-color-surface-container-rgb), 0.94) 0%,
+    rgba(var(--md-sys-color-surface-container-rgb), 0.56) 50%,
+    rgba(var(--md-sys-color-surface-container-rgb), 0) 100%
+  );
+}
+
+.tp-scroll-cue-host[data-scroll-start="false"]::before {
+  opacity: 1;
+}
+
+.tp-scroll-cue-host[data-scroll-end="false"]::after {
+  opacity: 1;
+}
+
+.tp-scroll-cue-host[data-scroll-overflow="true"]:focus-visible {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* --- 4. Motion Preference Switcher (.tp-motion-pref-bar) --- */
+.tp-motion-pref-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-panel);
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-highlight-top);
+  min-width: 0;
+}
+
+.tp-motion-pref-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.tp-motion-pref-title {
+  font-size: 0.9rem;
+  font-weight: 720;
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.35;
+}
+
+.tp-motion-pref-status {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.tp-motion-pref-status[data-constrained="true"] {
+  color: var(--md-sys-color-primary);
+  font-weight: 620;
+}
+
+.tp-motion-pref-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--tp-radius-pill);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-subtle);
+  max-width: 100%;
+}
+
+.tp-motion-pref-btn {
+  min-height: var(--tp-ctrl-sm);
+  padding: 0 14px;
+  border-radius: var(--tp-radius-pill);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.83rem;
+  font-weight: 640;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  touch-action: manipulation;
+  transform: scale(var(--tp-press-scale, 1));
+  transition:
+    background-color var(--tp-dur-fast) var(--tp-ease-standard),
+    color var(--tp-dur-fast) var(--tp-ease-standard),
+    border-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+@media (hover: hover) {
+  .tp-motion-pref-btn:hover {
+    background-color: rgba(var(--md-sys-color-on-surface-rgb), var(--tp-state-hover));
+    color: var(--md-sys-color-on-surface);
+  }
+}
+
+.tp-motion-pref-btn[aria-checked="true"],
+.tp-motion-pref-btn[data-active="true"] {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: rgba(var(--md-sys-color-primary-rgb), 0.42);
+  font-weight: 720;
+}
+
+/* --- 5. Keyboard Shortcuts Dialog (.tp-shortcuts-modal) --- */
+.tp-shortcuts-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 165;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background-color: rgba(var(--md-sys-color-scrim-rgb), 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  will-change: opacity;
+}
+
+.tp-shortcuts-modal[hidden] {
+  display: none;
+}
+
+.tp-shortcuts-dialog {
+  width: min(100%, 620px);
+  max-height: min(86dvh, 700px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--tp-radius-outer);
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-modal);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.tp-shortcuts-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-5) var(--tp-space-5) var(--tp-space-4);
+  border-bottom: 1px solid var(--tp-border-subtle);
+}
+
+.tp-shortcuts-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--tp-space-3);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tp-shortcuts-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  display: grid;
+  place-items: center;
+}
+
+.tp-shortcuts-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tp-shortcuts-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 760;
+  line-height: 1.3;
+  color: var(--md-sys-color-on-surface);
+}
+
+.tp-shortcuts-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-shortcuts-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--tp-space-4) var(--tp-space-5);
+}
+
+.tp-shortcuts-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  grid-auto-flow: row;
+  align-items: stretch;
+}
+
+@media (min-width: 560px) {
+  .tp-shortcuts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tp-shortcut-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-control);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-subtle);
+  min-width: 0;
+}
+
+.tp-shortcut-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.tp-kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-family: var(--tp-font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  background-color: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-default);
+  box-shadow: inset 0 -2px 0 rgba(var(--md-sys-color-outline-rgb), 0.3);
+}
+
+.tp-kbd-sep {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-shortcut-label {
+  font-size: 0.92rem;
+  font-weight: 720;
+  line-height: 1.35;
+  color: var(--md-sys-color-on-surface);
+}
+
+.tp-shortcut-detail {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.tp-shortcuts-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-3) var(--tp-space-5) var(--tp-space-4);
+  border-top: 1px solid var(--tp-border-subtle);
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.tp-shortcuts-tip {
+  font-size: 0.8rem;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.45;
+}
+
+/* --- 6. Mixed Chinese / English Text Wrapping Safety --- */
+.tp-card,
+.tp-section-title,
+.tp-section-sub,
+.tp-dialog-title,
+.tp-dialog-body,
+.tp-shortcuts-title,
+.tp-shortcuts-desc,
+.tp-shortcut-label,
+.tp-shortcut-detail,
+.tp-table td,
+.tp-table th,
+.tp-prose p,
+.tp-prose li,
+.tp-prose blockquote {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  hyphens: auto;
+}
+
+pre,
+code,
+.tp-code-pre,
+.tp-code-txt,
+.tp-kbd-key {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+/* --- 7. 200% Text Zoom & High-Contrast Safety --- */
+.tp-dialog-surface {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+html[data-zoom-elevated="true"] .tp-btn,
+html[data-zoom-elevated="true"] .tp-chip,
+html[data-zoom-elevated="true"] .tp-nav-link,
+html[data-zoom-elevated="true"] .tp-explorer-chip,
+html[data-zoom-elevated="true"] .tp-motion-pref-btn,
+html[data-zoom-elevated="true"] .tp-footer-pill {
+  height: auto;
+  white-space: normal;
+  text-align: center;
+  padding-block: 6px;
+}
+
+html[data-zoom-elevated="true"] .tp-topbar-bar {
+  flex-wrap: wrap;
+}
+
+html[data-zoom-elevated="true"] .tp-brand-name,
+html[data-zoom-elevated="true"] .tp-brand-tagline {
+  white-space: normal;
+}
+
+html[data-zoom-elevated="true"] .tp-shortcuts-dialog,
+html[data-zoom-elevated="true"] .tp-search-dialog,
+html[data-zoom-elevated="true"] .tp-dialog-surface {
+  max-height: calc(100dvh - 20px);
+}
+
+@media (prefers-contrast: more) {
+  .tp-motion-pref-bar,
+  .tp-motion-pref-group,
+  .tp-shortcuts-dialog,
+  .tp-shortcut-item,
+  .tp-kbd-key {
+    border-color: var(--md-sys-color-outline);
+  }
+
+  .tp-kbd-key {
+    border-width: 1.5px;
+  }
+}
+
+/* Windows High-Contrast / Forced Colors Mode */
+@media (forced-colors: active) {
+  .tp-topbar,
+  .tp-card,
+  .tp-widget-card,
+  .tp-footer-inner,
+  .tp-dialog-surface,
+  .tp-shortcuts-dialog,
+  .tp-shortcut-item,
+  .tp-search-dialog,
+  .tp-popover-panel,
+  .tp-menu-panel,
+  .tp-snackbar,
+  .tp-motion-pref-bar,
+  .tp-motion-pref-group,
+  .tp-table-container,
+  .tp-hstate-wrap,
+  .tp-cmp-scroll,
+  .tp-kbd-key {
+    border: 1px solid CanvasText !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .tp-btn,
+  .tp-icon-btn,
+  .tp-chip,
+  .tp-motion-pref-btn,
+  .tp-footer-pill,
+  .tp-explorer-chip,
+  .tp-nav-link {
+    border: 1px solid ButtonBorder !important;
+    box-shadow: none !important;
+  }
+
+  .tp-motion-pref-btn[aria-checked="true"],
+  .tp-motion-pref-btn[data-active="true"],
+  .tp-nav-link[aria-current="page"],
+  .tp-explorer-chip[data-active="true"] {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+    forced-color-adjust: none;
+  }
+
+  .tp-btn:disabled,
+  .tp-btn[aria-disabled="true"] {
+    color: GrayText !important;
+    border-color: GrayText !important;
+    opacity: 1 !important;
+  }
+
+  :focus-visible,
+  html[data-input-mode="keyboard"] :focus {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+    box-shadow: none !important;
+  }
+
+  [data-sheen]::after,
+  .tp-scroll-cue-host::before,
+  .tp-scroll-cue-host::after {
+    display: none !important;
+  }
+}
+
+/* --- 8. Touch Device Minimum 44px Ergonomic Hit Targets --- */
+@media (pointer: coarse) {
+  .tp-motion-pref-btn,
+  .tp-footer-pill,
+  .tp-explorer-chip,
+  .tp-chart-legend-btn,
+  .tp-menu-item,
+  .tp-snackbar-action,
+  .tp-snackbar-close,
+  .tp-widget-link {
+    min-height: 44px;
+  }
+
+  .tp-snackbar-close {
+    min-width: 44px;
+  }
+}
+
+/* --- 9. Ultra-Narrow Mobile Ergonomics (320px - 390px) --- */
+@media (max-width: 390px) {
+  .tp-topbar-wrap {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+
+  .tp-workspace {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+    gap: 14px;
+  }
+
+  .tp-footer {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+
+  .tp-footer-inner {
+    padding: 14px;
+  }
+
+  .tp-card {
+    padding: clamp(14px, 4vw, 18px);
+    border-radius: var(--tp-radius-panel);
+  }
+
+  .tp-card--hero {
+    padding: 18px 14px;
+    border-radius: var(--tp-radius-card);
+  }
+
+  .tp-btn,
+  .tp-btn--sm,
+  .tp-icon-btn,
+  .tp-icon-btn--sm,
+  .tp-motion-pref-btn,
+  .tp-footer-pill {
+    min-height: 44px;
+  }
+
+  .tp-icon-btn,
+  .tp-icon-btn--sm {
+    min-width: 44px;
+  }
+
+  .tp-btn {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    padding-inline: 16px;
+    padding-block: 8px;
+  }
+
+  .tp-motion-pref-bar {
+    padding: 12px;
+  }
+
+  .tp-motion-pref-group {
+    width: 100%;
+    border-radius: var(--tp-radius-control);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tp-motion-pref-btn {
+    padding: 6px 6px;
+    font-size: 0.78rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .tp-shortcuts-modal {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .tp-shortcuts-dialog,
+  .tp-dialog-surface {
+    border-radius: var(--tp-radius-panel);
+  }
+
+  .tp-shortcuts-head,
+  .tp-shortcuts-body,
+  .tp-shortcuts-foot {
+    padding-inline: 14px;
+  }
+
+  .tp-shortcuts-foot {
+    justify-content: stretch;
+  }
+
+  .tp-shortcuts-foot .tp-btn {
+    width: 100%;
+  }
+
+  .tp-table {
+    min-width: 320px;
+  }
+
+  .tp-table th,
+  .tp-table td {
+    padding: 9px 10px;
+    font-size: 0.84rem;
+  }
+}
+
+/* --- 10. Landscape Phone Ergonomics (max-height: 500px & landscape) --- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .tp-topbar-wrap--sticky {
+    top: calc(4px + env(safe-area-inset-top));
+  }
+
+  .tp-topbar-bar {
+    min-height: 50px;
+    padding: 5px 10px;
+  }
+
+  .tp-shortcuts-modal,
+  .tp-dialog-backdrop,
+  .tp-search-modal {
+    align-items: center;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(14px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
+  }
+
+  .tp-shortcuts-dialog,
+  .tp-dialog-surface,
+  .tp-search-dialog {
+    max-height: calc(100dvh - 16px);
+  }
+
+  .tp-shortcuts-head {
+    padding: 12px 16px 10px;
+  }
+
+  .tp-shortcuts-body {
+    padding: 10px 16px;
+  }
+
+  .tp-shortcuts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .tp-shortcut-item {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+
+  .tp-shortcuts-foot {
+    padding: 8px 16px 10px;
+  }
+
+  .tp-fab-top {
+    width: 46px;
+    height: 46px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .tp-snackbar-region {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}

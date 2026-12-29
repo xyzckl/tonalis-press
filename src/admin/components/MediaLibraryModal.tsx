@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import type { MediaAsset } from "../../shared/types";
 import { adminApi } from "../api";
+import { MediaSecurityPolicyCard } from "../security";
+import { ConfirmDialog } from "../ui";
 import { MaterialIcon } from "./Md3Controls";
 
 /**
@@ -68,6 +70,7 @@ export function MediaLibraryModal({
   const [extUrl, setExtUrl] = useState("");
   const [extName, setExtName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<MediaAsset | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -146,20 +149,22 @@ export function MediaLibraryModal({
           </button>
         </div>
 
+        <MediaSecurityPolicyCard usedCount={media.length} r2Enabled={r2Enabled} compact />
+
         {/* Upload or External URL Bar */}
         <div className="adm-card adm-card--tonal" style={{ gap: 10 }}>
           <div className="adm-row adm-row--between">
             <input
               className="adm-input"
               style={{ flex: "1 1 180px" }}
-              placeholder="检索媒体名称或路径..."
+              placeholder="检索媒体名称或地址..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             {r2Enabled ? (
               <label className="tp-btn tp-btn--filled tp-btn--sm" style={{ cursor: "pointer" }}>
                 <MaterialIcon name="upload" size={16} />
-                <span>{busy ? "处理中..." : "上传图片至 R2"}</span>
+                <span>{busy ? "安全校验与上传中..." : "上传图片"}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -173,7 +178,7 @@ export function MediaLibraryModal({
                 />
               </label>
             ) : (
-              <span className="tp-chip tp-chip--surface">未绑定 R2，支持外链图库管理</span>
+              <span className="tp-chip tp-chip--surface">未连接云存储，支持收录外链图片</span>
             )}
           </div>
 
@@ -250,12 +255,7 @@ export function MediaLibraryModal({
                     <button
                       type="button"
                       className="adm-icon-chip-btn adm-icon-chip-btn--danger"
-                      onClick={async () => {
-                        if (!confirm(`确定删除媒体「${item.name}」吗？`)) return;
-                        await adminApi.deleteMedia(item.id);
-                        await onChanged();
-                        onToast("已从媒体库移除");
-                      }}
+                      onClick={() => setPendingDelete(item)}
                     >
                       删
                     </button>
@@ -265,6 +265,36 @@ export function MediaLibraryModal({
             </div>
           )}
         </div>
+
+        <ConfirmDialog
+          open={Boolean(pendingDelete)}
+          title="移除媒体文件"
+          description={
+            pendingDelete
+              ? `确定要从媒体库中移除「${pendingDelete.name}」吗？`
+              : ""
+          }
+          tone="error"
+          iconName="trash"
+          note="若页面中仍引用了此图片地址，移除后对应位置可能无法正常显示。"
+          confirmLabel="确认移除"
+          loading={busy}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            if (!pendingDelete) return;
+            setBusy(true);
+            try {
+              await adminApi.deleteMedia(pendingDelete.id);
+              setPendingDelete(null);
+              await onChanged();
+              onToast("已从媒体库移除");
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : "移除失败");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
       </div>
     </div>
   );

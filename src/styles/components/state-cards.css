@@ -1,0 +1,307 @@
+/* ==========================================================================
+ * Tonalis Press — Unified Feedback, Empty & Error State Cards (MD3 + Monet)
+ * STRICT RULE: ZERO hardcoded #hex colors. ZERO dense/masonry layout rules.
+ * ========================================================================== */
+
+.tp-state-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-4);
+  padding: clamp(22px, 3vw, 36px);
+  border-radius: var(--tp-radius-outer);
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tp-state-card--compact {
+  padding: var(--tp-space-5);
+  border-radius: var(--tp-radius-md);
+  gap: var(--tp-space-3);
+}
+
+.tp-state-card-layout {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tp-space-5);
+  min-width: 0;
+}
+
+@container (min-width: 540px) {
+  .tp-state-card-layout {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.tp-state-card-icon-wrap {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.tp-state-card--compact .tp-state-card-icon-wrap {
+  width: 56px;
+  height: 56px;
+}
+
+.tp-state-card-poly {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--md-sys-color-primary-container);
+}
+
+.tp-tone--error .tp-state-card-poly {
+  fill: var(--md-sys-color-error);
+}
+
+.tp-tone--tertiary .tp-state-card-poly {
+  fill: var(--md-sys-color-primary-container);
+}
+
+.tp-tone--primary .tp-state-card-poly {
+  fill: var(--md-sys-color-tertiary-container);
+}
+
+.tp-state-card-icon-fg {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.tp-tone--error .tp-state-card-icon-fg {
+  color: var(--md-sys-color-on-error);
+}
+
+.tp-tone--primary .tp-state-card-icon-fg {
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.tp-state-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+}
+
+.tp-state-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-2);
+}
+
+.tp-state-card-title {
+  margin: 0;
+  font-size: var(--tp-type-headline);
+  font-weight: 780;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.tp-state-card--compact .tp-state-card-title {
+  font-size: var(--tp-type-title);
+}
+
+.tp-state-card-desc {
+  margin: 0;
+  max-width: var(--tp-measure-desc);
+  line-height: var(--tp-lh-desc);
+  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
+  opacity: 0.96;
+}
+
+.tp-state-card-hint {
+  margin: 2px 0 0;
+  max-width: var(--tp-measure-desc);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
+  opacity: 0.88;
+}
+
+.tp-state-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-2);
+  margin-top: var(--tp-space-2);
+}
+
+/* Museum Motion Preference & Shortcut Controls Footer Strip */
+.tp-museum-utility-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid var(--tp-border-subtle);
+  box-shadow: var(--tp-highlight-top);
+}
+
+.tp-footer-shortcuts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tp-ctrl-sm);
+  padding: 0 12px;
+  border-radius: var(--tp-radius-pill);
+  border: 1px solid var(--tp-border-subtle);
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--tp-dur-fast) var(--tp-ease-standard),
+    color var(--tp-dur-fast) var(--tp-ease-standard),
+    background-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+@media (hover: hover) {
+  .tp-footer-shortcuts-btn:hover {
+    border-color: var(--tp-border-emphasis);
+    color: var(--md-sys-color-on-surface);
+  }
+}
+
+.tp-footer-shortcuts-btn:focus-visible {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+
+/* ---------------- Component Museum Interactive Live Control Bar ---------------- */
+.tp-museum-livebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  margin-block-end: 20px;
+  border-radius: var(--md-sys-shape-corner-extra-large, 28px);
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.tp-museum-livebar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tp-museum-livebar-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.tp-museum-livebar-hint {
+  font-size: 0.82rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-museum-livebar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-museum-livebar-body {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: center;
+}
+
+.tp-museum-livebar-body[hidden] {
+  display: none;
+}
+
+.tp-museum-livebar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-museum-livebar-label {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tp-museum-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tp-museum-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--tp-border-subtle);
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.tp-museum-swatch::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background-color: var(--tp-swatch-preview);
+  flex-shrink: 0;
+}
+
+.tp-museum-swatch[aria-pressed="true"] {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: var(--md-sys-color-primary);
+}
+
+.tp-museum-livebar-select {
+  min-width: 112px;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+}
+
+.tp-museum-motion-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tp-museum-motion-group button[aria-pressed="true"] {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: var(--md-sys-color-primary);
+}

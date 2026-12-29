@@ -26,8 +26,10 @@ import { getUnsupportedBrowser } from "../shared/browser-support";
 import {
   createDefault404Blocks,
   createDesignPreviewBlocks,
+  createExtendedStarterTemplates,
   createStarterTemplates,
 } from "../shared/templates";
+import { isExtendedBlockType, sanitizeExtendedBlock, type ExtendedPageBlock } from "../shared/blocks";
 import {
   isValidHexColor,
   sanitizeUrl,
@@ -117,6 +119,22 @@ import {
   sliceSitemapPage,
   submitIndexNow,
 } from "./seo";
+import {
+  REQUEST_GUARD_LIMITS,
+  checkDeclaredContentLength,
+  executeSafeBackupImport,
+  hashAuditActorIp,
+  inspectPathHygiene,
+  isSafeRegexPattern,
+  pruneAdminAuditLogs,
+  recordAdminAudit,
+  renderSafeMarkdownArchive,
+  sanitizeExportBundle,
+} from "./security/index";
+import {
+  handleHardenedMediaUpload,
+  registerAllEnterpriseSecurityRoutes,
+} from "./routes/index";
 import { generateThemeCssBlock } from "../shared/monet";
 import { renderDynamicOgSvg } from "./og";
 import {
@@ -163,6 +181,33 @@ function getSafeLocalReturnPath(rawPath: string | undefined, origin: string): st
 }
 
 app.use("*", async (c, next) => {
+  const rawPathname = (() => {
+    try {
+      return new URL(c.req.url).pathname;
+    } catch {
+      return c.req.path;
+    }
+  })();
+  const pathCheck = inspectPathHygiene(rawPathname);
+  if (!pathCheck.safe) {
+    return c.json({ error: pathCheck.reason || "请求路径不合法。" }, 400);
+  }
+
+  if (
+    (c.req.method === "POST" || c.req.method === "PUT" || c.req.method === "PATCH") &&
+    c.req.path.startsWith("/api/admin/") &&
+    !c.req.path.startsWith("/api/admin/media")
+  ) {
+    const maxBytes =
+      c.req.path.includes("/import") || c.req.path.includes("/backup/")
+        ? REQUEST_GUARD_LIMITS.maxBackupJsonBytes
+        : REQUEST_GUARD_LIMITS.maxAdminJsonBytes;
+    const lenCheck = checkDeclaredContentLength(c.req.raw, maxBytes);
+    if (!lenCheck.ok) {
+      return c.json({ error: lenCheck.error }, lenCheck.status);
+    }
+  }
+
   const path = c.req.path;
   const accept = c.req.header("Accept") || "";
   const cookie = c.req.header("Cookie") || "";
@@ -590,11 +635,29 @@ app.get("/api/auth/status", async (c) => {
   });
 });
 
+function sanitizePageBlocksForStorage(blocks: unknown): PageBlock[] {
+  if (!Array.isArray(blocks)) return [];
+  const out: PageBlock[] = [];
+  for (const item of blocks) {
+    if (!item || typeof item !== "object" || typeof (item as { type?: unknown }).type !== "string") {
+      continue;
+    }
+    const blk = item as PageBlock;
+    if (isExtendedBlockType(blk.type)) {
+      out.push(sanitizeExtendedBlock(blk as ExtendedPageBlock));
+    } else {
+      out.push(blk);
+    }
+  }
+  return out;
+}
+
 app.post("/api/auth/login", async (c) => {
   const expectedPassword = c.env.ADMIN_PASSWORD;
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
   if (!expectedPassword?.trim()) {
     return c.json(
-      { error: "ADMIN_PASSWORD secret is not configured in Cloudflare Workers environment." },
+      { error: "管理员密码尚未在服务端配置，请在部署平台的环境变量设置中完成后重试。" },
       503,
     );
   }
@@ -602,10 +665,19 @@ app.post("/api/auth/login", async (c) => {
     isWeakOrPlaceholderSecret(expectedPassword) ||
     (c.env.SESSION_SECRET && isWeakOrPlaceholderSecret(c.env.SESSION_SECRET))
   ) {
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: "auth.login_blocked",
+        category: "auth",
+        outcome: "blocked",
+        actorIpHash: auditIpHash,
+        summary: "检测到弱口令或默认占位密钥，已阻止登录",
+      }),
+    );
     return c.json(
       {
         error:
-          "检测到弱口令或占位符密钥（ADMIN_PASSWORD / SESSION_SECRET），系统已出于安全策略拒绝登录。请在 Cloudflare Workers Settings → Variables and Secrets 中更换为真实高强度随机密钥。",
+          "管理员密码或会话密钥强度不足，系统已暂停登录。请在 Cloudflare 控制台中更新为高强度随机密钥后再试。",
       },
       503,
     );
@@ -614,6 +686,15 @@ app.post("/api/auth/login", async (c) => {
   const ipHash = await hashClientIp(c.req.raw);
   const rateCheck = await checkLoginRateLimit(c.env.DB, ipHash);
   if (!rateCheck.allowed) {
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: "auth.login_blocked",
+        category: "auth",
+        outcome: "blocked",
+        actorIpHash: auditIpHash,
+        summary: `登录尝试过于频繁，已触发冷却限制（剩余 ${rateCheck.retryAfterSec} 秒）`,
+      }),
+    );
     return c.json(
       { error: `登录失败次数过多，请在 ${rateCheck.retryAfterSec} 秒后重试。`, retryAfterSec: rateCheck.retryAfterSec },
       429,
@@ -624,7 +705,7 @@ app.post("/api/auth/login", async (c) => {
   try {
     body = await c.req.json();
   } catch {
-    return c.json({ error: "Invalid JSON payload" }, 400);
+    return c.json({ error: "请求数据格式不正确，请刷新页面后重试。" }, 400);
   }
 
   if (c.env.TURNSTILE_SECRET_KEY) {
@@ -635,6 +716,15 @@ app.post("/api/auth/login", async (c) => {
     );
     if (!okTurnstile) {
       await recordLoginFailure(c.env.DB, ipHash);
+      c.executionCtx.waitUntil(
+        recordAdminAudit(c.env.DB, {
+          action: "auth.login_failure",
+          category: "auth",
+          outcome: "failure",
+          actorIpHash: auditIpHash,
+          summary: "人机验证未通过",
+        }),
+      );
       return c.json({ error: "人机验证未通过，请重试。" }, 403);
     }
   }
@@ -643,9 +733,18 @@ app.post("/api/auth/login", async (c) => {
   const matched = await timingSafeStringEqual(provided, expectedPassword);
   if (!matched) {
     const lockoutSec = await recordLoginFailure(c.env.DB, ipHash);
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: "auth.login_failure",
+        category: "auth",
+        outcome: "failure",
+        actorIpHash: auditIpHash,
+        summary: lockoutSec > 0 ? `密码校验失败并触发 ${lockoutSec} 秒冷却` : "密码校验失败",
+      }),
+    );
     return c.json(
       {
-        error: lockoutSec > 0 ? `密码错误，已触发 ${lockoutSec} 秒冷却限制。` : "密码错误。",
+        error: lockoutSec > 0 ? `密码错误，已触发 ${lockoutSec} 秒冷却限制。` : "密码不正确，请核对后重试。",
       },
       401,
     );
@@ -654,10 +753,32 @@ app.post("/api/auth/login", async (c) => {
   await clearLoginFailures(c.env.DB, ipHash);
   const token = await createSessionToken(getSessionSecret(c.env));
   c.header("Set-Cookie", buildSessionSetCookie(token, c.req.url));
+  c.executionCtx.waitUntil(
+    Promise.all([
+      recordAdminAudit(c.env.DB, {
+        action: "auth.login_success",
+        category: "auth",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        summary: "管理员验证通过并建立安全会话",
+      }),
+      pruneAdminAuditLogs(c.env.DB),
+    ]),
+  );
   return c.json({ ok: true });
 });
 
-app.post("/api/auth/logout", (c) => {
+app.post("/api/auth/logout", async (c) => {
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "auth.logout",
+      category: "auth",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      summary: "管理员已安全退出登录",
+    }),
+  );
   c.header("Set-Cookie", buildSessionClearCookie(c.req.url));
   return c.json({ ok: true });
 });
@@ -727,6 +848,14 @@ app.use("/api/admin/*", async (c, next) => {
   await next();
 });
 
+// Mount Enterprise Security Posture, Audit Logs, DB Integrity, Content Safety Scanner,
+// Backup Dry-Run & Hardened Media Integrity Admin API routes
+registerAllEnterpriseSecurityRoutes(app, {
+  getSessionSecret,
+  purgeCaches: purgePageRelatedCaches,
+  mountPrimaryUploadRoute: false,
+});
+
 app.get("/api/admin/bootstrap", async (c) => {
   const [settings, pages, taxonomies, redirects, verificationFiles, accessRules, errorPages, stats, media] =
     await Promise.all([
@@ -750,7 +879,7 @@ app.get("/api/admin/bootstrap", async (c) => {
     errorPages,
     stats,
     media,
-    starterTemplates: createStarterTemplates(),
+    starterTemplates: createExtendedStarterTemplates(),
     r2Enabled: Boolean(c.env.MEDIA),
   });
 });
@@ -973,6 +1102,18 @@ app.post("/api/admin/setup", async (c) => {
 
   const origin = new URL(c.req.url).origin;
   await purgePageRelatedCaches(origin, ["home", "error-404"]);
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "settings.setup_complete",
+      category: "settings",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      targetType: "site",
+      targetId: "default",
+      summary: `完成站点初始化：${siteName}`,
+    }),
+  );
   return c.json({ ok: true, settings: savedSettings });
 });
 
@@ -1145,6 +1286,19 @@ app.put("/api/admin/settings", async (c) => {
     origin,
     allPages.map((p) => p.slug),
   );
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "settings.update",
+      category: "settings",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      targetType: "settings",
+      targetId: "default",
+      summary: "更新了站点配置、外观或布局参数",
+      details: { updatedKeys: Object.keys(patch) },
+    }),
+  );
 
   return c.json({ settings: saved });
 });
@@ -1183,7 +1337,7 @@ app.post("/api/admin/pages", async (c) => {
         title: (body.title || "未命名页面").trim(),
         excerpt: (body.excerpt || "").trim(),
         coverUrl: sanitizeUrl(body.coverUrl || "", true),
-        blocks: Array.isArray(body.blocks) ? (body.blocks as PageBlock[]) : [],
+        blocks: sanitizePageBlocksForStorage(body.blocks),
         seoTitle: (body.seoTitle || "").trim(),
         seoDescription: (body.seoDescription || "").trim(),
         ogImage: sanitizeUrl(body.ogImage || "", true),
@@ -1214,6 +1368,19 @@ app.post("/api/admin/pages", async (c) => {
       const targetUrl = saved.pageType === "home" ? `${siteOrigin}/` : `${siteOrigin}/${saved.slug}`;
       c.executionCtx.waitUntil(submitIndexNow(siteOrigin, settings.indexNowKey, [targetUrl]));
     }
+    const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: saved.status === "published" ? "page.publish" : "page.create",
+        category: "page",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "page",
+        targetId: saved.id,
+        summary: `创建页面「${saved.title}」（/${saved.slug}）`,
+        details: { status: saved.status, blockCount: saved.blocks.length },
+      }),
+    );
     return c.json({ page: saved }, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to create page";
@@ -1257,7 +1424,7 @@ app.put("/api/admin/pages/:id", async (c) => {
         title: (body.title ?? existing.title).trim(),
         excerpt: (body.excerpt ?? existing.excerpt).trim(),
         coverUrl: body.coverUrl !== undefined ? sanitizeUrl(body.coverUrl, true) : existing.coverUrl,
-        blocks: Array.isArray(body.blocks) ? (body.blocks as PageBlock[]) : existing.blocks,
+        blocks: Array.isArray(body.blocks) ? sanitizePageBlocksForStorage(body.blocks) : existing.blocks,
         seoTitle: (body.seoTitle ?? existing.seoTitle).trim(),
         seoDescription: (body.seoDescription ?? existing.seoDescription).trim(),
         ogImage: body.ogImage !== undefined ? sanitizeUrl(body.ogImage, true) : existing.ogImage,
@@ -1289,6 +1456,25 @@ app.put("/api/admin/pages/:id", async (c) => {
       const targetUrl = saved.pageType === "home" ? `${siteOrigin}/` : `${siteOrigin}/${saved.slug}`;
       c.executionCtx.waitUntil(submitIndexNow(siteOrigin, settings.indexNowKey, [targetUrl]));
     }
+    const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+    const pageAction =
+      saved.status === "published" && existing.status !== "published"
+        ? "page.publish"
+        : saved.status !== "published" && existing.status === "published"
+          ? "page.unpublish"
+          : "page.update";
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: pageAction,
+        category: "page",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "page",
+        targetId: saved.id,
+        summary: `更新页面「${saved.title}」（状态：${saved.status}）`,
+        details: { slug: saved.slug, status: saved.status, blockCount: saved.blocks.length },
+      }),
+    );
     return c.json({ page: saved });
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : "Failed to save page" }, 400);
@@ -1328,7 +1514,21 @@ app.delete("/api/admin/pages/:id", async (c) => {
   }
   await deletePage(c.env.DB, existing.id);
   const origin = new URL(c.req.url).origin;
-  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, [existing.slug]));
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    Promise.all([
+      purgePageRelatedCaches(origin, [existing.slug]),
+      recordAdminAudit(c.env.DB, {
+        action: "page.delete",
+        category: "page",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "page",
+        targetId: existing.id,
+        summary: `删除页面「${existing.title}」（/${existing.slug}）`,
+      }),
+    ]),
+  );
   return c.json({ ok: true });
 });
 
@@ -1341,7 +1541,21 @@ app.post("/api/admin/pages/:id/revisions/:revId/restore", async (c) => {
   const restored = await restorePageRevision(c.env.DB, c.req.param("id"), c.req.param("revId"));
   if (!restored) return c.json({ error: "Revision not found" }, 404);
   const origin = new URL(c.req.url).origin;
-  c.executionCtx.waitUntil(purgePageRelatedCaches(origin, [restored.slug]));
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    Promise.all([
+      purgePageRelatedCaches(origin, [restored.slug]),
+      recordAdminAudit(c.env.DB, {
+        action: "page.restore",
+        category: "page",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "page",
+        targetId: restored.id,
+        summary: `将页面「${restored.title}」回滚至历史版本`,
+      }),
+    ]),
+  );
   return c.json({ page: restored });
 });
 
@@ -1430,10 +1644,9 @@ app.post("/api/admin/access-rules", async (c) => {
     return c.json({ error: "Rule name and pattern are required" }, 400);
   }
   if (body.matchMode === "regex") {
-    try {
-      new RegExp(body.pattern, "i");
-    } catch {
-      return c.json({ error: "Invalid regular expression pattern" }, 400);
+    const regexCheck = isSafeRegexPattern(body.pattern);
+    if (!regexCheck.safe) {
+      return c.json({ error: regexCheck.reason || "正则表达式存在安全风险，请简化规则后重试" }, 400);
     }
   }
   const saved = await upsertAccessRule(c.env.DB, {
@@ -1447,11 +1660,37 @@ app.post("/api/admin/access-rules", async (c) => {
     actionValue: body.action === "redirect" ? sanitizeUrl(body.actionValue || "", true) : "",
     priority: Number.isFinite(body.priority) ? Number(body.priority) : 100,
   });
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "security.rule_save",
+      category: "security",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      targetType: "access_rule",
+      targetId: saved.id,
+      summary: `保存访问控制规则「${saved.name}」`,
+      details: { matchTarget: saved.matchTarget, matchMode: saved.matchMode, action: saved.action, enabled: saved.enabled },
+    }),
+  );
   return c.json({ accessRule: saved });
 });
 
 app.delete("/api/admin/access-rules/:id", async (c) => {
-  await deleteAccessRule(c.env.DB, c.req.param("id"));
+  const id = c.req.param("id");
+  await deleteAccessRule(c.env.DB, id);
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "security.rule_delete",
+      category: "security",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      targetType: "access_rule",
+      targetId: id,
+      summary: "删除了一条访问控制规则",
+    }),
+  );
   return c.json({ ok: true });
 });
 
@@ -1507,72 +1746,33 @@ app.get("/api/admin/media", async (c) => {
 });
 
 app.post("/api/admin/media", async (c) => {
-  const contentType = c.req.header("Content-Type") || "";
-  if (contentType.includes("application/json")) {
-    const body = (await c.req.json()) as { url?: string; name?: string };
-    const safeUrl = sanitizeUrl((body.url || "").trim(), true);
-    if (!safeUrl) {
-      return c.json({ error: "请输入有效的图片地址" }, 400);
-    }
-    if (safeUrl.startsWith("http")) {
-      const check = validateExternalHttpsUrl(safeUrl);
-      if (!check.valid) {
-        return c.json({ error: check.reason || "仅允许公网 HTTPS 图片地址" }, 400);
-      }
-    }
-    const name = (body.name || safeUrl.split("/").pop() || "外部图片").trim().slice(0, 120);
-    const asset = await upsertMediaAsset(c.env.DB, {
-      url: safeUrl,
-      name,
-      mimeType: "image/*",
-      sizeBytes: 0,
-      source: "external",
-    });
-    return c.json({ url: asset.url, asset }, 201);
-  }
-
-  if (!c.env.MEDIA) {
-    return c.json({ error: "R2 MEDIA binding is not configured in wrangler.jsonc" }, 501);
-  }
-  const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) {
-    return c.json({ error: "Missing file field" }, 400);
-  }
-  if (!file.type.startsWith("image/")) {
-    return c.json({ error: "Only image uploads are supported" }, 400);
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    return c.json({ error: "File exceeds 10MB limit" }, 413);
-  }
-  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "webp";
-  const key = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
-  await c.env.MEDIA.put(key, file.stream(), {
-    httpMetadata: { contentType: file.type },
-  });
-  const url = `/media/${key}`;
-  const asset = await upsertMediaAsset(c.env.DB, {
-    url,
-    name: file.name.slice(0, 120),
-    mimeType: file.type,
-    sizeBytes: file.size,
-    source: "r2",
-  });
-  return c.json({ url, key, asset }, 201);
+  return handleHardenedMediaUpload(c, { getSessionSecret });
 });
 
 app.delete("/api/admin/media/:id", async (c) => {
   const id = c.req.param("id");
   const deleted = await deleteMediaAsset(c.env.DB, id);
-  if (!deleted) return c.json({ error: "Media asset not found" }, 404);
+  if (!deleted) return c.json({ error: "未找到对应的媒体文件" }, 404);
   if (deleted.source === "r2" && deleted.url.startsWith("/media/") && c.env.MEDIA) {
     const key = deleted.url.slice("/media/".length);
     await c.env.MEDIA.delete(key).catch(() => {});
   }
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "media.delete",
+      category: "media",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      targetType: "media",
+      targetId: deleted.id,
+      summary: `移除媒体文件「${deleted.name}」`,
+    }),
+  );
   return c.json({ ok: true });
 });
 
-// Full Site Backup Import & Restore (merge or replace)
+// Full Site Backup Import & Restore (validated, transactional with snapshot rollback + audit)
 app.post("/api/admin/import", async (c) => {
   let payload: {
     mode?: "merge" | "replace";
@@ -1581,50 +1781,102 @@ app.post("/api/admin/import", async (c) => {
   try {
     payload = await c.req.json();
   } catch {
-    return c.json({ error: "Invalid JSON payload" }, 400);
+    return c.json({ error: "备份文件不是有效的 JSON 格式" }, 400);
   }
   const mode = payload.mode === "replace" ? "replace" : "merge";
   const bundle = payload.bundle ?? (payload as unknown as Parameters<typeof importSiteBundle>[1]);
   if (!bundle || typeof bundle !== "object" || (!bundle.settings && !Array.isArray(bundle.pages))) {
     return c.json({ error: "无效的备份文件结构" }, 400);
   }
-  const counts = await importSiteBundle(c.env.DB, bundle, mode);
+  const result = await executeSafeBackupImport(c.env.DB, bundle, mode);
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+  if (!result.applied) {
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: "backup.import",
+        category: "backup",
+        outcome: "blocked",
+        actorIpHash: auditIpHash,
+        summary: `备份导入被校验拦截（${result.report.issues.filter((i) => i.severity === "error").length} 项错误）`,
+      }),
+    );
+    return c.json(
+      { error: result.error || "备份校验未通过，未对现有数据做任何修改", report: result.report },
+      400,
+    );
+  }
   const allPages = await listPages(c.env.DB);
   const origin = new URL(c.req.url).origin;
   await purgePageRelatedCaches(
     origin,
     allPages.map((p) => p.slug),
   );
-  return c.json({ ok: true, mode, counts });
+  const appliedCounts = result.applied ?? {
+    pages: 0,
+    taxonomies: 0,
+    redirects: 0,
+    verificationFiles: 0,
+    accessRules: 0,
+    errorPages: 0,
+  };
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "backup.import",
+      category: "backup",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      summary: `已通过${mode === "replace" ? "完整覆盖" : "合并"}模式恢复站点备份`,
+      details: { mode, counts: appliedCounts },
+    }),
+  );
+  return c.json({ ok: true, mode, counts: appliedCounts, report: result.report });
 });
 
-// Full Site Backup Export (JSON or Markdown Archive JSON)
+// Full Site Backup Export (Sanitized JSON or Markdown Archive with SHA-256 fingerprint + audit)
 app.get("/api/admin/export", async (c) => {
   const format = c.req.query("format") || "json";
-  const bundle = await exportSiteBundle(c.env.DB);
+  const rawBundle = await exportSiteBundle(c.env.DB);
+  const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
+
   if (format === "markdown") {
-    const mdDocs = bundle.pages.map((p) => {
-      const mdBlocks = p.blocks
-        .map((b) => (b.type === "markdown" ? b.content : `<!-- block:${b.type} -->\n\`\`\`json\n${JSON.stringify(b, null, 2)}\n\`\`\``))
-        .join("\n\n");
-      return `---\nslug: ${p.slug}\ntitle: ${p.title}\ntype: ${p.pageType}\nstatus: ${p.status}\nupdatedAt: ${p.updatedAt}\n---\n\n${mdBlocks}\n`;
-    });
-    const errorPageDocs = bundle.errorPages.map(
-      (errorPage) =>
-        `---\nhttpStatus: ${errorPage.statusCode}\nupdatedAt: ${errorPage.updatedAt}\n---\n\n# ${errorPage.title}\n\n${errorPage.description}\n\n[${errorPage.actionLabel}](${errorPage.actionHref})\n`,
+    const mdResult = await renderSafeMarkdownArchive(rawBundle);
+    c.executionCtx.waitUntil(
+      recordAdminAudit(c.env.DB, {
+        action: "backup.export",
+        category: "backup",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        summary: `导出了 Markdown 站点文档归档（${mdResult.pageCount} 个页面）`,
+      }),
     );
-    return new Response([...mdDocs, ...errorPageDocs].join("\n\n========================================\n\n"), {
+    return new Response(mdResult.markdown, {
       headers: {
         "Content-Type": "text/markdown; charset=utf-8",
         "Content-Disposition": `attachment; filename="tonalis-press-export-${new Date().toISOString().slice(0, 10)}.md"`,
+        "X-Backup-SHA256": mdResult.sha256Hex,
       },
     });
   }
 
-  return new Response(JSON.stringify(bundle, null, 2), {
+  const sanitized = await sanitizeExportBundle(rawBundle);
+  c.executionCtx.waitUntil(
+    recordAdminAudit(c.env.DB, {
+      action: "backup.export",
+      category: "backup",
+      outcome: "success",
+      actorIpHash: auditIpHash,
+      summary: `导出了完整 JSON 站点备份（${sanitized.bundle.pages.length} 个页面）`,
+      details: {
+        redactedUrlCount: sanitized.redactedUrlCount,
+        strippedSensitiveFields: sanitized.strippedSensitiveFields,
+      },
+    }),
+  );
+  return new Response(JSON.stringify(sanitized.bundle, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="tonalis-press-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+      "X-Backup-SHA256": sanitized.sha256Hex,
     },
   });
 });

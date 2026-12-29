@@ -11,15 +11,26 @@
 import "../../styles/tokens.css";
 import "../../styles/layout.css";
 import "../../styles/containers.css";
+import "../../styles/materials.css";
+import "../../styles/blocks/index.css";
+import "../../styles/components/index.css";
+import "../../styles/components/state-cards.css";
+import "../../styles/responsive-polish.css";
 
 import { DEFAULT_THEME_CONFIG, type ThemeConfig } from "../../shared/types";
 import { globalScheduler } from "../engine/spring";
+import { installMotionDebugApi, mountMotionDiagnostics } from "../engine/diagnostics";
+import { initMotionPreferences, mountMotionPreferenceControls } from "../engine/motion-prefs";
+import { mountAccessibilitySuite } from "../engine/a11y";
 import { bindHapticTriggers, configureHaptics } from "../engine/haptics";
 import { mountExpressiveLoaders, mountHeroPolygons, mountIconTrays } from "../engine/morph";
 import { mountRipples } from "../engine/ripple";
 import { mountLightbox, mountStaggeredEntrance } from "../engine/transitions";
 import { hydrateWallpaperMonet, mountThemeToggle } from "../engine/theme";
 import { coordinatePagePreloader } from "../engine/preloader";
+import { mountAllUiComponents, mountMuseumLiveToolbar } from "../components";
+import { mountKeyboardShortcutsHelper } from "../components/shortcuts-modal";
+import { mountFeedbackStateActions } from "../components/state-sync";
 import {
   mountAccordions,
   mountAnnouncementMotion,
@@ -61,12 +72,17 @@ function bootPublicRuntime(): void {
   const theme = readBootConfig();
 
   globalScheduler.setMaxFps(theme.maxFps);
+  installMotionDebugApi();
+  initMotionPreferences({ baselineMaxFps: theme.maxFps });
   configureHaptics({
     enabled: theme.hapticsEnabled,
     iosEnabled: theme.iosHapticsEnabled,
   });
 
   mountThemeToggle(theme);
+  mountAccessibilitySuite(document);
+  mountMotionPreferenceControls(document);
+  mountMotionDiagnostics(document);
   mountExpressiveLoaders(document);
 
   let resolveWallpaper!: () => void;
@@ -104,6 +120,10 @@ function bootPublicRuntime(): void {
   mountSpringPhaseLab(document);
   mountTimelineInteractions(document);
   mountLightbox();
+  mountAllUiComponents(document);
+  mountMuseumLiveToolbar(document);
+  mountKeyboardShortcutsHelper(document);
+  mountFeedbackStateActions(document);
 
   coordinatePagePreloader({
     wallpaperReady,

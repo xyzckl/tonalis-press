@@ -27,6 +27,18 @@ export type ExpressiveShape =
 
 export type ContainerTone = "surface" | "primary" | "secondary" | "tertiary" | "error";
 
+export type ContainerMaterial = "inherit" | "solid" | "tonal" | "raised" | "glass" | "emphasis";
+
+export type UiComponentState =
+  | "default"
+  | "hover"
+  | "focus"
+  | "pressed"
+  | "selected"
+  | "disabled"
+  | "error"
+  | "success";
+
 export type WidthPreset = "narrow" | "standard" | "wide";
 
 export type ContainerWidthMode = "compact" | "comfort" | "wide" | "full";
@@ -183,6 +195,7 @@ export interface BaseBlock {
   type: BlockType;
   visible: boolean;
   width?: WidthPreset;
+  material?: ContainerMaterial;
   sectionTitle?: string;
   sectionSubtitle?: string;
 }
@@ -199,7 +212,17 @@ export type BlockType =
   | "faq"
   | "split_feature"
   | "posts_feed"
-  | "two_column";
+  | "two_column"
+  | "metrics_grid"
+  | "feature_grid"
+  | "steps_flow"
+  | "testimonials"
+  | "pricing_table"
+  | "media_showcase"
+  | "download_matrix"
+  | "cta_banner"
+  | "comparison_table"
+  | "grouped_faq";
 
 export interface CtaAction {
   label: string;
@@ -376,6 +399,206 @@ export interface TwoColumnBlock extends BaseBlock {
   right: TwoColumnSlot;
 }
 
+/* ==================== Extended CMS Content Blocks (Phase 3) ==================== */
+
+export interface MetricItem {
+  id: string;
+  visible: boolean;
+  label: string;
+  value: string;
+  unit?: string;
+  trend?: string;
+  trendDirection?: "up" | "down" | "flat";
+  note?: string;
+  iconName?: string;
+  tone: ContainerTone;
+}
+
+export interface MetricsGridBlock extends BaseBlock {
+  type: "metrics_grid";
+  columnsDesktop: 2 | 3 | 4;
+  items: MetricItem[];
+}
+
+export interface FeatureGridItem {
+  id: string;
+  visible: boolean;
+  title: string;
+  description: string;
+  iconName?: string;
+  iconShape?: ExpressiveShape;
+  badge?: string;
+  href?: string;
+  external?: boolean;
+  tone: ContainerTone;
+}
+
+export interface FeatureGridBlock extends BaseBlock {
+  type: "feature_grid";
+  columnsDesktop: 2 | 3;
+  items: FeatureGridItem[];
+}
+
+export interface StepFlowItem {
+  id: string;
+  visible: boolean;
+  stepNumber?: string;
+  title: string;
+  description: string;
+  durationHint?: string;
+  iconName?: string;
+  tone?: ContainerTone;
+}
+
+export interface StepsFlowBlock extends BaseBlock {
+  type: "steps_flow";
+  layout: "horizontal" | "vertical";
+  tone: ContainerTone;
+  items: StepFlowItem[];
+}
+
+export interface TestimonialItem {
+  id: string;
+  visible: boolean;
+  quote: string;
+  authorName: string;
+  authorRole: string;
+  authorOrg?: string;
+  avatarUrl?: string;
+  avatarText?: string;
+  rating?: number;
+  highlight?: string;
+  tone: ContainerTone;
+}
+
+export interface TestimonialsBlock extends BaseBlock {
+  type: "testimonials";
+  columnsDesktop: 1 | 2 | 3;
+  items: TestimonialItem[];
+}
+
+export interface PricingPlan {
+  id: string;
+  visible: boolean;
+  name: string;
+  badge?: string;
+  priceMonthly: string;
+  priceYearly?: string;
+  periodLabel?: string;
+  description: string;
+  features: string[];
+  highlighted?: boolean;
+  cta?: CtaAction;
+  tone: ContainerTone;
+}
+
+export interface PricingTableBlock extends BaseBlock {
+  type: "pricing_table";
+  enableBillingToggle: boolean;
+  monthlyLabel: string;
+  yearlyLabel: string;
+  yearlySavingsNote?: string;
+  columnsDesktop: 2 | 3;
+  plans: PricingPlan[];
+}
+
+export interface MediaShowcaseItem {
+  id: string;
+  visible: boolean;
+  kind: "screenshot" | "video_cover" | "diagram";
+  title: string;
+  caption?: string;
+  mediaUrl: string;
+  mediaAlt: string;
+  actionUrl?: string;
+  durationLabel?: string;
+  aspect: "16/9" | "4/3" | "1/1" | "auto";
+}
+
+export interface MediaShowcaseBlock extends BaseBlock {
+  type: "media_showcase";
+  layout: "spotlight" | "grid";
+  tone: ContainerTone;
+  items: MediaShowcaseItem[];
+}
+
+export interface DownloadPlatformItem {
+  id: string;
+  visible: boolean;
+  platform: string;
+  architecture?: string;
+  version: string;
+  fileSize?: string;
+  checksum?: string;
+  href: string;
+  external?: boolean;
+  iconName?: string;
+  recommended?: boolean;
+  note?: string;
+}
+
+export interface DownloadMatrixBlock extends BaseBlock {
+  type: "download_matrix";
+  releaseNotesHref?: string;
+  releaseNotesLabel?: string;
+  tone: ContainerTone;
+  items: DownloadPlatformItem[];
+}
+
+export interface CtaBannerBlock extends BaseBlock {
+  type: "cta_banner";
+  eyebrow?: string;
+  title: string;
+  description: string;
+  iconName?: string;
+  align: "left" | "center";
+  tone: ContainerTone;
+  primaryCta: CtaAction;
+  secondaryCta?: CtaAction;
+}
+
+export interface ComparisonRow {
+  id: string;
+  visible: boolean;
+  feature: string;
+  category?: string;
+  values: string[];
+  note?: string;
+}
+
+export interface ComparisonTableBlock extends BaseBlock {
+  type: "comparison_table";
+  columns: string[];
+  highlightColumnIndex?: number;
+  footnote?: string;
+  tone: ContainerTone;
+  rows: ComparisonRow[];
+}
+
+export interface GroupedFaqItem {
+  id: string;
+  visible: boolean;
+  question: string;
+  answer: string;
+  defaultOpen?: boolean;
+}
+
+export interface FaqGroup {
+  id: string;
+  visible: boolean;
+  title: string;
+  description?: string;
+  iconName?: string;
+  items: GroupedFaqItem[];
+}
+
+export interface GroupedFaqBlock extends BaseBlock {
+  type: "grouped_faq";
+  tone: ContainerTone;
+  showSearch: boolean;
+  groups: FaqGroup[];
+}
+
 export type PageBlock =
   | HeroBlock
   | BentoGridBlock
@@ -388,7 +611,17 @@ export type PageBlock =
   | FaqBlock
   | SplitFeatureBlock
   | PostsFeedBlock
-  | TwoColumnBlock;
+  | TwoColumnBlock
+  | MetricsGridBlock
+  | FeatureGridBlock
+  | StepsFlowBlock
+  | TestimonialsBlock
+  | PricingTableBlock
+  | MediaShowcaseBlock
+  | DownloadMatrixBlock
+  | CtaBannerBlock
+  | ComparisonTableBlock
+  | GroupedFaqBlock;
 
 export type PageType = "home" | "page" | "post" | "error_404";
 export type PageStatus = "draft" | "published" | "archived";
@@ -546,6 +779,109 @@ export interface SiteExportBundle {
   errorPages: ErrorPageConfig[];
 }
 
+/* ==================== Security & Data Reliability Types (Phase 7) ==================== */
+
+export type AuditCategory = "auth" | "page" | "settings" | "security" | "media" | "backup" | "system";
+export type AuditOutcome = "success" | "failure" | "blocked";
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  category: AuditCategory;
+  outcome: AuditOutcome;
+  actorIpHash: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuditLogQueryResult {
+  items: AuditLogEntry[];
+  total: number;
+  retentionDays: number;
+  maxEntries: number;
+}
+
+export interface MediaIntegrityMeta {
+  assetId: string;
+  sha256Hex: string;
+  width: number;
+  height: number;
+  detectedMime: string;
+  sanitized: boolean;
+  createdAt: string;
+}
+
+export interface BackupValidationIssue {
+  severity: "error" | "warning";
+  path: string;
+  message: string;
+}
+
+export interface BackupEntityDiff {
+  entity: "settings" | "pages" | "taxonomies" | "redirects" | "verificationFiles" | "accessRules" | "errorPages";
+  label: string;
+  add: number;
+  update: number;
+  skip: number;
+  remove: number;
+  highlights: string[];
+}
+
+export interface BackupDryRunReport {
+  valid: boolean;
+  mode: "merge" | "replace";
+  bundleVersion: string;
+  exportedAt: string;
+  issues: BackupValidationIssue[];
+  diffs: BackupEntityDiff[];
+  totals: {
+    add: number;
+    update: number;
+    skip: number;
+    remove: number;
+  };
+  destructiveImpact: string[];
+}
+
+export interface SecurityPostureCheck {
+  id: string;
+  title: string;
+  status: "pass" | "warning" | "error";
+  summary: string;
+  recommendation: string;
+}
+
+export interface SecurityPostureReport {
+  checkedAt: string;
+  overallStatus: "healthy" | "attention" | "critical";
+  score: number;
+  checks: SecurityPostureCheck[];
+  recentAuth: {
+    success24h: number;
+    failure24h: number;
+    blocked24h: number;
+    activeLockouts: number;
+    lastSuccessAt: string | null;
+  };
+  auditStatus: {
+    totalLogs: number;
+    retentionDays: number;
+    maxEntries: number;
+  };
+  backupStatus: {
+    lastExportAt: string | null;
+    lastImportAt: string | null;
+  };
+  migrationStatus: {
+    currentVersion: string;
+    auditTableReady: boolean;
+    mediaIntegrityReady: boolean;
+  };
+}
+
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   wallpaperMode: "solid",
   wallpaperUrl: "",
@@ -564,7 +900,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   density: "standard",
   fontMode: "system",
   customFontCssUrl: "",
-  maxFps: "unlimited",
+  maxFps: 60,
   hapticsEnabled: true,
   iosHapticsEnabled: true,
   presets: [],
@@ -633,9 +969,9 @@ export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
         type: "announcement",
         visible: true,
         title: "站点公告",
-        badge: "NOTICE",
+        badge: "公告",
         tone: "tertiary",
-        content: "欢迎来到我的门户站点！你可以在后台「布局」面板自由定制左右侧边栏挂件与移动端展示方式。",
+        content: "欢迎来到本站。你可以在后台的布局设置中自定义侧边栏内容与手机端展示方式。",
       },
       {
         id: "w-right-tags",
@@ -651,15 +987,15 @@ export const DEFAULT_LAYOUT_CONFIG: LayoutConfig = {
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: "default",
   siteName: "Tonalis Press",
-  siteTagline: "Material Design 3 Expressive Portal CMS",
+  siteTagline: "清晰流畅的个人与团队门户站",
   siteUrl: "",
   logoUrl: "",
   logoShape: "cookie-8",
   defaultSeoTitle: "Tonalis Press",
-  defaultSeoDescription: "Serverless Material Design 3 Expressive web portal CMS.",
+  defaultSeoDescription: "简洁清晰的动态配色个人与项目门户网站。",
   defaultOgImage: "",
   navItems: [],
-  footerText: "Powered by Tonalis Press",
+  footerText: "由 Tonalis Press 驱动",
   indexNowKey: "",
   analyticsDomain: "",
   analyticsSiteId: "",

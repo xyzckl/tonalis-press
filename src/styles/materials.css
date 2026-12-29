@@ -1,0 +1,913 @@
+/* ==========================================================================
+ * Tonalis Press — Material Design 3 Surface Materials, Harmonized Semantic Tones,
+ * Interactive State Layers & Admin Visual Studio Matrix Styles
+ *
+ * STRICT DISCIPLINE:
+ * - Zero hardcoded hex literals anywhere in this stylesheet.
+ * - All colors derive solely from Monet CSS custom properties and RGB triplets.
+ * - Single-layer frosted glass discipline (never nest backdrop-filter).
+ * - Never use dense grid packing or CSS multi-column masonry.
+ * ========================================================================== */
+
+/* --- Extended Harmonized Semantic Tones (Success / Info / Warning) --- */
+.tp-tone--success {
+  --tp-card-bg: var(--md-sys-color-success-container, var(--md-sys-color-secondary-container));
+  --tp-card-bg-rgb: var(--md-sys-color-success-container-rgb, var(--md-sys-color-secondary-container-rgb));
+  --tp-card-fg: var(--md-sys-color-on-success-container, var(--md-sys-color-on-secondary-container));
+  --tp-card-muted: var(--md-sys-color-on-success-container, var(--md-sys-color-on-secondary-container));
+  --tp-state-rgb: var(--md-sys-color-on-success-container-rgb, var(--md-sys-color-on-secondary-container-rgb));
+  --tp-tone-accent: var(--md-sys-color-success, var(--md-sys-color-primary));
+  --tp-tone-accent-rgb: var(--md-sys-color-success-rgb, var(--md-sys-color-primary-rgb));
+}
+
+.tp-tone--info {
+  --tp-card-bg: var(--md-sys-color-info-container, var(--md-sys-color-primary-container));
+  --tp-card-bg-rgb: var(--md-sys-color-info-container-rgb, var(--md-sys-color-primary-container-rgb));
+  --tp-card-fg: var(--md-sys-color-on-info-container, var(--md-sys-color-on-primary-container));
+  --tp-card-muted: var(--md-sys-color-on-info-container, var(--md-sys-color-on-primary-container));
+  --tp-state-rgb: var(--md-sys-color-on-info-container-rgb, var(--md-sys-color-on-primary-container-rgb));
+  --tp-tone-accent: var(--md-sys-color-info, var(--md-sys-color-primary));
+  --tp-tone-accent-rgb: var(--md-sys-color-info-rgb, var(--md-sys-color-primary-rgb));
+}
+
+.tp-tone--warning {
+  --tp-card-bg: var(--md-sys-color-warning-container, var(--md-sys-color-tertiary-container));
+  --tp-card-bg-rgb: var(--md-sys-color-warning-container-rgb, var(--md-sys-color-tertiary-container-rgb));
+  --tp-card-fg: var(--md-sys-color-on-warning-container, var(--md-sys-color-on-tertiary-container));
+  --tp-card-muted: var(--md-sys-color-on-warning-container, var(--md-sys-color-on-tertiary-container));
+  --tp-state-rgb: var(--md-sys-color-on-warning-container-rgb, var(--md-sys-color-on-tertiary-container-rgb));
+  --tp-tone-accent: var(--md-sys-color-warning, var(--md-sys-color-tertiary));
+  --tp-tone-accent-rgb: var(--md-sys-color-warning-rgb, var(--md-sys-color-tertiary-rgb));
+}
+
+.tp-chip--success {
+  background-color: var(--md-sys-color-success-container, var(--md-sys-color-secondary-container));
+  color: var(--md-sys-color-on-success-container, var(--md-sys-color-on-secondary-container));
+  border: 1px solid rgba(var(--md-sys-color-success-rgb, var(--md-sys-color-primary-rgb)), 0.34);
+}
+
+.tp-chip--info {
+  background-color: var(--md-sys-color-info-container, var(--md-sys-color-primary-container));
+  color: var(--md-sys-color-on-info-container, var(--md-sys-color-on-primary-container));
+  border: 1px solid rgba(var(--md-sys-color-info-rgb, var(--md-sys-color-primary-rgb)), 0.34);
+}
+
+.tp-chip--warning {
+  background-color: var(--md-sys-color-warning-container, var(--md-sys-color-tertiary-container));
+  color: var(--md-sys-color-on-warning-container, var(--md-sys-color-on-tertiary-container));
+  border: 1px solid rgba(var(--md-sys-color-warning-rgb, var(--md-sys-color-tertiary-rgb)), 0.36);
+}
+
+/* --- 5 Material Design 3 Surface Material Presets --- */
+
+/* 1. Solid: Opaque planar surface for highest reading stability */
+.tp-mat--solid,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--solid,
+body[data-wallpaper-active="true"] .tp-bento-card.tp-mat--solid {
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-highlight-top), 0 1px 2px rgba(var(--md-sys-color-scrim-rgb), 0.04);
+}
+
+/* 2. Tonal: Soft theme-tinted container with zero heavy shadow */
+.tp-mat--tonal,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--tonal,
+body[data-wallpaper-active="true"] .tp-bento-card.tp-mat--tonal {
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(var(--tp-tone-accent-rgb, var(--md-sys-color-outline-variant-rgb)), 0.32);
+  box-shadow: var(--tp-highlight-top);
+}
+
+.tp-mat--tonal.tp-tone--surface,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--tonal.tp-tone--surface {
+  background-color: var(--md-sys-color-surface-container);
+  border-color: rgba(var(--md-sys-color-primary-rgb), 0.16);
+}
+
+/* 3. Raised: Luminous elevated card with gentle floating lift */
+.tp-mat--raised,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--raised,
+body[data-wallpaper-active="true"] .tp-bento-card.tp-mat--raised {
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-bright));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.62);
+  box-shadow: var(--tp-shadow-floating);
+}
+
+.tp-mat--raised.tp-tone--surface,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--raised.tp-tone--surface {
+  background-color: var(--md-sys-color-surface-bright);
+}
+
+@media (hover: hover) {
+  .tp-mat--raised:hover {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
+  }
+}
+
+/* 4. Glass: Single-layer frosted translucent surface */
+.tp-mat--glass,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--glass,
+body[data-wallpaper-active="true"] .tp-bento-card.tp-mat--glass {
+  background-color: rgba(
+    var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)),
+    var(--tp-surface-opacity, 0.9)
+  );
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  backdrop-filter: blur(var(--tp-glass-blur, 18px));
+  -webkit-backdrop-filter: blur(var(--tp-glass-blur, 18px));
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.56);
+  box-shadow: var(--tp-shadow-card);
+}
+
+/* Enforce single-layer glass discipline: nested blocks inside glass stay opaque */
+.tp-mat--glass .tp-mat--glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container));
+}
+
+/* 5. Emphasis: Saturated high-prominence container with paired high-contrast ink */
+.tp-mat--emphasis,
+body[data-wallpaper-active="true"] .tp-card.tp-mat--emphasis,
+body[data-wallpaper-active="true"] .tp-bento-card.tp-mat--emphasis {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  border: 1.5px solid var(--md-sys-color-primary);
+  box-shadow: var(--tp-shadow-floating);
+}
+
+.tp-mat--emphasis.tp-tone--primary {
+  --tp-card-bg: var(--md-sys-color-primary);
+  --tp-card-bg-rgb: var(--md-sys-color-primary-rgb);
+  --tp-card-fg: var(--md-sys-color-on-primary);
+  --tp-card-muted: var(--md-sys-color-on-primary);
+  --tp-state-rgb: var(--md-sys-color-on-primary-rgb);
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+.tp-mat--emphasis.tp-tone--secondary {
+  --tp-card-bg: var(--md-sys-color-secondary);
+  --tp-card-bg-rgb: var(--md-sys-color-secondary-rgb);
+  --tp-card-fg: var(--md-sys-color-on-secondary);
+  --tp-card-muted: var(--md-sys-color-on-secondary);
+  --tp-state-rgb: var(--md-sys-color-on-secondary-rgb, var(--md-sys-color-surface-rgb));
+  background-color: var(--md-sys-color-secondary);
+  color: var(--md-sys-color-on-secondary);
+  border-color: var(--md-sys-color-secondary);
+}
+
+.tp-mat--emphasis.tp-tone--tertiary {
+  --tp-card-bg: var(--md-sys-color-tertiary);
+  --tp-card-bg-rgb: var(--md-sys-color-tertiary-rgb);
+  --tp-card-fg: var(--md-sys-color-on-tertiary);
+  --tp-card-muted: var(--md-sys-color-on-tertiary);
+  --tp-state-rgb: var(--md-sys-color-on-tertiary-rgb, var(--md-sys-color-surface-rgb));
+  background-color: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-on-tertiary);
+  border-color: var(--md-sys-color-tertiary);
+}
+
+.tp-mat--emphasis.tp-tone--error {
+  --tp-card-bg: var(--md-sys-color-error);
+  --tp-card-bg-rgb: var(--md-sys-color-error-rgb);
+  --tp-card-fg: var(--md-sys-color-on-error);
+  --tp-card-muted: var(--md-sys-color-on-error);
+  --tp-state-rgb: var(--md-sys-color-on-error-rgb, var(--md-sys-color-surface-rgb));
+  background-color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+  border-color: var(--md-sys-color-error);
+}
+
+.tp-mat--emphasis.tp-tone--success {
+  --tp-card-bg: var(--md-sys-color-success, var(--md-sys-color-primary));
+  --tp-card-fg: var(--md-sys-color-on-success, var(--md-sys-color-on-primary));
+  --tp-card-muted: var(--md-sys-color-on-success, var(--md-sys-color-on-primary));
+  background-color: var(--md-sys-color-success, var(--md-sys-color-primary));
+  color: var(--md-sys-color-on-success, var(--md-sys-color-on-primary));
+  border-color: var(--md-sys-color-success, var(--md-sys-color-primary));
+}
+
+.tp-mat--emphasis.tp-tone--info {
+  --tp-card-bg: var(--md-sys-color-info, var(--md-sys-color-primary));
+  --tp-card-fg: var(--md-sys-color-on-info, var(--md-sys-color-on-primary));
+  --tp-card-muted: var(--md-sys-color-on-info, var(--md-sys-color-on-primary));
+  background-color: var(--md-sys-color-info, var(--md-sys-color-primary));
+  color: var(--md-sys-color-on-info, var(--md-sys-color-on-primary));
+  border-color: var(--md-sys-color-info, var(--md-sys-color-primary));
+}
+
+.tp-mat--emphasis.tp-tone--warning {
+  --tp-card-bg: var(--md-sys-color-warning, var(--md-sys-color-tertiary));
+  --tp-card-fg: var(--md-sys-color-on-warning, var(--md-sys-color-on-tertiary));
+  --tp-card-muted: var(--md-sys-color-on-warning, var(--md-sys-color-on-tertiary));
+  background-color: var(--md-sys-color-warning, var(--md-sys-color-tertiary));
+  color: var(--md-sys-color-on-warning, var(--md-sys-color-on-tertiary));
+  border-color: var(--md-sys-color-warning, var(--md-sys-color-tertiary));
+}
+
+/* --- Declarative Material Design 3 State Layer Utilities --- */
+.tp-state-layer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.tp-state-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0);
+  transition: background-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+.tp-state-layer[data-ui-state="hover"]::before {
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), var(--tp-state-hover, 0.08));
+}
+
+.tp-state-layer[data-ui-state="focus"]::before {
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), var(--tp-state-focus, 0.1));
+}
+
+.tp-state-layer[data-ui-state="focus"] {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.tp-state-layer[data-ui-state="pressed"]::before {
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), var(--tp-state-pressed, 0.12));
+}
+
+.tp-state-layer[data-ui-state="selected"] {
+  border-color: var(--md-sys-color-primary);
+}
+
+.tp-state-layer[data-ui-state="disabled"] {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tp-state-layer[data-ui-state="error"] {
+  border-color: var(--md-sys-color-error);
+}
+
+.tp-state-layer[data-ui-state="success"] {
+  border-color: var(--md-sys-color-success, var(--md-sys-color-primary));
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — Readability Audit Panel (.adm-audit-panel)
+ * ========================================================================== */
+.adm-audit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-4);
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-default);
+  min-width: 0;
+}
+
+.adm-audit-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+}
+
+.adm-audit-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.adm-audit-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-coverage {
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid var(--tp-border-subtle);
+  font-size: 0.82rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-coverage summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-coverage-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  margin-top: var(--tp-space-3);
+}
+
+@media (min-width: 680px) {
+  .adm-audit-coverage-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.adm-audit-coverage-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.5;
+}
+
+.adm-audit-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+}
+
+.adm-audit-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-group-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-group-meta {
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-audit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-row[data-pass="false"] {
+  border-color: rgba(var(--md-sys-color-error-rgb), 0.55);
+  background-color: rgba(var(--md-sys-color-error-container-rgb), 0.24);
+}
+
+.adm-audit-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-audit-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.adm-audit-swatch {
+  width: 42px;
+  height: 32px;
+  flex: 0 0 42px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-audit-name {
+  font-size: 0.86rem;
+  font-weight: 680;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-desc {
+  font-size: 0.76rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-ratio {
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-threshold {
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--tp-radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.adm-audit-badge--pass {
+  background-color: var(--md-sys-color-success-container, var(--md-sys-color-secondary-container));
+  color: var(--md-sys-color-on-success-container, var(--md-sys-color-on-secondary-container));
+}
+
+.adm-audit-badge--fail {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.adm-audit-badge--info {
+  background-color: var(--md-sys-color-info-container, var(--md-sys-color-surface-container-high));
+  color: var(--md-sys-color-on-info-container, var(--md-sys-color-on-surface));
+}
+
+.adm-repair-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(var(--md-sys-color-error-rgb), 0.34);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-repair-box--banner {
+  background-color: var(--md-sys-color-warning-container, var(--md-sys-color-tertiary-container));
+  color: var(--md-sys-color-on-warning-container, var(--md-sys-color-on-tertiary-container));
+  border-color: rgba(var(--md-sys-color-warning-rgb, var(--md-sys-color-tertiary-rgb)), 0.42);
+}
+
+.adm-repair-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.adm-repair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-disabled-ref {
+  padding: 10px 12px;
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px dashed var(--tp-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — Horizontal Multi-State Comparison Matrix (.adm-hstate-table)
+ * ========================================================================== */
+.adm-hstate-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--tp-radius-md);
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-container-low);
+  -webkit-overflow-scrolling: touch;
+}
+
+.adm-hstate-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.adm-hstate-table th,
+.adm-hstate-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--tp-border-subtle);
+  border-right: 1px solid var(--tp-border-subtle);
+  vertical-align: middle;
+}
+
+.adm-hstate-table tr:last-child th,
+.adm-hstate-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-hstate-table th:last-child,
+.adm-hstate-table td:last-child {
+  border-right: 0;
+}
+
+.adm-hstate-head-cell {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.adm-hstate-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 132px;
+  text-align: left;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 1px 0 0 var(--tp-border-subtle);
+}
+
+.adm-hstate-head-cell.adm-hstate-row-head {
+  z-index: 3;
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.adm-hstate-row-label {
+  display: block;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.adm-hstate-row-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 450;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.35;
+}
+
+.adm-hstate-cell {
+  text-align: center;
+  min-width: 102px;
+}
+
+.adm-hstate-cell-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.adm-hstate-specimen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 0.76rem;
+  font-weight: 680;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-hstate-specimen--pill {
+  padding: 6px 12px;
+  border-radius: var(--tp-radius-pill);
+}
+
+.adm-hstate-specimen--chip {
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
+.adm-hstate-specimen--input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  font-weight: 500;
+}
+
+.adm-hstate-specimen--card {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 3px;
+}
+
+.adm-hstate-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--tp-radius-pill);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.adm-hstate-helper {
+  font-size: 0.68rem;
+  opacity: 0.88;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.adm-hstate-ratio {
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — 5 Material Preview Grid (.adm-material-grid)
+ * ========================================================================== */
+.adm-material-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-material-stage {
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-dim);
+}
+
+.adm-material-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@media (min-width: 640px) {
+  .adm-material-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .adm-material-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.adm-material-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-panel);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    border-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+.adm-material-card[data-selected="true"] {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .adm-material-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.adm-material-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-material-card-title {
+  font-size: 0.94rem;
+  font-weight: 760;
+}
+
+.adm-material-card-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.adm-material-meta {
+  font-size: 0.74rem;
+  opacity: 0.88;
+}
+
+.adm-material-tone-strip {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 6px;
+}
+
+.adm-material-tone-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid var(--tp-border-subtle);
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — Semantic Color Role Inspector (.adm-role-grid)
+ * ========================================================================== */
+.adm-role-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-role-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@media (min-width: 640px) {
+  .adm-role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .adm-role-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.adm-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-default);
+}
+
+.adm-role-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-role-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tp-border-subtle);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.adm-role-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-role-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-role-name {
+  font-size: 0.9rem;
+  font-weight: 740;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-role-usage {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-role-rule {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  color: var(--md-sys-color-on-surface);
+  padding: 7px 9px;
+  border-radius: 10px;
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.adm-role-copy-btn {
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--tp-radius-pill);
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+@media (hover: hover) {
+  .adm-role-copy-btn:hover {
+    background-color: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-material-card,
+  .tp-state-layer::before {
+    transition: none !important;
+  }
+
+  .adm-material-card:hover {
+    transform: none !important;
+  }
+}

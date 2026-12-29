@@ -1,16 +1,26 @@
 import type {
   AccessRule,
+  AuditLogQueryResult,
+  BackupDryRunReport,
   ErrorPageConfig,
   MediaAsset,
   PageRecord,
   PageRevision,
   RedirectRule,
+  SecurityPostureReport,
   SiteSettings,
   SiteStatsSummary,
   Taxonomy,
   VerificationFile,
 } from "../shared/types";
 import type { StarterTemplate } from "../shared/templates";
+import { formatErrorGuideText, formatUserFacingError } from "../shared/copy";
+import type {
+  ContentSafetyReport,
+  DatabaseIntegrityReport,
+  IntegrityRepairResult,
+  BackupImportExecutionResult,
+} from "../worker/security/index";
 
 export interface AuthStatus {
   authenticated: boolean;
@@ -35,19 +45,54 @@ export interface AdminBootstrapData {
   r2Enabled: boolean;
 }
 
+export interface AuditLogQueryParams {
+  category?: string;
+  outcome?: string;
+  action?: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+  sinceDays?: number;
+}
+
+function toSafeErrorMessage(rawError: string | undefined, status: number, retryAfterHeader: string | null): string {
+  const retryAfterSec = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined;
+  const trimmed = (rawError || "").trim();
+  const containsInternalSecretOrRaw =
+    !trimmed ||
+    /\b(ADMIN_PASSWORD|SESSION_SECRET|TURNSTILE_SECRET_KEY|D1_ERROR|SQLITE_)\b/i.test(trimmed) ||
+    /^HTTP\s+\d+$/i.test(trimmed) ||
+    !/[\u4e00-\u9fa5]/.test(trimmed);
+
+  if (containsInternalSecretOrRaw) {
+    const guide = formatUserFacingError(trimmed || `HTTP ${status}`, {
+      status,
+      retryAfterSec: Number.isFinite(retryAfterSec) ? retryAfterSec : undefined,
+    });
+    return formatErrorGuideText(guide);
+  }
+  return trimmed;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "same-origin",
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: "same-origin",
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init?.headers ?? {}),
+      },
+      ...init,
+    });
+  } catch (err) {
+    const guide = formatUserFacingError(err);
+    throw new Error(formatErrorGuideText(guide));
+  }
 
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw new Error(toSafeErrorMessage(data.error, res.status, res.headers.get("Retry-After")));
   }
   return data;
 }
@@ -151,10 +196,10 @@ export const adminApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  uploadMedia: async (file: File): Promise<{ url: string; key: string; asset?: MediaAsset }> => {
+  uploadMedia: async (file: File): Promise<{ url: string; key: string; asset?: MediaAsset; deduplicated?: boolean }> => {
     const form = new FormData();
     form.append("file", file);
-    return requestJson<{ url: string; key: string; asset?: MediaAsset }>("/api/admin/media", {
+    return requestJson<{ url: string; key: string; asset?: MediaAsset; deduplicated?: boolean }>("/api/admin/media", {
       method: "POST",
       body: form,
     });
@@ -168,9 +213,52 @@ export const adminApi = {
   deleteMedia: (id: string) =>
     requestJson<{ ok: boolean }>(`/api/admin/media/${id}`, { method: "DELETE" }),
   importBackup: (bundle: unknown, mode: "merge" | "replace") =>
-    requestJson<{ ok: boolean; mode: string; counts: Record<string, number> }>("/api/admin/import", {
+    requestJson<{ ok: boolean; mode: string; counts: Record<string, number>; report?: BackupDryRunReport }>("/api/admin/import", {
       method: "POST",
       body: JSON.stringify({ bundle, mode }),
+    }),
+  dryRunBackup: (bundle: unknown, mode: "merge" | "replace") =>
+    requestJson<{ ok: boolean; report: BackupDryRunReport }>("/api/admin/backup/dry-run", {
+      method: "POST",
+      body: JSON.stringify({ bundle, mode }),
+    }),
+  importBackupSafe: (bundle: unknown, mode: "merge" | "replace", confirmReplace?: boolean) =>
+    requestJson<{ ok: boolean; mode: string; result: BackupImportExecutionResult }>("/api/admin/backup/import-safe", {
+      method: "POST",
+      body: JSON.stringify({ bundle, mode, confirmReplace }),
+    }),
+  getSecurityPosture: () =>
+    requestJson<{ report: SecurityPostureReport }>("/api/admin/security/posture"),
+  getAuditLogs: (params: AuditLogQueryParams = {}) => {
+    const qs = new URLSearchParams();
+    if (params.category) qs.set("category", params.category);
+    if (params.outcome) qs.set("outcome", params.outcome);
+    if (params.action) qs.set("action", params.action);
+    if (params.search) qs.set("search", params.search);
+    if (typeof params.limit === "number") qs.set("limit", String(params.limit));
+    if (typeof params.offset === "number") qs.set("offset", String(params.offset));
+    if (typeof params.sinceDays === "number") qs.set("sinceDays", String(params.sinceDays));
+    const queryStr = qs.toString();
+    return requestJson<AuditLogQueryResult>(
+      `/api/admin/security/audit-logs${queryStr ? `?${queryStr}` : ""}`,
+    );
+  },
+  pruneAuditLogs: (options?: { retentionDays?: number; maxEntries?: number }) =>
+    requestJson<{ ok: boolean }>("/api/admin/security/audit-logs/prune", {
+      method: "POST",
+      body: JSON.stringify(options ?? {}),
+    }),
+  getDatabaseIntegrity: () =>
+    requestJson<{ report: DatabaseIntegrityReport }>("/api/admin/security/integrity"),
+  repairDatabaseIntegrity: () =>
+    requestJson<{ ok: boolean; result: IntegrityRepairResult }>("/api/admin/security/integrity/repair", {
+      method: "POST",
+    }),
+  runContentSafetyScan: () =>
+    requestJson<{ report: ContentSafetyReport }>("/api/admin/security/content-scan"),
+  bootstrapReliabilityTables: () =>
+    requestJson<{ ok: boolean }>("/api/admin/security/migrations/bootstrap", {
+      method: "POST",
     }),
   getStats: () => requestJson<{ stats: SiteStatsSummary }>("/api/admin/stats"),
   renderPreviewHtml: (page: Partial<PageRecord>, settings?: Partial<SiteSettings>) =>

@@ -6,7 +6,7 @@ import {
   type SiteSettings,
   type ThemeConfig,
 } from "../shared/types";
-import { generateMd3Tokens } from "../shared/monet";
+import { generateExtendedMd3Tokens } from "../shared/color";
 import { getShapePath } from "../shared/shapes";
 import {
   applyMonetTokensSmoothly,
@@ -20,6 +20,7 @@ import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/e
 import { sanitizeUrl } from "../shared/validation";
 import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
 import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
+import { AdminSnackbarHost, SiteLaunchAuditDrawer, useSnackbarQueue } from "./ui";
 
 const DashboardOverview = lazy(() =>
   import("./components/DashboardOverview").then((m) => ({ default: m.DashboardOverview })),
@@ -324,7 +325,8 @@ export function App() {
   const [data, setData] = useState<AdminBootstrapData | null>(null);
   const [tab, setTab] = useState<AdminTab>("dashboard");
   const [editPageId, setEditPageId] = useState<string | null>(null);
-  const [toast, setToast] = useState("");
+  const snackbars = useSnackbarQueue();
+  const [launchAuditOpen, setLaunchAuditOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<"light" | "dark">(() => getActiveTheme());
   const [adminPageSettings, setAdminPageSettings] = useState(INITIAL_ADMIN_PAGE_SETTINGS);
   const [wallpaperReady, setWallpaperReady] = useState(() => {
@@ -339,10 +341,19 @@ export function App() {
     setMediaOpen(true);
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((curr) => (curr === msg ? "" : curr)), 2400);
-  }, []);
+  const showToast = useCallback(
+    (msg: string) => {
+      const tone = /失败|错误|拦截|无效|无法|风险/.test(msg)
+        ? "error"
+        : /注意|警告|建议/.test(msg)
+          ? "warning"
+          : /已|成功|完成|生效|恢复/.test(msg)
+            ? "success"
+            : "info";
+      snackbars.enqueue({ message: msg, tone });
+    },
+    [snackbars],
+  );
 
   const loadBootstrap = useCallback(async () => {
     const boot = await adminApi.bootstrap();
@@ -433,8 +444,8 @@ export function App() {
     triggerHaptic("toggle");
     const next: "light" | "dark" = themeMode === "dark" ? "light" : "dark";
     const t = data?.settings.theme ?? adminPageSettings.theme;
-    // Capture live computed tokens BEFORE flipping data-theme for zero-flash HCT crossfade
-    const keys = Object.keys(generateMd3Tokens(t.seedColor, t.variant, next === "dark", t.contrastLevel));
+    // Capture live computed tokens BEFORE flipping data-theme for zero-flash crossfade
+    const keys = Object.keys(generateExtendedMd3Tokens(t.seedColor, t.variant, next === "dark", t.contrastLevel));
     const computed = getComputedStyle(document.documentElement);
     const beforeTokens: Record<string, string> = {};
     for (const k of keys) {
@@ -565,7 +576,7 @@ export function App() {
             onClick={() => setTab("visual")}
           >
             <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="palette" size={19} /></span>
-            <span>视觉</span>
+            <span>外观</span>
           </button>
 
           <button
@@ -575,7 +586,7 @@ export function App() {
             onClick={() => setTab("security")}
           >
             <span className="adm-nav-icon" aria-hidden="true"><MaterialIcon name="shield" size={19} /></span>
-            <span>风控</span>
+            <span>安全</span>
           </button>
 
           <button
@@ -589,6 +600,14 @@ export function App() {
           </button>
 
           <div className="adm-rail-footer">
+            <button
+              type="button"
+              className="adm-icon-chip-btn"
+              onClick={() => setLaunchAuditOpen(true)}
+            >
+              <MaterialIcon name="check_circle" size={16} />
+              <span>上线体检</span>
+            </button>
             <button
               type="button"
               className="adm-icon-chip-btn"
@@ -645,6 +664,7 @@ export function App() {
                 }}
                 onNavigateTab={(nextTab) => setTab(nextTab)}
                 onOpenMedia={() => openMediaPicker()}
+                onOpenLaunchAudit={() => setLaunchAuditOpen(true)}
               />
             ) : null}
 
@@ -652,6 +672,7 @@ export function App() {
               <PagesManager
                 pages={data.pages}
                 taxonomies={data.taxonomies}
+                navItems={data.settings.navItems}
                 starterTemplates={data.starterTemplates}
                 r2Enabled={data.r2Enabled}
                 siteUrl={data.settings.siteUrl}
@@ -684,14 +705,21 @@ export function App() {
 
             {tab === "security" ? (
               <SecurityAccessStudio
+                siteName={data.settings.siteName}
                 accessRules={data.accessRules}
                 errorPages={data.errorPages}
                 page404={page404}
+                mediaCount={data.media?.length ?? 0}
+                r2Enabled={data.r2Enabled}
                 onEdit404={() => {
                   if (page404) {
                     setEditPageId(page404.id);
                     setTab("pages");
                   }
+                }}
+                onOpenPage={(id) => {
+                  setEditPageId(id);
+                  setTab("pages");
                 }}
                 onReload={loadBootstrap}
                 onToast={showToast}
@@ -713,6 +741,23 @@ export function App() {
           </Suspense>
         </main>
 
+        <SiteLaunchAuditDrawer
+          open={launchAuditOpen}
+          settings={data.settings}
+          pages={data.pages}
+          redirects={data.redirects}
+          onClose={() => setLaunchAuditOpen(false)}
+          onOpenPage={(id) => {
+            setLaunchAuditOpen(false);
+            setEditPageId(id);
+            setTab("pages");
+          }}
+          onNavigateTab={(nextTab) => {
+            setLaunchAuditOpen(false);
+            setTab(nextTab);
+          }}
+        />
+
         <Suspense fallback={null}>
           <MediaLibraryModal
             open={mediaOpen}
@@ -728,11 +773,11 @@ export function App() {
           />
         </Suspense>
 
-        {toast ? (
-          <div className="tp-toast" data-visible="true" role="status">
-            {toast}
-          </div>
-        ) : null}
+        <AdminSnackbarHost
+          messages={snackbars.queue}
+          onDismiss={snackbars.dismiss}
+          onClearAll={snackbars.clearAll}
+        />
       </div>
     </AdminShell>
   );

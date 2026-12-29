@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { Hct, argbFromHex } from "@material/material-color-utilities";
 import {
   compositeHexOverBackdrop,
@@ -530,19 +530,28 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
   });
 
   it("enforces zero hardcoded #hex colors, zero dense/masonry, and Safari 26 wallpaper compliance in CSS", () => {
-    const cssFiles = [
-      "src/styles/tokens.css",
-      "src/styles/layout.css",
-      "src/styles/containers.css",
-      "src/admin/admin.css",
-    ];
-    for (const rel of cssFiles) {
-      const content = readFileSync(resolve(process.cwd(), rel), "utf8");
+    const collectCssFiles = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...collectCssFiles(full));
+        } else if (entry.isFile() && entry.name.endsWith(".css")) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+    const allCssFiles = collectCssFiles(resolve(process.cwd(), "src"));
+    expect(allCssFiles.length).toBeGreaterThanOrEqual(15);
+    for (const fullPath of allCssFiles) {
+      const rel = relative(process.cwd(), fullPath);
+      const content = readFileSync(fullPath, "utf8");
       // Strip CSS comments before checking
       const noComments = content.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(noComments).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(noComments).not.toMatch(/grid-auto-flow\s*:\s*dense/i);
-      expect(noComments).not.toMatch(/column-count\s*:/i);
+      expect(noComments, `${rel} must contain zero hardcoded #hex colors`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(noComments, `${rel} must not use grid-auto-flow: dense`).not.toMatch(/grid-auto-flow\s*:\s*dense/i);
+      expect(noComments, `${rel} must not use column-count masonry`).not.toMatch(/column-count\s*:/i);
     }
 
     const layoutCss = readFileSync(resolve(process.cwd(), "src/styles/layout.css"), "utf8");

@@ -1,0 +1,564 @@
+/* ==========================================================================
+ * Tonalis Press — Extended CMS Blocks Stylesheet 1:
+ * Shared Material Surface Modifiers + Metrics Grid + Feature Grid + Steps Flow
+ * Pure Material Design 3 Monet CSS tokens only. Zero fixed hex color values.
+ * ========================================================================== */
+
+/* --- Shared Container Material Surface Modifiers (.tp-mat--*) --- */
+.tp-mat--solid {
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.tp-mat--tonal.tp-tone--surface {
+  --tp-card-bg: var(--md-sys-color-surface-container);
+  --tp-card-bg-rgb: var(--md-sys-color-surface-container-rgb);
+}
+
+.tp-mat--tonal {
+  background-image: linear-gradient(
+    180deg,
+    rgba(var(--md-sys-color-primary-container-rgb), 0.14) 0%,
+    transparent 62%
+  );
+}
+
+.tp-mat--raised.tp-tone--surface {
+  --tp-card-bg: var(--md-sys-color-surface-container-high);
+  --tp-card-bg-rgb: var(--md-sys-color-surface-container-high-rgb);
+}
+
+.tp-mat--raised {
+  box-shadow: var(--tp-shadow-floating);
+  border-color: rgba(var(--md-sys-color-outline-rgb), 0.34);
+}
+
+.tp-mat--glass {
+  background-color: rgba(
+    var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)),
+    min(0.92, var(--tp-surface-opacity))
+  );
+  backdrop-filter: blur(calc(var(--tp-glass-blur) + 4px));
+  -webkit-backdrop-filter: blur(calc(var(--tp-glass-blur) + 4px));
+}
+
+.tp-mat--emphasis {
+  border-color: var(--tp-border-emphasis);
+  box-shadow:
+    var(--tp-highlight-top-strong),
+    0 2px 8px -2px rgba(var(--md-sys-color-primary-rgb), 0.12),
+    0 18px 36px -16px rgba(var(--md-sys-color-scrim-rgb), 0.16);
+  background-image: radial-gradient(
+    72% 85% at 92% 8%,
+    rgba(var(--md-sys-color-primary-container-rgb), 0.24),
+    transparent 74%
+  );
+}
+
+/* Shared Specular Sheen Overlay for Extended Block Cards */
+.tp-metric-card::after,
+.tp-feature-card::after,
+.tp-step-card::after,
+.tp-testimonial-card::after,
+.tp-pricing-card::after,
+.tp-showcase-card::after,
+.tp-download-card::after,
+.tp-cta-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--tp-sheen-opacity, 0);
+  background:
+    radial-gradient(
+      320px circle at var(--tp-sheen-x, 50%) var(--tp-sheen-y, 50%),
+      rgba(var(--md-sys-color-surface-bright-rgb, var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb))), 0.15),
+      rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.04) 44%,
+      transparent 72%
+    ),
+    radial-gradient(
+      180px circle at var(--tp-sheen-x, 50%) var(--tp-sheen-y, 50%),
+      rgba(var(--md-sys-color-primary-rgb), 0.09),
+      transparent 66%
+    );
+  transition: opacity var(--tp-dur-sheen) var(--tp-ease-standard);
+}
+
+.tp-metric-card[data-sheen="on"]::after,
+.tp-feature-card[data-sheen="on"]::after,
+.tp-step-card[data-sheen="on"]::after,
+.tp-testimonial-card[data-sheen="on"]::after,
+.tp-pricing-card[data-sheen="on"]::after,
+.tp-showcase-card[data-sheen="on"]::after,
+.tp-download-card[data-sheen="on"]::after,
+.tp-cta-banner[data-sheen="on"]::after {
+  opacity: var(--tp-sheen-opacity, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-metric-card::after,
+  .tp-feature-card::after,
+  .tp-step-card::after,
+  .tp-testimonial-card::after,
+  .tp-pricing-card::after,
+  .tp-showcase-card::after,
+  .tp-download-card::after,
+  .tp-cta-banner::after {
+    display: none !important;
+  }
+}
+
+/* ==================== 1. Metrics Grid (`metrics_grid`) ==================== */
+.tp-metrics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-gap-grid);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@container tp-main (min-width: 480px) {
+  .tp-metrics-cols-2,
+  .tp-metrics-cols-3,
+  .tp-metrics-cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container tp-main (min-width: 780px) {
+  .tp-metrics-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container tp-main (min-width: 900px) {
+  .tp-metrics-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.tp-metric-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-3);
+  padding: clamp(18px, 2.2vw, 24px);
+  border-radius: var(--tp-radius-card);
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
+  min-width: 0;
+  height: 100%;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
+  will-change: transform;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    background-color var(--tp-dur-default) var(--tp-ease-standard);
+}
+
+.tp-metric-card > :not(.tp-ripple-wave) {
+  position: relative;
+  z-index: 2;
+}
+
+@media (hover: hover) {
+  .tp-metric-card:hover {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
+  }
+}
+
+.tp-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-2);
+  flex-wrap: wrap;
+}
+
+.tp-metric-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-primary);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.tp-tone--primary .tp-metric-icon,
+.tp-tone--secondary .tp-metric-icon,
+.tp-tone--tertiary .tp-metric-icon,
+.tp-tone--error .tp-metric-icon {
+  background-color: rgba(var(--tp-state-rgb), 0.11);
+  color: var(--tp-card-fg);
+  border-color: rgba(var(--tp-state-rgb), 0.16);
+}
+
+.tp-metric-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--tp-radius-pill);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tp-metric-trend--up {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.tp-metric-trend--down {
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.tp-metric-trend--flat {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.tp-tone--primary .tp-metric-trend--up,
+.tp-tone--tertiary .tp-metric-trend--down,
+.tp-tone--secondary .tp-metric-trend--flat {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid rgba(var(--md-sys-color-outline-variant-rgb), 0.45);
+}
+
+.tp-metric-trend-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tp-metric-trend-icon--down {
+  transform: rotate(180deg);
+}
+
+.tp-metric-value-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.tp-metric-value {
+  font-size: clamp(1.8rem, 1.38rem + 1.45vw, 2.55rem);
+  font-weight: 820;
+  letter-spacing: -0.036em;
+  line-height: 1.08;
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  overflow-wrap: anywhere;
+}
+
+.tp-tone--surface .tp-metric-value {
+  color: var(--md-sys-color-primary);
+}
+
+.tp-metric-unit {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
+  opacity: 0.92;
+}
+
+.tp-metric-label {
+  margin: 0;
+  font-size: var(--tp-type-title);
+  font-weight: 700;
+  letter-spacing: -0.014em;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+
+.tp-metric-note {
+  margin: auto 0 0;
+  font-size: 0.85rem;
+  line-height: 1.56;
+  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+
+/* ==================== 2. Feature Grid (`feature_grid`) ==================== */
+.tp-feature-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-gap-grid);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@container tp-main (min-width: 540px) {
+  .tp-feature-cols-2,
+  .tp-feature-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container tp-main (min-width: 820px) {
+  .tp-feature-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.tp-feature-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-4);
+  padding: clamp(20px, 2.3vw, 26px);
+  border-radius: var(--tp-radius-card);
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
+  text-decoration: none;
+  min-width: 0;
+  height: 100%;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
+  will-change: transform;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    background-color var(--tp-dur-default) var(--tp-ease-standard);
+}
+
+.tp-feature-card > :not(.tp-ripple-wave) {
+  position: relative;
+  z-index: 2;
+}
+
+@media (hover: hover) {
+  .tp-feature-card:hover {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
+  }
+
+  .tp-feature-card--link:hover .tp-bento-arrow {
+    background-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+  }
+
+  .tp-feature-card--link.tp-tone--primary:hover .tp-bento-arrow,
+  .tp-feature-card--link.tp-tone--secondary:hover .tp-bento-arrow,
+  .tp-feature-card--link.tp-tone--tertiary:hover .tp-bento-arrow {
+    background-color: var(--tp-card-fg);
+    color: var(--tp-card-bg);
+  }
+}
+
+.tp-feature-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  min-width: 0;
+}
+
+.tp-feature-tray {
+  width: 54px;
+  height: 54px;
+}
+
+.tp-feature-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+  min-width: 0;
+}
+
+.tp-feature-footer {
+  margin-top: auto;
+  padding-top: var(--tp-space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+  border-top: 1px solid rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.1);
+}
+
+.tp-feature-link-label {
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ==================== 3. Ordered Steps Flow (`steps_flow`) ==================== */
+.tp-steps-shell {
+  width: 100%;
+  min-width: 0;
+}
+
+.tp-steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-gap-grid);
+  grid-auto-flow: row;
+}
+
+.tp-step-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.tp-step-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.tp-step-node {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border: 1px solid rgba(var(--md-sys-color-primary-rgb), 0.34);
+  box-shadow: var(--tp-highlight-top);
+  position: relative;
+  z-index: 2;
+}
+
+.tp-step-connector {
+  flex: 1 1 auto;
+  width: 2px;
+  min-height: 16px;
+  margin-top: 6px;
+  border-radius: var(--tp-radius-pill);
+  background-color: rgba(var(--md-sys-color-outline-variant-rgb), 0.82);
+}
+
+.tp-step-item:last-child .tp-step-connector {
+  display: none;
+}
+
+.tp-step-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+  padding: clamp(18px, 2vw, 22px);
+  border-radius: var(--tp-radius-card);
+  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low));
+  color: var(--tp-card-fg, var(--md-sys-color-on-surface));
+  border: 1px solid var(--tp-border-default);
+  box-shadow: var(--tp-shadow-card);
+  min-width: 0;
+  height: 100%;
+  transition:
+    border-color var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard);
+}
+
+.tp-step-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+@media (hover: hover) {
+  .tp-step-card:hover {
+    border-color: var(--tp-border-emphasis);
+    box-shadow: var(--tp-shadow-card-hover);
+  }
+}
+
+.tp-step-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tp-space-2);
+}
+
+.tp-step-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tp-space-2);
+  min-width: 0;
+}
+
+.tp-step-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background-color: rgba(var(--tp-state-rgb, var(--md-sys-color-on-surface-rgb)), 0.09);
+  color: var(--tp-card-fg, var(--md-sys-color-primary));
+}
+
+.tp-tone--surface .tp-step-icon {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-primary);
+}
+
+.tp-step-duration {
+  flex-shrink: 0;
+}
+
+/* Horizontal multi-column step progression on wide containers */
+@container tp-main (min-width: 720px) {
+  .tp-steps--horizontal {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    align-items: stretch;
+  }
+
+  .tp-steps--horizontal .tp-step-item {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: var(--tp-space-3);
+  }
+
+  .tp-steps--horizontal .tp-step-rail {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+  }
+
+  .tp-steps--horizontal .tp-step-connector {
+    width: auto;
+    height: 2px;
+    min-height: 0;
+    margin-top: 0;
+    margin-left: 10px;
+  }
+}

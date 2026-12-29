@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type {
+  BackupDryRunReport,
   ExpressiveShape,
   NavItem,
   RedirectRule,
@@ -8,6 +9,7 @@ import type {
   VerificationFile,
 } from "../../shared/types";
 import { adminApi } from "../api";
+import { BackupDryRunModal } from "../security";
 import { Md3Switch, ShapeSelector } from "./Md3Controls";
 
 export function SeoAndBackupStudio({
@@ -34,6 +36,49 @@ export function SeoAndBackupStudio({
   const [saving, setSaving] = useState(false);
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [importing, setImporting] = useState(false);
+  const [dryRunOpen, setDryRunOpen] = useState(false);
+  const [dryRunLoading, setDryRunLoading] = useState(false);
+  const [dryRunReport, setDryRunReport] = useState<BackupDryRunReport | null>(null);
+  const [pendingBundle, setPendingBundle] = useState<unknown>(null);
+  const [pendingFileName, setPendingFileName] = useState("");
+
+  const runBackupDryRun = async (bundle: unknown, mode: "merge" | "replace") => {
+    setDryRunLoading(true);
+    setDryRunReport(null);
+    try {
+      const res = await adminApi.dryRunBackup(bundle, mode);
+      setDryRunReport(res.report);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "备份预检失败");
+      setDryRunOpen(false);
+      setPendingBundle(null);
+    } finally {
+      setDryRunLoading(false);
+    }
+  };
+
+  const handleConfirmSafeRestore = async () => {
+    if (!pendingBundle) return;
+    setImporting(true);
+    try {
+      const res = await adminApi.importBackupSafe(
+        pendingBundle,
+        importMode,
+        importMode === "replace" ? true : undefined,
+      );
+      setDryRunOpen(false);
+      setPendingBundle(null);
+      setDryRunReport(null);
+      await onReload();
+      const pagesCount = res.result.applied?.pages ?? 0;
+      const taxCount = res.result.applied?.taxonomies ?? 0;
+      onToast(`备份已安全恢复（页面 ${pagesCount} 个，标签 ${taxCount} 个）`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "备份恢复未完成，原站点数据未受损");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => {
     setDraft(structuredClone(settings));
@@ -91,7 +136,7 @@ export function SeoAndBackupStudio({
   return (
     <div className="adm-container">
       <div className="adm-topbar">
-        <h2 className="adm-topbar-title">站点配置、SEO、重定向与数据主权备份</h2>
+        <h2 className="adm-topbar-title">站点基础信息、搜索优化与备份恢复</h2>
         <button
           type="button"
           className="tp-btn tp-btn--filled tp-btn--sm"
@@ -104,7 +149,7 @@ export function SeoAndBackupStudio({
 
       {/* Site Identity & SEO */}
       <div className="adm-card">
-        <h3 className="tp-card-title">站点身份、全局 SEO 与 IndexNow</h3>
+        <h3 className="tp-card-title">站点信息与搜索引擎优化</h3>
         <div className="adm-field-grid adm-field-grid--2">
           <label className="adm-field">
             <span className="adm-label">站点名称</span>
@@ -115,7 +160,7 @@ export function SeoAndBackupStudio({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-label">主域名</span>
+            <span className="adm-label">网站公开地址</span>
             <input
               className="adm-input tp-mono"
               value={draft.siteUrl}
@@ -478,16 +523,16 @@ export function SeoAndBackupStudio({
 
       {/* Full Site Export & Import Restore (Data Sovereignty) */}
       <div className="adm-card adm-card--primary">
-        <h3 className="tp-card-title">数据主权：整站备份导出与恢复</h3>
+        <h3 className="tp-card-title">站点备份导出与安全恢复</h3>
         <p style={{ margin: 0, opacity: 0.9 }}>
-          随时导出或导入完整站点配置、全部页面区块、标签、301 重定向、验证文件与访问控制规则。
+          导出文件会自动移除密码哈希与敏感凭据并附带校验指纹；恢复备份前会先运行安全预检并展示变更差异，若写入中途失败则自动回滚至操作前状态。
         </p>
         <div className="adm-row">
           <a className="tp-btn tp-btn--filled" href="/api/admin/export?format=json" download>
-            导出完整 JSON 备份
+            导出完整站点备份（JSON）
           </a>
           <a className="tp-btn tp-btn--tonal" href="/api/admin/export?format=markdown" download>
-            导出全部页面 Markdown
+            导出全部文章（Markdown）
           </a>
         </div>
 
@@ -498,43 +543,57 @@ export function SeoAndBackupStudio({
             value={importMode}
             onChange={(e) => setImportMode(e.target.value as "merge" | "replace")}
           >
-            <option value="merge">合并导入</option>
+            <option value="merge">合并导入（保留未冲突数据）</option>
             <option value="replace">完整覆盖恢复</option>
           </select>
           <label className="tp-btn tp-btn--tonal tp-btn--sm" style={{ cursor: "pointer" }}>
-            <span>{importing ? "正在恢复备份..." : "选择 JSON 备份文件导入"}</span>
+            <span>{dryRunLoading ? "正在解析与预检..." : "选择备份文件并预检导入"}</span>
             <input
               type="file"
               accept="application/json,.json"
               hidden
-              disabled={importing}
+              disabled={importing || dryRunLoading}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
-                if (
-                  importMode === "replace" &&
-                  !confirm("完整覆盖恢复将替换当前站点的所有页面与规则，确认继续吗？")
-                ) {
-                  return;
-                }
-                setImporting(true);
                 try {
                   const text = await file.text();
                   const parsed = JSON.parse(text);
-                  const res = await adminApi.importBackup(parsed, importMode);
-                  await onReload();
-                  onToast(`备份已恢复（页面 ${res.counts.pages ?? 0} 个，标签 ${res.counts.taxonomies ?? 0} 个）`);
-                } catch (err) {
-                  onToast(err instanceof Error ? err.message : "备份导入失败");
-                } finally {
-                  setImporting(false);
+                  setPendingBundle(parsed);
+                  setPendingFileName(file.name);
+                  setDryRunOpen(true);
+                  await runBackupDryRun(parsed, importMode);
+                } catch {
+                  onToast("所选文件不是有效的备份文件格式，请确认选择了完整的站内导出文件");
                 }
               }}
             />
           </label>
         </div>
       </div>
+
+      <BackupDryRunModal
+        open={dryRunOpen}
+        report={dryRunReport}
+        loading={dryRunLoading}
+        applying={importing}
+        fileName={pendingFileName}
+        mode={importMode}
+        onModeChange={(nextMode) => {
+          setImportMode(nextMode);
+          if (pendingBundle) {
+            void runBackupDryRun(pendingBundle, nextMode);
+          }
+        }}
+        onCancel={() => {
+          if (importing) return;
+          setDryRunOpen(false);
+          setPendingBundle(null);
+          setDryRunReport(null);
+        }}
+        onConfirmApply={() => void handleConfirmSafeRestore()}
+      />
     </div>
   );
 }

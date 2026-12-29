@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type {
+  NavItem,
   PageBlock,
   PageLayoutOverride,
   PageRecord,
@@ -9,9 +10,17 @@ import type {
   Taxonomy,
 } from "../../shared/types";
 import type { StarterTemplate } from "../../shared/templates";
+import { isExtendedBlockType, validateExtendedBlock, type ExtendedPageBlock } from "../../shared/blocks";
 import { adminApi } from "../api";
+import {
+  ConfirmDialog,
+  PagesBatchBar,
+  RevisionDiffModal,
+  findPageImpactReferences,
+} from "../ui";
 import { BlockEditor } from "./BlockEditor";
 import { MaterialIcon, Md3Switch } from "./Md3Controls";
+import { TemplateGalleryModal, type TemplateGalleryCreatePayload } from "./TemplateGalleryModal";
 
 type PreviewViewport = "desktop" | "tablet" | "mobile";
 
@@ -30,6 +39,7 @@ function toDatetimeLocalValue(iso: string | null | undefined): string {
 export function PagesManager({
   pages,
   taxonomies,
+  navItems = [],
   starterTemplates,
   r2Enabled,
   siteUrl = "",
@@ -43,6 +53,7 @@ export function PagesManager({
 }: {
   pages: PageRecord[];
   taxonomies: Taxonomy[];
+  navItems?: NavItem[];
   starterTemplates: StarterTemplate[];
   r2Enabled: boolean;
   siteUrl?: string;
@@ -60,13 +71,19 @@ export function PagesManager({
   const [clearPassword, setClearPassword] = useState(false);
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
   const [showRevisions, setShowRevisions] = useState(false);
+  const [diffRevision, setDiffRevision] = useState<PageRevision | null>(null);
+  const [restoringRevision, setRestoringRevision] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newSlug, setNewSlug] = useState("");
-  const [newTemplateId, setNewTemplateId] = useState("project-release");
   const [saving, setSaving] = useState(false);
   const [savingPreviewVisibility, setSavingPreviewVisibility] = useState(false);
+
+  // Confirm dialogs & batch selection
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [pendingDeletePage, setPendingDeletePage] = useState<PageRecord | null>(null);
+  const [deletingPage, setDeletingPage] = useState(false);
+  const [selectedPageIds, setSelectedPageIds] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   // Live Split Preview state
   const [splitPreview, setSplitPreview] = useState(false);
@@ -212,27 +229,84 @@ export function PagesManager({
     };
   }, [splitPreview, editing]);
 
-  const handleCreateFromTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const tpl =
-      starterTemplates.find((t) => t.id === newTemplateId) ?? starterTemplates[0]!;
+  const handleCreateFromGallery = async (payload: TemplateGalleryCreatePayload) => {
     try {
       const res = await adminApi.createPage({
-        title: newTitle.trim() || tpl.name,
-        slug: newSlug.trim().toLowerCase(),
-        pageType: tpl.pageType === "home" ? "page" : tpl.pageType,
+        title: payload.title.trim() || payload.template.name,
+        slug: payload.slug.trim().toLowerCase(),
+        pageType: payload.pageType,
         status: "draft",
-        blocks: structuredClone(tpl.blocks),
+        blocks: structuredClone(payload.template.blocks),
       });
       setShowNewModal(false);
-      setNewTitle("");
-      setNewSlug("");
       await onReload();
       openEditor(res.page);
-      onToast("已按起手模板创建草稿页面");
+      onToast("已按所选模板创建草稿页面");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "创建失败");
+      onToast(err instanceof Error ? err.message : "创建页面失败");
     }
+  };
+
+  const toggleSelectPage = (pageId: string) => {
+    setSelectedPageIds((prev) =>
+      prev.includes(pageId) ? prev.filter((id) => id !== pageId) : [...prev, pageId],
+    );
+  };
+
+  const handleBatchStatus = async (pageIds: string[], status: PageStatus) => {
+    setBatchBusy(true);
+    try {
+      for (const id of pageIds) {
+        const target = pages.find((p) => p.id === id);
+        if (!target || target.pageType === "home" || target.pageType === "error_404") continue;
+        await adminApi.updatePage(id, { ...target, status });
+      }
+      setSelectedPageIds([]);
+      await onReload();
+      const label = status === "published" ? "发布" : status === "draft" ? "转为草稿" : "归档";
+      onToast(`已完成 ${pageIds.length} 个页面的批量${label}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "批量更新状态失败");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchTagAssign = async (pageIds: string[], tagIds: string[]) => {
+    setBatchBusy(true);
+    try {
+      for (const id of pageIds) {
+        const target = pages.find((p) => p.id === id);
+        if (!target || target.pageType === "home" || target.pageType === "error_404") continue;
+        const existingTagIds = target.tags?.map((t) => t.id) ?? [];
+        const merged = Array.from(new Set([...existingTagIds, ...tagIds]));
+        await adminApi.updatePage(id, { ...target, tagIds: merged });
+      }
+      setSelectedPageIds([]);
+      await onReload();
+      onToast(`已为所选页面批量添加 ${tagIds.length} 个标签`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "批量设置标签失败");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchExportJson = (pageIds: string[]) => {
+    const selected = pages.filter((p) => pageIds.includes(p.id));
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      count: selected.length,
+      pages: selected,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tonalis-pages-${selected.length}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast(`已导出 ${selected.length} 个页面的配置文件`);
   };
 
   const handleSavePage = async (overrideStatus?: PageStatus) => {
@@ -298,14 +372,18 @@ export function PagesManager({
 
   const handleRestoreRevision = async (revId: string) => {
     if (!editing) return;
+    setRestoringRevision(true);
     try {
       const res = await adminApi.restoreRevision(editing.id, revId);
       openEditor(res.page);
+      setDiffRevision(null);
       setShowRevisions(false);
       await onReload();
-      onToast("已回滚至所选历史快照");
+      onToast("已恢复到所选历史版本");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "回滚失败");
+      onToast(err instanceof Error ? err.message : "恢复历史版本失败");
+    } finally {
+      setRestoringRevision(false);
     }
   };
 
@@ -383,6 +461,17 @@ export function PagesManager({
       return Boolean(target && target.status !== "published");
     });
 
+    // Validate extended Phase 3 blocks for missing required fields or warnings
+    let extendedBlockErrors = 0;
+    let extendedBlockWarnings = 0;
+    for (const blk of visibleBlocks) {
+      if (isExtendedBlockType(blk.type)) {
+        const check = validateExtendedBlock(blk as ExtendedPageBlock);
+        extendedBlockErrors += check.errors.length;
+        extendedBlockWarnings += check.warnings.length;
+      }
+    }
+
     const trimmedSiteUrl = siteUrl.trim();
     const hasProdDomain =
       trimmedSiteUrl.startsWith("https://") &&
@@ -409,6 +498,18 @@ export function PagesManager({
         severity: visibleBlocksCount > 0 ? "pass" : "blocking",
         label: visibleBlocksCount > 0 ? `${visibleBlocksCount} 个可见区块 ✓` : "阻止发布：无可见内容区块",
       },
+      ...(extendedBlockErrors > 0 || extendedBlockWarnings > 0
+        ? [
+            {
+              id: "ext_blocks",
+              severity: (extendedBlockErrors > 0 ? "blocking" : "warning") as CheckSeverity,
+              label:
+                extendedBlockErrors > 0
+                  ? `阻止发布：区块存在 ${extendedBlockErrors} 处必填项或链接错误`
+                  : `提醒：区块有 ${extendedBlockWarnings} 处内容建议完善`,
+            },
+          ]
+        : []),
       {
         id: "seo_desc",
         severity: seoDescLen >= 20 && seoDescLen <= 155 ? "pass" : "warning",
@@ -459,7 +560,10 @@ export function PagesManager({
               type="button"
               className="adm-icon-chip-btn"
               onClick={() => {
-                if (isDirty && !confirm("当前有未保存的修改，确定返回页面列表吗？")) return;
+                if (isDirty) {
+                  setConfirmLeaveOpen(true);
+                  return;
+                }
                 setEditing(null);
               }}
             >
@@ -594,9 +698,9 @@ export function PagesManager({
                       <button
                         type="button"
                         className="tp-btn tp-btn--tonal tp-btn--sm"
-                        onClick={() => handleRestoreRevision(rev.id)}
+                        onClick={() => setDiffRevision(rev)}
                       >
-                        回滚此版本
+                        对比差异并恢复
                       </button>
                     </div>
                   </div>
@@ -928,7 +1032,7 @@ export function PagesManager({
               <div className="adm-card" style={{ padding: 12, gap: 10 }}>
                 <div className="adm-row adm-row--between">
                   <strong style={{ fontSize: "0.92rem" }}>
-                    实时 SSR 预览 {previewLoading ? "· 同步中..." : ""}
+                    实时页面预览 {previewLoading ? "· 更新中..." : ""}
                   </strong>
                   <div className="adm-row" style={{ gap: 6 }}>
                     {(
@@ -969,29 +1073,59 @@ export function PagesManager({
             </div>
           ) : null}
         </div>
+
+        <ConfirmDialog
+          open={confirmLeaveOpen}
+          title="尚未保存当前修改"
+          description="当前页面有尚未提交保存的修改，如果现在返回列表，未保存的更改仅保留在浏览器本地草稿中。"
+          tone="primary"
+          iconName="warning"
+          confirmLabel="确认返回列表"
+          cancelLabel="继续编辑"
+          onCancel={() => setConfirmLeaveOpen(false)}
+          onConfirm={() => {
+            setConfirmLeaveOpen(false);
+            setEditing(null);
+          }}
+        />
+
+        <RevisionDiffModal
+          open={Boolean(diffRevision)}
+          currentPage={editing}
+          revision={diffRevision}
+          restoring={restoringRevision}
+          onClose={() => {
+            if (!restoringRevision) setDiffRevision(null);
+          }}
+          onConfirmRestore={(rev) => handleRestoreRevision(rev.id)}
+        />
       </div>
     );
   }
 
+  const deleteImpactItems = pendingDeletePage
+    ? findPageImpactReferences([pendingDeletePage], pages, navItems)
+    : [];
+
   return (
     <div className="adm-container">
       <div className="adm-topbar">
-        <h2 className="adm-topbar-title">页面与内容容器管理</h2>
+        <h2 className="adm-topbar-title">页面与内容区块管理</h2>
         <button
           type="button"
           className="tp-btn tp-btn--filled tp-btn--sm"
-          onClick={() => setShowNewModal((v) => !v)}
+          onClick={() => setShowNewModal(true)}
         >
-          {showNewModal ? "取消新建" : "+ 新建页面"}
+          + 从模板新建页面
         </button>
       </div>
 
       <div className="adm-card adm-card--tonal">
         <div className="adm-row adm-row--between">
           <div>
-            <h3 className="tp-card-title">组件预览页面</h3>
+            <h3 className="tp-card-title">组件博物馆展示页</h3>
             <p className="tp-card-desc">
-              公开地址 <code>/design-preview</code>。关闭后，访客访问该地址会收到 404；管理员仍可通过后台预览链接查看。
+              公开地址 <code>/design-preview</code>。关闭后，访客访问该地址将看到 404 提示；管理员仍可通过右侧入口预览完整组件效果。
             </p>
           </div>
           <a
@@ -1006,55 +1140,17 @@ export function PagesManager({
         <Md3Switch
           checked={designPreviewPublic}
           onChange={handlePreviewVisibilityChange}
-          label={designPreviewPublic ? "组件预览页已公开" : "组件预览页为私有"}
-          description={savingPreviewVisibility ? "正在保存公开状态…" : "此开关控制公开直链，不影响管理员预览。"}
+          label={designPreviewPublic ? "组件博物馆已公开访问" : "组件博物馆仅管理员可见"}
+          description={savingPreviewVisibility ? "正在保存设置…" : "控制外部访客能否直接访问组件展示页。"}
         />
       </div>
 
-      {showNewModal ? (
-        <form className="adm-card adm-card--tonal" onSubmit={handleCreateFromTemplate}>
-          <h3 className="tp-card-title">从起手模板新建页面</h3>
-          <div className="adm-field-grid adm-field-grid--2">
-            <label className="adm-field">
-              <span className="adm-label">页面标题</span>
-              <input
-                className="adm-input"
-                required
-                placeholder="例如：我的新工具发布"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-              />
-            </label>
-            <label className="adm-field">
-              <span className="adm-label">自定义语义路径</span>
-              <input
-                className="adm-input tp-mono"
-                required
-                placeholder="例如：my-new-tool"
-                value={newSlug}
-                onChange={(e) => setNewSlug(e.target.value)}
-              />
-            </label>
-          </div>
-          <label className="adm-field">
-            <span className="adm-label">选择起手模板</span>
-            <select
-              className="adm-select"
-              value={newTemplateId}
-              onChange={(e) => setNewTemplateId(e.target.value)}
-            >
-              {starterTemplates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} — {t.description}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="tp-btn tp-btn--filled" style={{ alignSelf: "flex-start" }}>
-            创建并进入编辑 →
-          </button>
-        </form>
-      ) : null}
+      <TemplateGalleryModal
+        open={showNewModal}
+        templates={starterTemplates}
+        onClose={() => setShowNewModal(false)}
+        onCreate={handleCreateFromGallery}
+      />
 
       {/* Search, Status Filter Chips & Sort Bar (P1 #16) */}
       <div className="adm-card adm-filter-bar">
@@ -1157,6 +1253,7 @@ export function PagesManager({
       <div className="adm-list">
         {filteredPages.map((p) => {
           const isBuiltIn = p.pageType === "home" || p.pageType === "error_404";
+          const isSelected = selectedPageIds.includes(p.id);
           const isScheduledFuture =
             p.status === "published" && p.scheduledAt && Date.parse(p.scheduledAt) > Date.now();
           return (
@@ -1164,6 +1261,13 @@ export function PagesManager({
               <div className="adm-row adm-row--between">
                 <div style={{ minWidth: 0, flex: "1 1 200px" }}>
                   <div className="adm-row" style={{ gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      aria-label={`选择页面 ${p.title}`}
+                      onChange={() => toggleSelectPage(p.id)}
+                      style={{ width: 18, height: 18, cursor: "pointer" }}
+                    />
                     <strong style={{ fontSize: "1.05rem" }}>{p.title}</strong>
                     <span
                       className={`tp-chip ${
@@ -1205,7 +1309,7 @@ export function PagesManager({
                     className="tp-btn tp-btn--filled tp-btn--sm"
                     onClick={() => openEditor(p)}
                   >
-                    编辑区块
+                    编辑内容
                   </button>
                   <button
                     type="button"
@@ -1213,7 +1317,7 @@ export function PagesManager({
                     onClick={async () => {
                       await adminApi.duplicatePage(p.id);
                       await onReload();
-                      onToast("已一键复制页面为草稿副本");
+                      onToast("已复制页面为草稿副本");
                     }}
                   >
                     复制
@@ -1222,12 +1326,7 @@ export function PagesManager({
                     <button
                       type="button"
                       className="adm-icon-chip-btn adm-icon-chip-btn--danger"
-                      onClick={async () => {
-                        if (!confirm(`确定删除页面「${p.title}」吗？`)) return;
-                        await adminApi.deletePage(p.id);
-                        await onReload();
-                        onToast("页面已删除");
-                      }}
+                      onClick={() => setPendingDeletePage(p)}
                     >
                       删除
                     </button>
@@ -1240,6 +1339,52 @@ export function PagesManager({
       </div>
         );
       })()}
+
+      <PagesBatchBar
+        selectedIds={selectedPageIds}
+        pages={pages}
+        navItems={navItems}
+        taxonomies={taxonomies}
+        busy={batchBusy}
+        onClearSelection={() => setSelectedPageIds([])}
+        onBatchStatus={handleBatchStatus}
+        onBatchExportJson={handleBatchExportJson}
+        onBatchTagAssign={handleBatchTagAssign}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeletePage)}
+        title="确认删除页面"
+        description={
+          pendingDeletePage
+            ? `确定要永久删除页面「${pendingDeletePage.title}」（/${pendingDeletePage.slug}）吗？此操作无法撤销。`
+            : ""
+        }
+        tone="error"
+        iconName="trash"
+        impactTitle={deleteImpactItems.length > 0 ? "以下位置正在引用此页面，删除后可能产生失效链接：" : undefined}
+        impactItems={deleteImpactItems.length > 0 ? deleteImpactItems : undefined}
+        confirmLabel="永久删除"
+        loading={deletingPage}
+        onCancel={() => {
+          if (!deletingPage) setPendingDeletePage(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDeletePage) return;
+          setDeletingPage(true);
+          try {
+            await adminApi.deletePage(pendingDeletePage.id);
+            setSelectedPageIds((prev) => prev.filter((id) => id !== pendingDeletePage.id));
+            setPendingDeletePage(null);
+            await onReload();
+            onToast("页面已删除");
+          } catch (err) {
+            onToast(err instanceof Error ? err.message : "删除页面失败");
+          } finally {
+            setDeletingPage(false);
+          }
+        }}
+      />
     </div>
   );
 }

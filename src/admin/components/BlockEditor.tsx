@@ -26,26 +26,24 @@ import type {
 } from "../../shared/types";
 import { formatLocalDateInputValue } from "../../shared/date";
 import { renderMarkdownContainerized } from "../../shared/markdown";
+import {
+  ALL_BLOCK_CATALOG,
+  BLOCK_CATEGORIES,
+  createExtendedDefaultBlock,
+  getBlockCatalogMeta,
+  isExtendedBlockType,
+  type BlockCategory,
+} from "../../shared/blocks";
 import { adminApi } from "../api";
-import { IconPicker, MaterialIcon, ShapeSelector } from "./Md3Controls";
+import { ExtendedBlockEditorDispatcher, MaterialSelect } from "../blocks";
+import { IconPickerPro } from "./IconPickerPro";
+import { MaterialIcon, ShapeSelector } from "./Md3Controls";
 import { compressImageForUpload } from "./MediaLibraryModal";
 
-const BLOCK_PRESETS: Array<{ type: BlockType; label: string; desc: string }> = [
-  { type: "hero", label: "Hero 名片容器", desc: "多边形头像/Logo、主副标题与 CTA" },
-  { type: "bento_grid", label: "Bento 项目网格", desc: "1/2/3 列等高卡片、1×1 或 2×1 跨度" },
-  { type: "markdown", label: "Markdown 富文本", desc: "GFM 自动容器化 + 黏性目录" },
-  { type: "bookmarks", label: "外链书签资源卡", desc: "统一托底图标、域名胶囊与简介" },
-  { type: "gallery", label: "图片 / 画廊容器", desc: "同心圆角或钝角裁剪 + 灯箱" },
-  { type: "release_card", label: "版本发布 / 下载卡", desc: "钝角版本号、校验值复制与下载" },
-  { type: "code_card", label: "代码 / 命令展示卡", desc: "JetBrains Mono + 一键复制" },
-  { type: "changelog", label: "公告与更新日志", desc: "日期节点垂直时间轴" },
-  { type: "faq", label: "折叠面板 (FAQ)", desc: "可打断弹簧同步下推问答" },
-  { type: "split_feature", label: "图文分栏展示卡", desc: "桌面左右分栏、移动垂直堆叠" },
-  { type: "posts_feed", label: "动态内容流", desc: "按类型、标签筛选并配置摘要与日期" },
-  { type: "two_column", label: "双栏内容容器", desc: "比例可调的双卡片 Markdown 内容" },
-];
-
 export function createDefaultBlock(type: BlockType): PageBlock {
+  if (isExtendedBlockType(type)) {
+    return createExtendedDefaultBlock(type);
+  }
   const id = `blk-${crypto.randomUUID().slice(0, 8)}`;
   switch (type) {
     case "hero":
@@ -272,10 +270,16 @@ export function BlockEditor({
     return init;
   });
   const [showPicker, setShowPicker] = useState(false);
+  const [pickerCategory, setPickerCategory] = useState<"全部" | BlockCategory>("全部");
   const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
   const [mdPreviewMap, setMdPreviewMap] = useState<Record<string, boolean>>({});
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+
+  const visibleCatalog =
+    pickerCategory === "全部"
+      ? ALL_BLOCK_CATALOG
+      : ALL_BLOCK_CATALOG.filter((item) => item.category === pickerCategory);
 
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -387,7 +391,7 @@ export function BlockEditor({
         <div className="adm-row" style={{ gap: 6 }}>
           {blocks.map((blk, i) => {
             const active = Boolean(expandedIds[blk.id]);
-            const label = BLOCK_PRESETS.find((p) => p.type === blk.type)?.label.split(" ")[0] ?? blk.type;
+            const label = getBlockCatalogMeta(blk.type)?.label ?? blk.type;
             return (
               <button
                 key={blk.id}
@@ -418,7 +422,7 @@ export function BlockEditor({
         <div className="adm-card adm-card--tonal">
           <div className="adm-row adm-row--between">
             <strong>
-              {insertAtIndex !== null ? `在第 ${insertAtIndex} 个区块后插入：` : "选择要添加的 MD3 内容容器："}
+              {insertAtIndex !== null ? `在第 ${insertAtIndex} 个区块后插入：` : `选择要添加的内容区块（共 ${ALL_BLOCK_CATALOG.length} 类）：`}
             </strong>
             <button
               type="button"
@@ -431,11 +435,42 @@ export function BlockEditor({
               取消
             </button>
           </div>
+          <div className="adm-row" style={{ gap: 6 }} role="tablist" aria-label="内容区块分类">
+            {(["全部", ...BLOCK_CATEGORIES] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className="adm-icon-chip-btn"
+                aria-selected={pickerCategory === cat}
+                style={
+                  pickerCategory === cat
+                    ? {
+                        backgroundColor: "var(--md-sys-color-primary-container)",
+                        color: "var(--md-sys-color-on-primary-container)",
+                        borderColor: "var(--md-sys-color-primary)",
+                      }
+                    : undefined
+                }
+                onClick={() => setPickerCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
           <div className="adm-preset-grid">
-            {BLOCK_PRESETS.map((p) => (
-              <button key={p.type} type="button" className="adm-preset-btn" onClick={() => addBlock(p.type)}>
-                <strong style={{ fontSize: "0.88rem" }}>{p.label}</strong>
-                <span style={{ fontSize: "0.76rem", opacity: 0.78 }}>{p.desc}</span>
+            {visibleCatalog.map((p) => (
+              <button
+                key={p.type}
+                type="button"
+                className="adm-preset-btn"
+                onClick={() => addBlock(p.type)}
+                title={p.usageHint}
+              >
+                <div className="adm-row" style={{ gap: 6 }}>
+                  <MaterialIcon name={p.iconName === "menu_morph" ? "menu" : p.iconName} size={16} />
+                  <strong style={{ fontSize: "0.88rem" }}>{p.label}</strong>
+                </div>
+                <span style={{ fontSize: "0.76rem", opacity: 0.78 }}>{p.description}</span>
               </button>
             ))}
           </div>
@@ -443,12 +478,12 @@ export function BlockEditor({
       ) : null}
 
       {blocks.length === 0 ? (
-        <div className="adm-notice">当前页面还没有任何区块，点击上方「+ 添加内容区块」开始自由搭积木。</div>
+        <div className="adm-notice">当前页面还没有任何区块，点击上方「+ 添加内容区块」开始组合页面。</div>
       ) : null}
 
       {blocks.map((block, idx) => {
         const isExpanded = Boolean(expandedIds[block.id]);
-        const presetLabel = BLOCK_PRESETS.find((p) => p.type === block.type)?.label ?? block.type;
+        const presetLabel = getBlockCatalogMeta(block.type)?.label ?? block.type;
         const summary =
           block.sectionTitle ||
           ("title" in block && typeof block.title === "string" ? block.title : "") ||
@@ -566,7 +601,7 @@ export function BlockEditor({
             {isExpanded ? (
               <div className="adm-block-body">
                 {/* Common Section Fields */}
-                <div className="adm-field-grid adm-field-grid--2">
+                <div className="adm-field-grid adm-field-grid--3">
                   <label className="adm-field">
                     <span className="adm-label">分段标题</span>
                     <input
@@ -586,9 +621,13 @@ export function BlockEditor({
                     >
                       <option value="narrow">窄幅阅读</option>
                       <option value="standard">标准居中</option>
-                      <option value="wide">门户宽幅</option>
+                      <option value="wide">宽幅展示</option>
                     </select>
                   </label>
+                  <MaterialSelect
+                    value={block.material}
+                    onChange={(material) => updateBlock(idx, { ...block, material })}
+                  />
                 </div>
 
                 {/* Type-specific fields */}
@@ -667,6 +706,16 @@ export function BlockEditor({
                 {block.type === "two_column" ? (
                   <TwoColumnFields block={block} onChange={(next) => updateBlock(idx, next)} />
                 ) : null}
+
+                {isExtendedBlockType(block.type) ? (
+                  <ExtendedBlockEditorDispatcher
+                    block={block}
+                    onChange={(next) => updateBlock(idx, next)}
+                    r2Enabled={r2Enabled}
+                    onOpenMediaPicker={onOpenMediaPicker}
+                    onUpload={handleR2Upload}
+                  />
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -678,25 +727,32 @@ export function BlockEditor({
           type="button"
           className="tp-btn tp-btn--tonal"
           style={{ width: "100%" }}
-          onClick={() => setShowPicker((v) => !v)}
+          onClick={() => {
+            setInsertAtIndex(null);
+            setShowPicker((v) => !v);
+          }}
         >
-          {showPicker ? "收起容器预设选择器" : "+ 添加 MD3 内容容器区块"}
+          {showPicker ? "收起内容区块选择器" : `+ 添加内容区块（共 ${ALL_BLOCK_CATALOG.length} 类）`}
         </button>
       </div>
 
       {showPicker ? (
         <div className="adm-card adm-card--tonal">
-          <div className="adm-label">选择要添加的标准 MD3 容器预设（共 12 类）</div>
+          <div className="adm-label">选择要添加的内容区块（共 {ALL_BLOCK_CATALOG.length} 类，按用途分类）</div>
           <div className="adm-preset-grid">
-            {BLOCK_PRESETS.map((preset) => (
+            {visibleCatalog.map((preset) => (
               <button
                 key={preset.type}
                 type="button"
                 className="adm-preset-btn"
                 onClick={() => addBlock(preset.type)}
+                title={preset.usageHint}
               >
-                <strong style={{ fontSize: "0.9rem" }}>{preset.label}</strong>
-                <span style={{ fontSize: "0.78rem", opacity: 0.8 }}>{preset.desc}</span>
+                <div className="adm-row" style={{ gap: 6 }}>
+                  <MaterialIcon name={preset.iconName === "menu_morph" ? "menu" : preset.iconName} size={16} />
+                  <strong style={{ fontSize: "0.9rem" }}>{preset.label}</strong>
+                </div>
+                <span style={{ fontSize: "0.78rem", opacity: 0.8 }}>{preset.description}</span>
               </button>
             ))}
           </div>
@@ -709,11 +765,11 @@ export function BlockEditor({
 /* ==================== Individual Container Field Editors ==================== */
 
 const TONE_META: Record<ContainerTone, { label: string; usage: string }> = {
-  surface: { label: "Surface 常规表面", usage: "普通正文、列表与通用卡片" },
-  primary: { label: "Primary 重点容器", usage: "首屏 Hero 或单屏最强视觉焦点" },
-  secondary: { label: "Secondary 次级容器", usage: "辅助信息分组与次要说明区" },
-  tertiary: { label: "Tertiary 点睛容器", usage: "版本发布、精选角标与亮点强调" },
-  error: { label: "Error 警示容器", usage: "风险提示、重要通知或限制说明" },
+  surface: { label: "常规表面", usage: "普通正文、列表与通用卡片" },
+  primary: { label: "重点主题色", usage: "首屏封面或单屏最强视觉焦点" },
+  secondary: { label: "柔和次级色", usage: "辅助信息分组与次要说明区" },
+  tertiary: { label: "点睛强调色", usage: "版本发布、精选角标与亮点强调" },
+  error: { label: "警示提醒色", usage: "风险提示、重要通知或限制说明" },
 };
 
 function TonePreviewStrip({
@@ -1091,8 +1147,9 @@ function BentoFields({
           </div>
           <TonePreviewStrip tone={item.tone} title={item.title} />
           <div className="adm-field">
-            <span className="adm-label">Material 矢量图标</span>
-            <IconPicker
+            <span className="adm-label">卡片图标（支持 160+ 矢量图标搜索）</span>
+            <IconPickerPro
+              compact
               value={item.iconName}
               onChange={(iconName) => updateItem(i, { ...item, iconName })}
             />
@@ -1296,8 +1353,9 @@ function BookmarksFields({
             placeholder="资源简介"
           />
           <div className="adm-field">
-            <span className="adm-label">Material 矢量图标</span>
-            <IconPicker
+            <span className="adm-label">卡片图标（支持 160+ 矢量图标搜索）</span>
+            <IconPickerPro
+              compact
               value={item.iconName}
               onChange={(iconName) => updateItem(i, { ...item, iconName })}
             />

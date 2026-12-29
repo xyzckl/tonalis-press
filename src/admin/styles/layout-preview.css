@@ -1,0 +1,497 @@
+/* ============================================================================
+ * Tonalis Press — Admin Live Layout Preview Canvas & Security Hardening Guide
+ * Pure Monet semantic tokens only (ZERO hardcoded #hex literals).
+ * ============================================================================ */
+
+.adm-lprev-card {
+  gap: 14px;
+}
+
+.adm-lprev-stage {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  border-radius: 22px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-subtle);
+  overflow-x: auto;
+}
+
+.adm-lprev-viewport {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background-color: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: max-width 280ms var(--tp-ease-standard, ease);
+}
+
+.adm-lprev-stage--desktop .adm-lprev-viewport {
+  max-width: 100%;
+}
+
+.adm-lprev-stage--tablet .adm-lprev-viewport {
+  max-width: 680px;
+}
+
+.adm-lprev-stage--mobile .adm-lprev-viewport {
+  max-width: 340px;
+}
+
+.adm-lprev-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-inline: auto;
+  width: 100%;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-lprev-header--floating {
+  border-radius: 999px;
+}
+
+.adm-lprev-header--contained {
+  border-radius: 16px;
+}
+
+.adm-lprev-header--full {
+  border-radius: 8px;
+  border-inline-color: transparent;
+}
+
+.adm-lprev-width--compact {
+  max-width: 78%;
+}
+
+.adm-lprev-width--comfort {
+  max-width: 88%;
+}
+
+.adm-lprev-width--wide {
+  max-width: 96%;
+}
+
+.adm-lprev-width--full {
+  max-width: 100%;
+}
+
+.adm-lprev-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adm-lprev-logo-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  background-color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+}
+
+.adm-lprev-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.adm-lprev-brand-text strong {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-lprev-brand-text span {
+  font-size: 0.66rem;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-lprev-navs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.adm-lprev-nav-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-lprev-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.adm-lprev-tool-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background-color: var(--md-sys-color-secondary-container);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-lprev-tool-dot--menu {
+  background-color: var(--md-sys-color-primary-container);
+}
+
+.adm-lprev-cta-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.adm-lprev-body {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.adm-lprev-body--desktop[data-has-left="true"][data-has-right="false"] {
+  grid-template-columns: 160px minmax(0, 1fr);
+}
+
+.adm-lprev-body--desktop[data-has-left="false"][data-has-right="true"] {
+  grid-template-columns: minmax(0, 1fr) 160px;
+}
+
+.adm-lprev-body--desktop[data-has-left="true"][data-has-right="true"] {
+  grid-template-columns: 146px minmax(0, 1fr) 146px;
+}
+
+.adm-lprev-body--tablet[data-has-left="true"] {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+
+.adm-lprev-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 14px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.adm-lprev-sidebar--sticky {
+  border-style: solid;
+  border-color: rgba(var(--md-sys-color-primary-rgb), 0.32);
+}
+
+.adm-lprev-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-lprev-widget {
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 0.7rem;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-lprev-widget--primary {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.adm-lprev-widget--secondary {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.adm-lprev-widget--tertiary {
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.adm-lprev-widget--empty {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.adm-lprev-more {
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.adm-lprev-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.adm-lprev-hero-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.adm-lprev-hero-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-primary);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.adm-lprev-hero-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.adm-lprev-line {
+  display: block;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.adm-lprev-line--title {
+  height: 10px;
+  width: 58%;
+  opacity: 0.75;
+}
+
+.adm-lprev-line--sub {
+  height: 7px;
+  width: 82%;
+  opacity: 0.42;
+}
+
+.adm-lprev-cards-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.adm-lprev-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-lprev-line--sm {
+  height: 8px;
+  width: 65%;
+  opacity: 0.52;
+}
+
+.adm-lprev-line--xs {
+  height: 6px;
+  width: 88%;
+  opacity: 0.28;
+}
+
+.adm-lprev-mobile-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-lprev-mobile-collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.adm-lprev-mobile-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.adm-lprev-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-inline: auto;
+  width: 100%;
+  border-radius: 14px;
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-lprev-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.72rem;
+}
+
+.adm-lprev-footer-brand span,
+.adm-lprev-footer-copy {
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-lprev-footer-cols {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.adm-lprev-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.68rem;
+}
+
+.adm-lprev-footer-col span {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-lprev-footer-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.adm-lprev-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+}
+
+.adm-lprev-tips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-lprev-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 0.78rem;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-lprev-tip--tip {
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+/* ---------------- Security Hardening Guide ---------------- */
+
+.adm-sec-guide {
+  gap: 14px;
+}
+
+.adm-sec-practice-list {
+  display: grid;
+  gap: 10px;
+}
+
+.adm-sec-practice-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-sec-practice-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-sec-practice-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.adm-sec-defenses {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.adm-sec-defenses-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.adm-sec-defense-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-sec-defense-card p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}

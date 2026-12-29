@@ -152,7 +152,7 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
     expect(landingRes.headers.get("Strict-Transport-Security")).toContain("max-age=31536000");
     const landingHtml = await landingRes.text();
     expect(landingHtml).toContain("viewport-fit=cover");
-    expect(landingHtml).toContain("Tonalis Press 站点待初始化");
+    expect(landingHtml).toContain("站点尚未完成首次设置");
     expect(landingHtml).toContain("--md-sys-color-primary:");
     expect(landingHtml).toContain('type="image/svg+xml" href="/favicon.svg?v=');
 
@@ -800,6 +800,6 @@ describe("Tonalis Press Full End-to-End Worker + D1 Integration", () => {
       createMockCtx(),
     );
     expect(browserUpdateResponse.status).toBe(200);
-    expect(await browserUpdateResponse.text()).toContain("请更新浏览器后继续");
+    expect(await browserUpdateResponse.text()).toContain("建议更新浏览器后继续");
   });
 });

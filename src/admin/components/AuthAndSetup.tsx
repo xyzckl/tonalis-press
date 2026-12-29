@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { adminApi, type AuthStatus } from "../api";
 import { MONET_VARIANTS } from "../../shared/monet";
-import { createStarterTemplates } from "../../shared/templates";
+import { createExtendedStarterTemplates } from "../../shared/templates";
 import { applyMonetTokensSmoothly } from "../../client/engine/theme";
 import type { ExpressiveShape, MonetVariant } from "../../shared/types";
 import { sanitizeUrl } from "../../shared/validation";
@@ -28,7 +28,7 @@ export function LoginScreen({
       await adminApi.login(password);
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "登录失败");
+      setError(err instanceof Error ? err.message : "验证未通过，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -37,40 +37,39 @@ export function LoginScreen({
   return (
     <div className="adm-auth-shell">
       <form className="adm-card adm-auth-card" onSubmit={handleSubmit}>
-        <span className="tp-eyebrow">{siteName.toUpperCase()} · ADMIN AUTH</span>
+        <span className="tp-eyebrow">{siteName} · 管理员验证</span>
         <h1 className="tp-headline-title">
-          {authStatus.initialized ? "管理员登录" : "首次部署鉴权"}
+          {authStatus.initialized ? "登录管理后台" : "首次部署身份验证"}
         </h1>
         <p className="tp-card-desc">
           {authStatus.initialized
-            ? "请输入 Cloudflare Workers 环境变量 ADMIN_PASSWORD 登录管理后台。"
-            : "在进入首次部署引导前，必须先通过 ADMIN_PASSWORD 鉴权，防止公网扫描器抢先初始化。"}
+            ? "请输入你在站点部署配置中设定的管理员登录密码，继续管理网站内容与外观。"
+            : "在进入站点初始化向导前，请先验证管理员密码，防止他人抢先配置你的网站。"}
         </p>
 
         {!authStatus.passwordConfigured ? (
           <div className="adm-notice adm-notice--error">
-            未检测到 <code>ADMIN_PASSWORD</code> 环境变量。本地开发请复制{" "}
-            <code>.dev.vars.example</code> 为 <code>.dev.vars</code> 并填入自定义强密码；线上请在 Cloudflare Workers Secrets 中配置。
+            当前尚未在托管平台的安全设置中配置管理员登录密码。请先完成部署环境密钥配置后再刷新本页。
           </div>
         ) : null}
 
         {authStatus.weakSecretBlocked ? (
           <div className="adm-notice adm-notice--error">
-            安全拦截：当前配置的 <code>ADMIN_PASSWORD</code> 或 <code>SESSION_SECRET</code> 属于弱口令/占位符或长度不足 8 位，请立即在 Cloudflare 控制台更换为高强度密钥后再登录。
+            安全提醒：检测到当前管理员密码或会话密钥强度不足（如使用了示例占位口令或长度不足 8 位）。为保护站点安全，请先在托管平台更换为高强度密码后再登录。
           </div>
         ) : null}
 
         {error ? <div className="adm-notice adm-notice--error">{error}</div> : null}
 
         <label className="adm-field">
-          <span className="adm-label">管理员密码</span>
+          <span className="adm-label">管理员登录密码</span>
           <input
             type="password"
             className="adm-input"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="输入 ADMIN_PASSWORD"
+            placeholder="请输入管理员登录密码"
             required
           />
         </label>
@@ -86,7 +85,7 @@ export function LoginScreen({
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [siteName, setSiteName] = useState("Tonalis Press");
-  const [siteTagline, setSiteTagline] = useState("Material Design 3 Expressive 动态门户");
+  const [siteTagline, setSiteTagline] = useState("会随壁纸自然变色的现代个人网站");
   const [siteUrl, setSiteUrl] = useState(
     typeof window !== "undefined" ? window.location.origin : "",
   );
@@ -98,8 +97,10 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const templates = createStarterTemplates();
+  const templates = createExtendedStarterTemplates();
   const previewLogoUrl = logoUrl.trim() ? sanitizeUrl(logoUrl.trim(), true) : "";
+  const selectedTemplate = templates.find((t) => t.id === templateId) ?? templates[0];
+  const selectedVariantLabel = MONET_VARIANTS.find((v) => v.id === variant)?.label ?? variant;
 
   const previewTheme = (nextSeed: string, nextVariant: MonetVariant) => {
     setSeedColor(nextSeed);
@@ -123,7 +124,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
       });
       onComplete();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "初始化失败");
+      setError(err instanceof Error ? err.message : "初始化未能完成，请检查配置后重试");
     } finally {
       setSubmitting(false);
     }
@@ -131,17 +132,17 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
 
   return (
     <div className="adm-auth-shell">
-      <div className="adm-card adm-auth-card" style={{ maxWidth: 660 }}>
+      <div className="adm-card adm-auth-card" style={{ maxWidth: 680 }}>
         <div className="adm-row adm-row--between">
-          <span className="tp-eyebrow">SETUP WIZARD · 第 {step} / 3 步</span>
-          <span className="tp-chip tp-chip--tertiary">已鉴权</span>
+          <span className="tp-eyebrow">站点设置向导 · 第 {step} / 3 步</span>
+          <span className="tp-chip tp-chip--tertiary">身份已确认</span>
         </div>
 
         {error ? <div className="adm-notice adm-notice--error">{error}</div> : null}
 
         {step === 1 ? (
           <>
-            <h1 className="tp-headline-title">① 站点身份与动态取色基础风格</h1>
+            <h1 className="tp-headline-title">1. 设置站点信息与主题基础色</h1>
             <div className="adm-field-grid adm-field-grid--2">
               <label className="adm-field">
                 <span className="adm-label">站点名称</span>
@@ -152,7 +153,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 />
               </label>
               <label className="adm-field">
-                <span className="adm-label">主域名</span>
+                <span className="adm-label">网站公开地址</span>
                 <input
                   className="adm-input"
                   value={siteUrl}
@@ -162,7 +163,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               </label>
             </div>
             <label className="adm-field">
-              <span className="adm-label">站点标语 / 默认简介</span>
+              <span className="adm-label">站点副标题与简介</span>
               <input
                 className="adm-input"
                 value={siteTagline}
@@ -170,7 +171,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               />
             </label>
             <label className="adm-field">
-              <span className="adm-label">Logo 图片 URL</span>
+              <span className="adm-label">品牌标志图片地址（选填）</span>
               <input
                 className="adm-input"
                 value={logoUrl}
@@ -190,12 +191,12 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               <span>管理后台</span>
             </div>
             <div className="adm-field">
-              <span className="adm-label">Logo 钝角多边形外框</span>
+              <span className="adm-label">品牌标志外框造型</span>
               <ShapeSelector value={logoShape} onChange={(v) => setLogoShape(v as ExpressiveShape)} />
             </div>
             <div className="adm-field-grid adm-field-grid--2">
               <label className="adm-field">
-                <span className="adm-label">初始种子色</span>
+                <span className="adm-label">主题基础颜色</span>
                 <div className="adm-row">
                   <input
                     type="color"
@@ -216,7 +217,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 </div>
               </label>
               <label className="adm-field">
-                <span className="adm-label">官方 Monet 衍生算法</span>
+                <span className="adm-label">整体配色风格</span>
                 <select
                   className="adm-select"
                   value={variant}
@@ -232,7 +233,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
             </div>
             <div className="adm-row" style={{ justifyContent: "flex-end" }}>
               <button type="button" className="tp-btn tp-btn--filled" onClick={() => setStep(2)}>
-                下一步：选择起手首页模板 →
+                下一步：挑选首页起手模板 →
               </button>
             </div>
           </>
@@ -240,9 +241,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
 
         {step === 2 ? (
           <>
-            <h1 className="tp-headline-title">② 选择起手模板创建首页</h1>
+            <h1 className="tp-headline-title">2. 挑选适合你的首页模板</h1>
             <p className="tp-card-desc">
-              初始化同时会自动生成一套完全可编辑的自定义 MD3 404 错误页面。
+              选择最接近你用途的页面结构即可快速开站，所有文案与区块稍后都能自由增删；系统也会自动为你准备一套可编辑的 404 迷路提示页。
             </p>
             <div className="adm-list">
               {templates.map((tpl) => {
@@ -263,7 +264,12 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                     }
                     onClick={() => setTemplateId(tpl.id)}
                   >
-                    <strong>{tpl.name}</strong>
+                    <div className="adm-row adm-row--between" style={{ width: "100%" }}>
+                      <strong>{tpl.name}</strong>
+                      <span className="tp-chip tp-chip--surface">
+                        {tpl.category} · 约 {tpl.estimatedMinutes} 分钟上手
+                      </span>
+                    </div>
                     <span style={{ fontSize: "0.86rem", opacity: 0.85 }}>{tpl.description}</span>
                   </button>
                 );
@@ -274,7 +280,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 ← 上一步
               </button>
               <button type="button" className="tp-btn tp-btn--filled" onClick={() => setStep(3)}>
-                下一步：确认并上线 →
+                下一步：确认并启用站点 →
               </button>
             </div>
           </>
@@ -282,15 +288,15 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
 
         {step === 3 ? (
           <>
-            <h1 className="tp-headline-title">③ 确认配置并上线</h1>
+            <h1 className="tp-headline-title">3. 确认配置并上线站点</h1>
             <div className="adm-card adm-card--tonal">
-              <div><strong>站名：</strong>{siteName}</div>
-              <div><strong>主域名：</strong>{siteUrl || "（自动匹配当前访问域名）"}</div>
-              <div><strong>种子色 / 算法：</strong><span className="tp-mono">{seedColor}</span> · {variant}</div>
-              <div><strong>起手模板：</strong>{templates.find((t) => t.id === templateId)?.name}</div>
+              <div><strong>站点名称：</strong>{siteName}</div>
+              <div><strong>网站公开地址：</strong>{siteUrl || "（自动使用当前访问域名）"}</div>
+              <div><strong>主题基础色与风格：</strong><span className="tp-mono">{seedColor}</span> · {selectedVariantLabel}</div>
+              <div><strong>首页模板：</strong>{selectedTemplate?.name}</div>
             </div>
             <p className="tp-card-desc">
-              完成后将永久关闭首次引导入口，解除首页 <code>noindex</code>，并生成首页与自定义 404 页面。
+              确认完成后，首次设置入口会自动关闭，搜索引擎即可正常收录你的首页，你也可以随时在后台继续修改内容、外观与安全策略。
             </p>
             <div className="adm-row adm-row--between">
               <button type="button" className="tp-btn tp-btn--tonal" onClick={() => setStep(2)}>
@@ -302,7 +308,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 disabled={submitting}
                 onClick={handleFinish}
               >
-                {submitting ? "正在上线..." : "完成初始化并进入后台"}
+                {submitting ? "正在初始化站点..." : "完成设置并进入后台"}
               </button>
             </div>
           </>
