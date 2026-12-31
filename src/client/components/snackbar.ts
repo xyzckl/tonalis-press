@@ -6,7 +6,7 @@
  * - Pauses auto-dismiss timer while hovered or keyboard-focused
  * - Reduced-motion aware Spatial + Effects spring transitions
  */
-import { renderIconSvg, type IconName } from "../../shared/icons";
+import { renderRuntimeIconSvg as renderIconSvg, type RuntimeIconName } from "../../shared/icons/runtime-icons";
 import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "../engine/spring";
 import { triggerHaptic } from "../engine/haptics";
 
@@ -31,7 +31,7 @@ interface QueuedSnackbar {
   persist: boolean;
 }
 
-const TONE_ICON: Record<SnackbarTone, IconName> = {
+const TONE_ICON: Record<SnackbarTone, RuntimeIconName> = {
   info: "info",
   success: "check_circle",
   warning: "warning",

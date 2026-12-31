@@ -10,7 +10,7 @@ export const NAVIGATION_ICONS = [
     label: "向前箭头",
     category: "navigation",
     keywords: ["向前", "前进", "下一步", "进入", "箭头", "arrow", "forward", "next"],
-    svg: '<path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -18,7 +18,7 @@ export const NAVIGATION_ICONS = [
     label: "返回箭头",
     category: "navigation",
     keywords: ["返回", "后退", "上一步", "向左", "箭头", "arrow", "back", "prev"],
-    svg: '<path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -26,7 +26,7 @@ export const NAVIGATION_ICONS = [
     label: "向上箭头",
     category: "navigation",
     keywords: ["向上", "回到顶部", "置顶", "箭头", "arrow", "up", "top"],
-    svg: '<path d="M12 19V5.5M6.5 11 12 5.5 17.5 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M12 19V5.5M6.5 11 12 5.5 17.5 11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -34,7 +34,7 @@ export const NAVIGATION_ICONS = [
     label: "向下箭头",
     category: "navigation",
     keywords: ["向下", "滚动", "底部", "箭头", "arrow", "down", "bottom"],
-    svg: '<path d="M12 5v13.5M6.5 13 12 18.5 17.5 13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M12 5v13.5M6.5 13 12 18.5 17.5 13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -42,7 +42,7 @@ export const NAVIGATION_ICONS = [
     label: "新窗口打开",
     category: "navigation",
     keywords: ["新窗口", "外链", "打开", "跳转", "open", "new", "external"],
-    svg: '<path d="M14 5h5v5M19 5l-8.5 8.5M18 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7.5A1.5 1.5 0 0 1 6 6h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M14 5h5v5M19 5l-8.5 8.5M18 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7.5A1.5 1.5 0 0 1 6 6h4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -50,7 +50,7 @@ export const NAVIGATION_ICONS = [
     label: "外部链接",
     category: "navigation",
     keywords: ["外部链接", "站外", "跳转", "访问", "external", "link", "outbound"],
-    svg: '<path d="M15 4.5h4.5V9M19.5 4.5 12 12M10.5 6H7a2.5 2.5 0 0 0-2.5 2.5v8.5A2.5 2.5 0 0 0 7 19.5h8.5A2.5 2.5 0 0 0 18 17v-3.5" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M15 4.5h4.5V9M19.5 4.5 12 12M10.5 6H7a2.5 2.5 0 0 0-2.5 2.5v8.5A2.5 2.5 0 0 0 7 19.5h8.5A2.5 2.5 0 0 0 18 17v-3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -58,7 +58,7 @@ export const NAVIGATION_ICONS = [
     label: "向下展开",
     category: "navigation",
     keywords: ["展开", "下拉", "折叠", "向下", "chevron", "down", "expand"],
-    svg: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -66,7 +66,7 @@ export const NAVIGATION_ICONS = [
     label: "向上收起",
     category: "navigation",
     keywords: ["收起", "折叠", "向上", "chevron", "up", "collapse"],
-    svg: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -74,7 +74,7 @@ export const NAVIGATION_ICONS = [
     label: "向左切换",
     category: "navigation",
     keywords: ["上一页", "向左", "返回", "chevron", "left", "previous"],
-    svg: '<path d="m14.5 6.5-5.5 5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m14.5 6.5-5.5 5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -82,7 +82,7 @@ export const NAVIGATION_ICONS = [
     label: "向右切换",
     category: "navigation",
     keywords: ["下一页", "向右", "进入", "详情", "chevron", "right", "next"],
-    svg: '<path d="m9.5 6.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m9.5 6.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -90,7 +90,7 @@ export const NAVIGATION_ICONS = [
     label: "勾选确认",
     category: "navigation",
     keywords: ["确认", "勾选", "已选", "完成", "对号", "check", "done", "ok"],
-    svg: '<path d="M5 12.5 9.5 17 19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M5 12.5 9.5 17 19 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -98,7 +98,7 @@ export const NAVIGATION_ICONS = [
     label: "关闭",
     category: "navigation",
     keywords: ["关闭", "取消", "清除", "退出", "close", "dismiss", "cancel"],
-    svg: '<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    svg: '<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -106,7 +106,7 @@ export const NAVIGATION_ICONS = [
     label: "首页",
     category: "navigation",
     keywords: ["首页", "主页", "门户", "房子", "home", "index", "start"],
-    svg: '<path d="M4.2 10.6 11.1 4.8a1.4 1.4 0 0 1 1.8 0l6.9 5.8M6 9.3V18a1.8 1.8 0 0 0 1.8 1.8h8.4A1.8 1.8 0 0 0 18 18V9.3" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.8 19.8v-4.6a1.2 1.2 0 0 1 1.2-1.2h2a1.2 1.2 0 0 1 1.2 1.2v4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M4.2 10.6 11.1 4.8a1.4 1.4 0 0 1 1.8 0l6.9 5.8M6 9.3V18a1.8 1.8 0 0 0 1.8 1.8h8.4A1.8 1.8 0 0 0 18 18V9.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.8 19.8v-4.6a1.2 1.2 0 0 1 1.2-1.2h2a1.2 1.2 0 0 1 1.2 1.2v4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -114,7 +114,7 @@ export const NAVIGATION_ICONS = [
     label: "导航菜单",
     category: "navigation",
     keywords: ["菜单", "目录", "抽屉", "导航", "menu", "hamburger", "nav"],
-    svg: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
+    svg: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -138,7 +138,7 @@ export const NAVIGATION_ICONS = [
     label: "探索指南",
     category: "navigation",
     keywords: ["探索", "指南", "发现", "方向", "指南针", "compass", "explore", "discover"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m15.4 8.6-2.2 5.4-4.6 1.4 2.2-5.4 4.6-1.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m15.4 8.6-2.2 5.4-4.6 1.4 2.2-5.4 4.6-1.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "rotate",
   },
   {
@@ -146,7 +146,7 @@ export const NAVIGATION_ICONS = [
     label: "位置标记",
     category: "navigation",
     keywords: ["位置", "地点", "坐标", "地图", "定位", "map", "pin", "location"],
-    svg: '<path d="M12 20.5s6.5-5.3 6.5-10.3a6.5 6.5 0 1 0-13 0c0 5 6.5 10.3 6.5 10.3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="10.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<path d="M12 20.5s6.5-5.3 6.5-10.3a6.5 6.5 0 1 0-13 0c0 5 6.5 10.3 6.5 10.3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="10.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
     motionHint: "pop",
   },
   {
@@ -154,7 +154,7 @@ export const NAVIGATION_ICONS = [
     label: "侧边栏",
     category: "navigation",
     keywords: ["侧边栏", "边栏", "导航栏", "结构", "sidebar", "drawer", "rail"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 4.5v15M5.8 8.5h1M5.8 11.5h1M5.8 14.5h1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 4.5v15M5.8 8.5h1M5.8 11.5h1M5.8 14.5h1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -162,7 +162,7 @@ export const NAVIGATION_ICONS = [
     label: "左侧面板",
     category: "navigation",
     keywords: ["左侧面板", "展开边栏", "收起边栏", "面板", "panel", "left", "toggle"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 4.5v15M15.5 9.5 13 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.5 4.5v15M15.5 9.5 13 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -170,7 +170,7 @@ export const NAVIGATION_ICONS = [
     label: "标签页",
     category: "navigation",
     keywords: ["标签页", "切换栏", "分页", "视图", "tabs", "switch"],
-    svg: '<rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 9.5h17M9.5 5v4.5M14.5 5v4.5" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 9.5h17M9.5 5v4.5M14.5 5v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -178,7 +178,7 @@ export const NAVIGATION_ICONS = [
     label: "路径导航",
     category: "navigation",
     keywords: ["路径", "面包屑", "层级", "位置", "breadcrumb", "trail", "path"],
-    svg: '<path d="M3.8 12h3.4M10.4 9.2 13 12l-2.6 2.8M16.2 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M3.8 12h3.4M10.4 9.2 13 12l-2.6 2.8M16.2 12h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -186,7 +186,7 @@ export const NAVIGATION_ICONS = [
     label: "筛选条件",
     category: "navigation",
     keywords: ["筛选", "过滤", "条件", "漏斗", "filter", "funnel"],
-    svg: '<path d="M4.5 5.5h15l-5.6 6.8v5.2l-3.8 1.8v-7L4.5 5.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M4.5 5.5h15l-5.6 6.8v5.2l-3.8 1.8v-7L4.5 5.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -194,7 +194,7 @@ export const NAVIGATION_ICONS = [
     label: "排序",
     category: "navigation",
     keywords: ["排序", "顺序", "排列", "sort", "order"],
-    svg: '<path d="M4.5 7h15M4.5 12h10.5M4.5 17h6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
+    svg: '<path d="M4.5 7h15M4.5 12h10.5M4.5 17h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -202,7 +202,7 @@ export const NAVIGATION_ICONS = [
     label: "升序排列",
     category: "navigation",
     keywords: ["升序", "正序", "从小到大", "排序", "sort", "asc", "ascending"],
-    svg: '<path d="M4.5 17h7M4.5 12h5M4.5 7h3M16.5 18V6.5M13.5 9.5 16.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M4.5 17h7M4.5 12h5M4.5 7h3M16.5 18V6.5M13.5 9.5 16.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -210,7 +210,7 @@ export const NAVIGATION_ICONS = [
     label: "降序排列",
     category: "navigation",
     keywords: ["降序", "倒序", "从大到小", "排序", "sort", "desc", "descending"],
-    svg: '<path d="M4.5 7h7M4.5 12h5M4.5 17h3M16.5 6v11.5M13.5 14.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M4.5 7h7M4.5 12h5M4.5 17h3M16.5 6v11.5M13.5 14.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
 ] as const satisfies readonly IconDefinition[];

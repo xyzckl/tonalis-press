@@ -246,11 +246,17 @@ export function mountTooltips(root: ParentNode = document): () => void {
     }
   };
 
+  let viewportRafId: number | null = null;
   const onViewportChange = () => {
-    if (visible && activeTrigger && activePanel && window.getComputedStyle(activePanel).position === "fixed") {
-      const preferred = parseSide(activeTrigger.dataset.tooltipPlacement, "top");
-      activeSide = positionFloatingPanel(activeTrigger, activePanel, preferred, 8, 10);
-    }
+    if (!visible || !activeTrigger || !activePanel) return;
+    if (viewportRafId !== null) return;
+    viewportRafId = window.requestAnimationFrame(() => {
+      viewportRafId = null;
+      if (visible && activeTrigger && activePanel && window.getComputedStyle(activePanel).position === "fixed") {
+        const preferred = parseSide(activeTrigger.dataset.tooltipPlacement, "top");
+        activeSide = positionFloatingPanel(activeTrigger, activePanel, preferred, 8, 10);
+      }
+    });
   };
 
   window.addEventListener("keydown", onKeyDown);
@@ -259,6 +265,10 @@ export function mountTooltips(root: ParentNode = document): () => void {
 
   return () => {
     clearShowTimer();
+    if (viewportRafId !== null) {
+      window.cancelAnimationFrame(viewportRafId);
+      viewportRafId = null;
+    }
     opSpring?.stop();
     offsetSpring?.stop();
     finalizeHide();
@@ -306,6 +316,27 @@ export function mountPopovers(root: ParentNode = document): () => void {
       trigger.dataset.popoverPlacement ?? panel.dataset.popoverPlacement,
       "bottom",
     );
+    const originalParent = panel.parentNode;
+    const originalNextSibling = panel.nextSibling;
+    let portaled = false;
+
+    const mountToBody = () => {
+      if (portaled || !document.body || panel.parentNode === document.body) return;
+      document.body.appendChild(panel);
+      portaled = true;
+    };
+
+    const restoreFromBody = () => {
+      if (!portaled) return;
+      portaled = false;
+      if (originalParent && document.contains(originalParent)) {
+        if (originalNextSibling && originalNextSibling.parentNode === originalParent) {
+          originalParent.insertBefore(panel, originalNextSibling);
+        } else {
+          originalParent.appendChild(panel);
+        }
+      }
+    };
 
     const applyTransform = (progress: number) => {
       const travel = (1 - progress) * 10;
@@ -344,6 +375,7 @@ export function mountPopovers(root: ParentNode = document): () => void {
           panel.dataset.open = "false";
           panel.style.opacity = "";
           panel.style.transform = "";
+          restoreFromBody();
         } else if (open && op >= 0.99) {
           panel.style.opacity = "";
         }
@@ -357,9 +389,10 @@ export function mountPopovers(root: ParentNode = document): () => void {
         "bottom",
       );
       const isFixed =
-        panel.dataset.popoverFloating === "true" ||
+        panel.dataset.popoverFloating !== "false" ||
         window.getComputedStyle(panel).position === "fixed";
       if (isFixed) {
+        mountToBody();
         panel.style.position = "fixed";
         placedSide = positionFloatingPanel(trigger, panel, preferred, 8, 12);
       } else {
@@ -419,6 +452,7 @@ export function mountPopovers(root: ParentNode = document): () => void {
           panel.dataset.open = "false";
           panel.style.opacity = "";
           panel.style.transform = "";
+          restoreFromBody();
         } else {
           motionSpring.setTarget(0);
           opacitySpring.setTarget(0);
@@ -458,6 +492,7 @@ export function mountPopovers(root: ParentNode = document): () => void {
       destroy: () => {
         motionSpring.stop();
         opacitySpring.stop();
+        restoreFromBody();
         trigger.removeEventListener("click", onTriggerClick);
         panel.removeEventListener("click", onPanelClick);
       },
@@ -486,10 +521,15 @@ export function mountPopovers(root: ParentNode = document): () => void {
     }
   };
 
+  let viewportRafId: number | null = null;
   const onViewportChange = () => {
-    for (const inst of instances) {
-      if (inst.isOpen()) inst.reposition();
-    }
+    if (viewportRafId !== null) return;
+    viewportRafId = window.requestAnimationFrame(() => {
+      viewportRafId = null;
+      for (const inst of instances) {
+        if (inst.isOpen()) inst.reposition();
+      }
+    });
   };
 
   document.addEventListener("pointerdown", onDocumentPointerDown);
@@ -498,6 +538,10 @@ export function mountPopovers(root: ParentNode = document): () => void {
   window.addEventListener("scroll", onViewportChange, { passive: true, capture: true });
 
   return () => {
+    if (viewportRafId !== null) {
+      window.cancelAnimationFrame(viewportRafId);
+      viewportRafId = null;
+    }
     for (const inst of instances) inst.destroy();
     document.removeEventListener("pointerdown", onDocumentPointerDown);
     window.removeEventListener("keydown", onKeyDown);

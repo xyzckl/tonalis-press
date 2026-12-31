@@ -288,11 +288,8 @@ function resolveIconName(name: IconName | undefined, fallback: IconName): IconNa
 function resolveBadgeChipClass(tone: ContainerTone): string {
   switch (tone) {
     case "error":
-      return "tp-chip--error";
     case "primary":
-      return "tp-chip--surface";
     case "tertiary":
-      return "tp-chip--surface";
     case "secondary":
       return "tp-chip--surface";
     default:

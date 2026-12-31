@@ -6,6 +6,7 @@
  * - Optional live keyword filter input with matched row count and empty-state toggle
  */
 import { triggerHaptic } from "../engine/haptics";
+import { renderRuntimeIconSvg } from "../../shared/icons/runtime-icons";
 
 const zhCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 
@@ -139,8 +140,10 @@ export function mountSortableTables(root: ParentNode = document): () => void {
         }
         const icon = header.querySelector<HTMLElement>("[data-sort-indicator]");
         if (icon) {
-          icon.textContent =
-            state === "ascending" ? "↑" : state === "descending" ? "↓" : "↕";
+          icon.innerHTML = renderRuntimeIconSvg(
+            state === "ascending" ? "sort_asc" : state === "descending" ? "sort_desc" : "sort",
+            14,
+          );
         }
       });
 

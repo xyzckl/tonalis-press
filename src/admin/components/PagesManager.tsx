@@ -176,10 +176,18 @@ export function PagesManager({
     }
   };
 
+  const openedInitialIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialEditId) {
-      const found = pages.find((p) => p.id === initialEditId);
-      if (found) openEditor(found);
+    if (!initialEditId) {
+      openedInitialIdRef.current = null;
+      return;
+    }
+    // Guard against overwriting unsaved edits when `pages` refreshes (e.g., after media upload)!
+    if (openedInitialIdRef.current === initialEditId) return;
+    const found = pages.find((p) => p.id === initialEditId);
+    if (found) {
+      openedInitialIdRef.current = initialEditId;
+      openEditor(found);
     }
   }, [initialEditId, pages]);
 
@@ -208,14 +216,17 @@ export function PagesManager({
     return () => window.clearTimeout(timer);
   }, [editing, isDirty]);
 
-  // Debounced Live Split Preview render via real Edge SSR endpoint
+  // Debounced Live Split Preview render via real Edge SSR endpoint (visual fields only)
+  const editingRef = useRef<PageRecord | null>(null);
+  editingRef.current = editing;
   useEffect(() => {
-    if (!splitPreview || !editing) return;
+    if (!splitPreview || !editingRef.current) return;
+    const snapshot = editingRef.current;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setPreviewLoading(true);
       try {
-        const res = await adminApi.renderPreviewHtml(editing);
+        const res = await adminApi.renderPreviewHtml(snapshot);
         if (!cancelled) setPreviewHtml(res.html);
       } catch {
         // ignore transient preview error
@@ -227,7 +238,40 @@ export function PagesManager({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [splitPreview, editing]);
+  }, [
+    splitPreview,
+    editing?.id,
+    editing?.title,
+    editing?.slug,
+    editing?.pageType,
+    editing?.excerpt,
+    editing?.coverUrl,
+    editing?.layoutOverride,
+    editing?.blocks,
+  ]);
+
+  const filteredPages = useMemo(() => {
+    const q = listQuery.trim().toLowerCase();
+    return pages
+      .filter((p) => {
+        if (q && !p.title.toLowerCase().includes(q) && !p.slug.toLowerCase().includes(q)) {
+          return false;
+        }
+        const isSched =
+          p.status === "published" && Boolean(p.scheduledAt) && Date.parse(p.scheduledAt!) > Date.now();
+        if (statusFilter === "published") return p.status === "published" && !isSched;
+        if (statusFilter === "draft") return p.status === "draft";
+        if (statusFilter === "scheduled") return isSched;
+        if (statusFilter === "archived") return p.status === "archived";
+        if (statusFilter === "protected") return Boolean(p.passwordProtected);
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === "title") return a.title.localeCompare(b.title, "zh-CN");
+        if (sortBy === "status") return a.status.localeCompare(b.status);
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  }, [pages, listQuery, statusFilter, sortBy]);
 
   const handleCreateFromGallery = async (payload: TemplateGalleryCreatePayload) => {
     try {
@@ -482,7 +526,7 @@ export function PagesManager({
       {
         id: "title",
         severity: editing.title.trim().length > 0 ? "pass" : "blocking",
-        label: editing.title.trim().length > 0 ? "页面标题 ✓" : "阻止发布：缺少页面标题",
+        label: editing.title.trim().length > 0 ? "页面标题已就绪" : "阻止发布：缺少页面标题",
       },
       {
         id: "slug",
@@ -490,13 +534,13 @@ export function PagesManager({
         label: slugDuplicate
           ? "阻止发布：路径与其他页面冲突"
           : slugValid
-            ? "路径格式 ✓"
+            ? "路径格式合规"
             : "阻止发布：路径仅限小写字母/数字/-",
       },
       {
         id: "blocks",
         severity: visibleBlocksCount > 0 ? "pass" : "blocking",
-        label: visibleBlocksCount > 0 ? `${visibleBlocksCount} 个可见区块 ✓` : "阻止发布：无可见内容区块",
+        label: visibleBlocksCount > 0 ? `${visibleBlocksCount} 个可见区块` : "阻止发布：无可见内容区块",
       },
       ...(extendedBlockErrors > 0 || extendedBlockWarnings > 0
         ? [
@@ -518,22 +562,22 @@ export function PagesManager({
             ? "提醒：未填写摘要/SEO描述"
             : seoDescLen > 155
               ? `提醒：摘要偏长 (${seoDescLen}/155)`
-              : `摘要 ${seoDescLen} 字 ✓`,
+              : `摘要 ${seoDescLen} 字`,
       },
       {
         id: "seo_title",
         severity: seoTitleLen > 0 && seoTitleLen <= 60 ? "pass" : "warning",
-        label: seoTitleLen > 60 ? `提醒：SEO标题偏长 (${seoTitleLen}/60)` : `标题长度 ${seoTitleLen}/60 ✓`,
+        label: seoTitleLen > 60 ? `提醒：SEO标题偏长 (${seoTitleLen}/60)` : `标题长度 ${seoTitleLen}/60`,
       },
       {
         id: "alt",
         severity: missingAltCount === 0 ? "pass" : "warning",
-        label: missingAltCount === 0 ? "图片 Alt 完整 ✓" : `提醒：${missingAltCount} 处图片缺少 Alt 文本`,
+        label: missingAltCount === 0 ? "图片 Alt 完整" : `提醒：${missingAltCount} 处图片缺少 Alt 文本`,
       },
       {
         id: "domain",
         severity: hasProdDomain ? "pass" : "warning",
-        label: hasProdDomain ? "主域名已就绪 ✓" : "提醒：未配置正式 https:// 主域名",
+        label: hasProdDomain ? "主域名已就绪" : "提醒：未配置正式 https:// 主域名",
       },
       ...(unpublishedTargets.length > 0
         ? [
@@ -1209,27 +1253,6 @@ export function PagesManager({
       </div>
 
       {(() => {
-        const q = listQuery.trim().toLowerCase();
-        const filteredPages = pages
-          .filter((p) => {
-            if (q && !p.title.toLowerCase().includes(q) && !p.slug.toLowerCase().includes(q)) {
-              return false;
-            }
-            const isSched =
-              p.status === "published" && Boolean(p.scheduledAt) && Date.parse(p.scheduledAt!) > Date.now();
-            if (statusFilter === "published") return p.status === "published" && !isSched;
-            if (statusFilter === "draft") return p.status === "draft";
-            if (statusFilter === "scheduled") return isSched;
-            if (statusFilter === "archived") return p.status === "archived";
-            if (statusFilter === "protected") return Boolean(p.passwordProtected);
-            return true;
-          })
-          .sort((a, b) => {
-            if (sortBy === "title") return a.title.localeCompare(b.title, "zh-CN");
-            if (sortBy === "status") return a.status.localeCompare(b.status);
-            return b.updatedAt.localeCompare(a.updatedAt);
-          });
-
         if (filteredPages.length === 0) {
           return (
             <div className="adm-card adm-card--tonal" style={{ alignItems: "flex-start" }}>

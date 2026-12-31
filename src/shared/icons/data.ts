@@ -10,7 +10,7 @@ export const DATA_ICONS = [
     label: "站点总览",
     category: "data",
     keywords: ["总览", "仪表盘", "控制台", "概览", "dashboard", "overview"],
-    svg: '<rect x="3.5" y="3.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.5" y="3.5" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.5" y="11.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="3.5" y="15" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<rect x="3.5" y="3.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.5" y="3.5" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.5" y="11.5" width="7" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="3.5" y="15" width="7" height="5.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -18,7 +18,7 @@ export const DATA_ICONS = [
     label: "柱状统计",
     category: "data",
     keywords: ["统计", "图表", "访问量", "柱状图", "chart", "stats", "analytics"],
-    svg: '<path d="M4.5 19.5h15M7.5 16.5v-5M12 16.5v-9M16.5 16.5v-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    svg: '<path d="M4.5 19.5h15M7.5 16.5v-5M12 16.5v-9M16.5 16.5v-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -26,7 +26,7 @@ export const DATA_ICONS = [
     label: "网格布局",
     category: "data",
     keywords: ["网格", "卡片列表", "宫格", "模块", "grid", "cards", "tiles"],
-    svg: '<rect x="4" y="4" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>',
+    svg: '<rect x="4" y="4" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -34,7 +34,7 @@ export const DATA_ICONS = [
     label: "页面版式",
     category: "data",
     keywords: ["版式", "布局", "框架", "结构", "layout", "template", "frame"],
-    svg: '<rect x="3.5" y="4" width="17" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 9h17M9.5 9v11" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<rect x="3.5" y="4" width="17" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 9h17M9.5 9v11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -42,7 +42,7 @@ export const DATA_ICONS = [
     label: "源代码",
     category: "data",
     keywords: ["代码", "程序", "片段", "开发", "code", "snippet", "dev"],
-    svg: '<path d="m8.5 7.5-4.5 4.5 4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.5 5.5l-3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m8.5 7.5-4.5 4.5 4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.5 5.5l-3 13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -50,7 +50,7 @@ export const DATA_ICONS = [
     label: "命令行",
     category: "data",
     keywords: ["终端", "命令行", "指令", "脚本", "terminal", "shell", "console"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 14.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 14.5h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -58,7 +58,7 @@ export const DATA_ICONS = [
     label: "数据上升",
     category: "data",
     keywords: ["增长", "上升", "趋势", "提升", "trending", "up", "growth"],
-    svg: '<path d="m4 16.5 5.5-5.5 3.8 3.8L20 8M15 8h5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m4 16.5 5.5-5.5 3.8 3.8L20 8M15 8h5v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -66,7 +66,7 @@ export const DATA_ICONS = [
     label: "数据下降",
     category: "data",
     keywords: ["下降", "减少", "回落", "趋势", "trending", "down", "decline"],
-    svg: '<path d="m4 7.5 5.5 5.5 3.8-3.8L20 16M15 16h5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="m4 7.5 5.5 5.5 3.8-3.8L20 16M15 16h5v-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -74,7 +74,7 @@ export const DATA_ICONS = [
     label: "占比饼图",
     category: "data",
     keywords: ["饼图", "比例", "分布", "占比", "pie", "ratio", "share"],
-    svg: '<path d="M12 3.8A8.2 8.2 0 1 0 20.2 12H12V3.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M14.5 3.9A8.2 8.2 0 0 1 20.1 9.5h-5.6V3.9Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M12 3.8A8.2 8.2 0 1 0 20.2 12H12V3.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M14.5 3.9A8.2 8.2 0 0 1 20.1 9.5h-5.6V3.9Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "rotate",
   },
   {
@@ -82,7 +82,7 @@ export const DATA_ICONS = [
     label: "对比柱图",
     category: "data",
     keywords: ["柱图", "指标", "数据对比", "报表", "bar", "metrics", "report"],
-    svg: '<rect x="4.2" y="12.5" width="3.8" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="10.1" y="5" width="3.8" height="14.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="16" y="9" width="3.8" height="10.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<rect x="4.2" y="12.5" width="3.8" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="10.1" y="5" width="3.8" height="14.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="16" y="9" width="3.8" height="10.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -90,7 +90,7 @@ export const DATA_ICONS = [
     label: "趋势折线",
     category: "data",
     keywords: ["折线图", "走势", "曲线", "流量", "line", "traffic", "curve"],
-    svg: '<path d="M4.5 4.5v15h15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m7.5 14.8 3.6-4.2 3.2 2.4 4.2-5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M4.5 4.5v15h15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m7.5 14.8 3.6-4.2 3.2 2.4 4.2-5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -98,7 +98,7 @@ export const DATA_ICONS = [
     label: "性能仪表",
     category: "data",
     keywords: ["仪表盘", "速度", "性能", "帧率", "负载", "gauge", "speed", "fps"],
-    svg: '<path d="M4.5 16.8a8.5 8.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m12 13.5 4-4.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/>',
+    svg: '<path d="M4.5 16.8a8.5 8.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m12 13.5 4-4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/>',
     motionHint: "rotate",
   },
   {
@@ -106,7 +106,7 @@ export const DATA_ICONS = [
     label: "处理核心",
     category: "data",
     keywords: ["芯片", "计算", "引擎", "核心", "硬件", "cpu", "engine", "compute"],
-    svg: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pulse",
   },
   {
@@ -114,7 +114,7 @@ export const DATA_ICONS = [
     label: "多维矩阵",
     category: "data",
     keywords: ["矩阵", "九宫格", "色板", "组件库", "matrix", "grid", "palette"],
-    svg: '<rect x="3.8" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9.9" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.8" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.8" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9.9" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+    svg: '<rect x="3.8" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="9.9" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="16" y="3.8" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="3.8" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="16" y="9.9" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="3.8" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="9.9" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="16" y="16" width="4.2" height="4.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -122,7 +122,7 @@ export const DATA_ICONS = [
     label: "差异对比",
     category: "data",
     keywords: ["对比", "版本差异", "切换对比", "前后对比", "compare", "diff"],
-    svg: '<rect x="3.8" y="4.5" width="6.8" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="13.4" y="4.5" width="6.8" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2.8v18.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="2 2.4"/>',
+    svg: '<rect x="3.8" y="4.5" width="6.8" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.4" y="4.5" width="6.8" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 2.8v18.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-dasharray="2 2.4" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -130,7 +130,7 @@ export const DATA_ICONS = [
     label: "卡片服务",
     category: "data",
     keywords: ["卡片", "订阅", "支持", "方案", "支付", "card", "plan", "billing"],
-    svg: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 10h17M7 14.5h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 10h17M7 14.5h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -138,7 +138,7 @@ export const DATA_ICONS = [
     label: "商品清单",
     category: "data",
     keywords: ["商品", "作品集", "下载品", "商店", "购物袋", "bag", "store", "product"],
-    svg: '<path d="M5.5 8h13l1 10.5a2 2 0 0 1-2 2.2h-11a2 2 0 0 1-2-2.2L5.5 8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.8 8V6.8a3.2 3.2 0 1 1 6.4 0V8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<path d="M5.5 8h13l1 10.5a2 2 0 0 1-2 2.2h-11a2 2 0 0 1-2-2.2L5.5 8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M8.8 8V6.8a3.2 3.2 0 1 1 6.4 0V8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -146,7 +146,7 @@ export const DATA_ICONS = [
     label: "百分比",
     category: "data",
     keywords: ["百分比", "进度", "比率", "折扣", "percent", "ratio", "progress"],
-    svg: '<path d="M18.5 5.5 5.5 18.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="7.5" cy="7.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="16.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<path d="M18.5 5.5 5.5 18.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="16.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
     motionHint: "pop",
   },
   {
@@ -154,7 +154,7 @@ export const DATA_ICONS = [
     label: "编号话题",
     category: "data",
     keywords: ["井号", "话题", "锚点", "编号", "计数", "hash", "number", "topic"],
-    svg: '<path d="M5 9.2h14M4.5 14.8h14M10.2 4.5 8.4 19.5M15.6 4.5l-1.8 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="M5 9.2h14M4.5 14.8h14M10.2 4.5 8.4 19.5M15.6 4.5l-1.8 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -162,7 +162,7 @@ export const DATA_ICONS = [
     label: "目标达成",
     category: "data",
     keywords: ["目标", "精准", "聚焦", "达成", "靶心", "target", "goal", "focus"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4.8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4.8" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
     motionHint: "pulse",
   },
 ] as const satisfies readonly IconDefinition[];

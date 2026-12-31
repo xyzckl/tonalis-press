@@ -242,8 +242,10 @@ export function runStylizedPortalReveal(
   const liveLoaderPath = preloader.querySelector<SVGPathElement>(".tp-loader-path");
   const currentD = liveLoaderPath?.getAttribute("d");
   if (currentD) {
-    preloader.querySelectorAll<SVGPathElement>(".tp-preloader-cutout-path, .tp-preloader-rim-path").forEach((el) => {
-      el.setAttribute("d", currentD);
+    preloader.querySelectorAll<SVGElement>(".tp-preloader-cutout-path, .tp-preloader-rim-path").forEach((el) => {
+      if (el.tagName.toLowerCase() === "path") {
+        el.setAttribute("d", currentD);
+      }
     });
   }
 
@@ -256,7 +258,7 @@ export function runStylizedPortalReveal(
 
   const shellOuterRect = preloader.querySelector<SVGRectElement>("[data-preloader-shell-outer]");
   const shellMainRect = preloader.querySelector<SVGRectElement>("[data-preloader-shell-main]");
-  const rimPath = preloader.querySelector<SVGPathElement>(".tp-preloader-rim-path");
+  const rimPath = preloader.querySelector<SVGElement>(".tp-preloader-rim-path");
   const auraEl = preloader.querySelector<HTMLElement>("[data-preloader-aura]");
   const containerEl = preloader.querySelector<HTMLElement>("[data-preloader-container]");
   const labelEl = preloader.querySelector<HTMLElement>("[data-preloader-label]");

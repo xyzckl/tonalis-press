@@ -17,7 +17,7 @@ import type {
 import { DEFAULT_LAYOUT_CONFIG } from "../../shared/types";
 import { adminApi } from "../api";
 import { LayoutPreviewCanvas } from "./LayoutPreviewCanvas";
-import { Md3Switch } from "./Md3Controls";
+import { MaterialIcon, Md3Switch } from "./Md3Controls";
 
 type LayoutSubTab = "sidebars" | "header" | "footer";
 
@@ -212,17 +212,19 @@ function SidebarEditorCard({
                       type="button"
                       className="adm-icon-chip-btn"
                       disabled={idx === 0}
+                      aria-label="上移挂件"
                       onClick={() => moveWidget(idx, -1)}
                     >
-                      ↑
+                      <MaterialIcon name="arrow_up" size={15} />
                     </button>
                     <button
                       type="button"
                       className="adm-icon-chip-btn"
                       disabled={idx === sidebar.widgets.length - 1}
+                      aria-label="下移挂件"
                       onClick={() => moveWidget(idx, 1)}
                     >
-                      ↓
+                      <MaterialIcon name="arrow_down" size={15} />
                     </button>
                     <button
                       type="button"
@@ -638,17 +640,19 @@ export function LayoutStudio({
                   type="button"
                   className="adm-icon-chip-btn"
                   disabled={idx === 0}
+                  aria-label="上移导航项"
                   onClick={() => moveNav(idx, -1)}
                 >
-                  ↑
+                  <MaterialIcon name="arrow_up" size={15} />
                 </button>
                 <button
                   type="button"
                   className="adm-icon-chip-btn"
                   disabled={idx === navItems.length - 1}
+                  aria-label="下移导航项"
                   onClick={() => moveNav(idx, 1)}
                 >
-                  ↓
+                  <MaterialIcon name="arrow_down" size={15} />
                 </button>
                 <button
                   type="button"

@@ -19,9 +19,16 @@ import { PRELOADER_TIMEOUT_MS, runStylizedPortalReveal } from "../client/engine/
 import { globalScheduler } from "../client/engine/spring";
 import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/engine/haptics";
 import { sanitizeUrl } from "../shared/validation";
-import { LoginScreen, SetupWizard } from "./components/AuthAndSetup";
+import { LoginScreen } from "./components/AuthAndSetup";
 import { ExpressiveLoadingSpinner, MaterialIcon } from "./components/Md3Controls";
-import { AdminSnackbarHost, SiteLaunchAuditDrawer, useSnackbarQueue } from "./ui";
+import { AdminSnackbarHost, useSnackbarQueue } from "./ui/SnackbarQueue";
+
+const SetupWizard = lazy(() =>
+  import("./components/SetupWizard").then((m) => ({ default: m.SetupWizard })),
+);
+const SiteLaunchAuditDrawer = lazy(() =>
+  import("./ui/SiteLaunchAuditDrawer").then((m) => ({ default: m.SiteLaunchAuditDrawer })),
+);
 
 const DashboardOverview = lazy(() =>
   import("./components/DashboardOverview").then((m) => ({ default: m.DashboardOverview })),
@@ -116,6 +123,9 @@ function AdminWallpaperLayer({
   const isRandom = theme.wallpaperMode === "random_api";
   const isLocal = wallpaperUrl.startsWith("/");
 
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
   useEffect(() => {
     let done = false;
     const finish = () => {
@@ -124,7 +134,7 @@ function AdminWallpaperLayer({
       onReady?.();
     };
     const timer = window.setTimeout(finish, PRELOADER_TIMEOUT_MS);
-    const cleanup = hydrateWallpaperMonet(theme, {
+    const cleanup = hydrateWallpaperMonet(themeRef.current, {
       onSettled: finish,
       immediateMonet: true,
     });
@@ -136,9 +146,7 @@ function AdminWallpaperLayer({
     theme.wallpaperMode,
     theme.wallpaperUrl,
     theme.dynamicExtractEnabled,
-    theme.seedColor,
-    theme.variant,
-    theme.contrastLevel,
+    theme.randomWallpaperPersistence,
   ]);
 
   return (
@@ -265,28 +273,30 @@ function AdminPortalPreloader({
             <stop offset="0%" className="tp-grad-halo-a" />
             <stop offset="100%" className="tp-grad-halo-b" />
           </linearGradient>
+          <path id="tp-admin-pl-inner-shape" className="tp-preloader-cutout-path" vectorEffect="non-scaling-stroke" d={initialPath} />
+          <path id="tp-admin-pl-outer-shape" className="tp-preloader-outer-path" d={outerShellPath} />
           <mask id="tp-admin-aperture-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
             <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="white" />
             <g data-preloader-cutout transform="translate(500 500) scale(0) translate(-50 -50)">
-              <path className="tp-preloader-cutout-path" d={initialPath} fill="black" />
+              <use href="#tp-admin-pl-inner-shape" fill="black" />
             </g>
           </mask>
           <mask id="tp-admin-ring-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
             <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />
             <g data-preloader-shell-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">
-              <path className="tp-preloader-outer-path" d={outerShellPath} fill="white" />
+              <use href="#tp-admin-pl-outer-shape" fill="white" />
             </g>
             <g data-preloader-ring-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">
-              <path className="tp-preloader-cutout-path" d={initialPath} fill="black" />
+              <use href="#tp-admin-pl-inner-shape" fill="black" />
             </g>
           </mask>
           <mask id="tp-admin-halo-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
             <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />
             <g data-preloader-halo-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">
-              <path className="tp-preloader-outer-path" d={outerShellPath} fill="white" />
+              <use href="#tp-admin-pl-outer-shape" fill="white" />
             </g>
             <g data-preloader-halo-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">
-              <path className="tp-preloader-outer-path" d={outerShellPath} fill="black" />
+              <use href="#tp-admin-pl-outer-shape" fill="black" />
             </g>
           </mask>
         </defs>
@@ -297,7 +307,7 @@ function AdminPortalPreloader({
         <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-shell-outer" data-preloader-shell-outer mask="url(#tp-admin-halo-mask)" />
         <rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" className="tp-preloader-shell-main" data-preloader-shell-main mask="url(#tp-admin-ring-mask)" />
         <g data-preloader-rim transform="translate(500 500) scale(0) translate(-50 -50)">
-          <path className="tp-preloader-rim-path" d={initialPath} vectorEffect="non-scaling-stroke" />
+          <use href="#tp-admin-pl-inner-shape" className="tp-preloader-rim-path" vectorEffect="non-scaling-stroke" />
         </g>
       </svg>
       <div className="tp-preloader-aura" data-preloader-aura aria-hidden="true" />
@@ -320,12 +330,14 @@ function AdminShell({
   authenticatedLayout = false,
   shellReady = true,
   onWallpaperReady,
+  mobileHeaderActions,
   children,
 }: {
   settings: AdminPageSettings;
   authenticatedLayout?: boolean;
   shellReady?: boolean;
   onWallpaperReady?: () => void;
+  mobileHeaderActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const safeLogo = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
@@ -342,13 +354,18 @@ function AdminShell({
       <header
         className={`adm-site-brand ${authenticatedLayout ? "adm-site-brand--mobile" : "adm-site-brand--auth"}`}
       >
-        {safeLogo ? (
-          <img src={safeLogo} alt="" />
-        ) : (
-          <span className="adm-site-brand-monogram" aria-hidden="true">{initials || "TP"}</span>
-        )}
-        <strong>{brandName}</strong>
-        {!authenticatedLayout ? <span className="adm-site-brand-context">管理后台</span> : null}
+        <div className="adm-site-brand-id">
+          {safeLogo ? (
+            <img src={safeLogo} alt="" />
+          ) : (
+            <span className="adm-site-brand-monogram" aria-hidden="true">{initials || "TP"}</span>
+          )}
+          <strong>{brandName}</strong>
+          {!authenticatedLayout ? <span className="adm-site-brand-context">管理后台</span> : null}
+        </div>
+        {authenticatedLayout && mobileHeaderActions ? (
+          <div className="adm-mobile-header-actions">{mobileHeaderActions}</div>
+        ) : null}
       </header>
       {children}
     </div>
@@ -376,6 +393,7 @@ export function App() {
     setMediaOpen(true);
   }, []);
 
+  const enqueueSnackbar = snackbars.enqueue;
   const showToast = useCallback(
     (msg: string) => {
       const tone = /失败|错误|拦截|无效|无法|风险/.test(msg)
@@ -385,9 +403,9 @@ export function App() {
           : /已|成功|完成|生效|恢复/.test(msg)
             ? "success"
             : "info";
-      snackbars.enqueue({ message: msg, tone });
+      enqueueSnackbar({ message: msg, tone });
     },
-    [snackbars],
+    [enqueueSnackbar],
   );
 
   const loadBootstrap = useCallback(async () => {
@@ -550,7 +568,9 @@ export function App() {
   if (!authStatus.initialized) {
     return (
       <AdminShell settings={adminPageSettings} shellReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
-        <SetupWizard onComplete={() => refreshAuth()} />
+        <Suspense fallback={<ExpressiveLoadingSpinner label="正在加载站点设置向导..." />}>
+          <SetupWizard onComplete={() => refreshAuth()} />
+        </Suspense>
       </AdminShell>
     );
   }
@@ -570,8 +590,68 @@ export function App() {
     handleSettingsSaved(response.settings);
   };
 
+  const handleLogout = async () => {
+    await adminApi.logout();
+    await refreshAuth();
+  };
+
   return (
-    <AdminShell settings={adminPageSettings} authenticatedLayout shellReady={wallpaperReady} onWallpaperReady={handleWallpaperReady}>
+    <AdminShell
+      settings={adminPageSettings}
+      authenticatedLayout
+      shellReady={wallpaperReady}
+      onWallpaperReady={handleWallpaperReady}
+      mobileHeaderActions={
+        <>
+          <button
+            type="button"
+            className="adm-mobile-util-btn"
+            aria-label="上线体检"
+            title="上线体检"
+            onClick={() => setLaunchAuditOpen(true)}
+          >
+            <MaterialIcon name="check_circle" size={18} />
+          </button>
+          <button
+            type="button"
+            className="adm-mobile-util-btn"
+            aria-label="媒体库"
+            title="媒体库"
+            onClick={() => openMediaPicker()}
+          >
+            <MaterialIcon name="folder" size={18} />
+          </button>
+          <button
+            type="button"
+            className="adm-mobile-util-btn"
+            aria-label={themeMode === "dark" ? "切换浅色" : "切换深色"}
+            title={themeMode === "dark" ? "切换浅色" : "切换深色"}
+            onClick={toggleLightDark}
+          >
+            <MaterialIcon name={themeMode === "dark" ? "sun" : "moon"} size={18} />
+          </button>
+          <a
+            className="adm-mobile-util-btn"
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="访问前台"
+            title="访问前台"
+          >
+            <MaterialIcon name="open_in_new" size={18} />
+          </a>
+          <button
+            type="button"
+            className="adm-mobile-util-btn adm-mobile-util-btn--danger"
+            aria-label="退出登录"
+            title="退出登录"
+            onClick={handleLogout}
+          >
+            <MaterialIcon name="close" size={18} />
+          </button>
+        </>
+      }
+    >
       <div className="adm-app">
         <nav className="adm-rail" aria-label="后台导航">
           <div className="adm-rail-brand">
@@ -694,10 +774,7 @@ export function App() {
             <button
               type="button"
               className="adm-icon-chip-btn adm-icon-chip-btn--danger"
-              onClick={async () => {
-                await adminApi.logout();
-                await refreshAuth();
-              }}
+              onClick={handleLogout}
             >
               退出登录
             </button>
@@ -792,22 +869,26 @@ export function App() {
           </Suspense>
         </main>
 
-        <SiteLaunchAuditDrawer
-          open={launchAuditOpen}
-          settings={data.settings}
-          pages={data.pages}
-          redirects={data.redirects}
-          onClose={() => setLaunchAuditOpen(false)}
-          onOpenPage={(id) => {
-            setLaunchAuditOpen(false);
-            setEditPageId(id);
-            setTab("pages");
-          }}
-          onNavigateTab={(nextTab) => {
-            setLaunchAuditOpen(false);
-            setTab(nextTab);
-          }}
-        />
+        {launchAuditOpen ? (
+          <Suspense fallback={null}>
+            <SiteLaunchAuditDrawer
+              open={launchAuditOpen}
+              settings={data.settings}
+              pages={data.pages}
+              redirects={data.redirects}
+              onClose={() => setLaunchAuditOpen(false)}
+              onOpenPage={(id) => {
+                setLaunchAuditOpen(false);
+                setEditPageId(id);
+                setTab("pages");
+              }}
+              onNavigateTab={(nextTab) => {
+                setLaunchAuditOpen(false);
+                setTab(nextTab);
+              }}
+            />
+          </Suspense>
+        ) : null}
 
         <Suspense fallback={null}>
           <MediaLibraryModal

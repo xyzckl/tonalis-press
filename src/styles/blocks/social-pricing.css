@@ -41,6 +41,8 @@
   box-shadow: var(--tp-shadow-card);
   min-width: 0;
   height: 100%;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   transition:
     border-color var(--tp-dur-default) var(--tp-ease-standard),
     box-shadow var(--tp-dur-default) var(--tp-ease-standard);
@@ -288,6 +290,8 @@
   box-shadow: var(--tp-shadow-card);
   min-width: 0;
   height: 100%;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   transition:
     border-color var(--tp-dur-default) var(--tp-ease-standard),
     box-shadow var(--tp-dur-default) var(--tp-ease-standard);

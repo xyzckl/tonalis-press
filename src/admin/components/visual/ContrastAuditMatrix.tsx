@@ -28,7 +28,7 @@ const CATEGORY_ORDER: readonly AuditCategory[] = [
   "non_text",
 ] as const;
 
-export function ContrastAuditMatrix({
+export const ContrastAuditMatrix = React.memo(function ContrastAuditMatrix({
   tokens,
   theme,
   isDark,
@@ -164,7 +164,7 @@ export function ContrastAuditMatrix({
       className="adm-audit-panel"
       aria-label={`${modeLabel}文字与控件清晰度检查`}
     >
-      <div className="adm-audit-header">
+      <div className="adm-vs-audit-header">
         <div className="adm-audit-summary">
           <div className="adm-audit-title-row">
             <strong>{modeLabel}清晰度检查</strong>
@@ -270,7 +270,7 @@ export function ContrastAuditMatrix({
                 已达标 {passedInGroup} / {allInGroup.length} 项 · {meta.description}
               </span>
             </div>
-            <div className="adm-audit-list">
+            <div className="adm-vs-audit-list">
               {visibleItems.map((item) => renderItemRow(item))}
             </div>
           </div>
@@ -308,4 +308,4 @@ export function ContrastAuditMatrix({
       </div>
     </section>
   );
-}
+});

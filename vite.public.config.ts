@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 
 /**
  * Dedicated deterministic build for Public SSR runtime & styles:
- * outputs exact /assets/public.js and /assets/public.css into dist/client/.
+ * outputs exact /assets/public.js and /assets/public.css into dist/client/,
+ * with full esbuild minification and lazy dynamic chunk splitting for /design-preview & demos.
  */
 export default defineConfig({
   publicDir: false,
@@ -12,13 +13,13 @@ export default defineConfig({
     emptyOutDir: false,
     cssCodeSplit: false,
     sourcemap: false,
-    lib: {
-      entry: resolve(__dirname, "src/client/public/main.ts"),
-      formats: ["es"],
-      fileName: () => "assets/public.js",
-    },
+    minify: "esbuild",
     rollupOptions: {
+      input: resolve(__dirname, "src/client/public/main.ts"),
       output: {
+        format: "es",
+        entryFileNames: "assets/public.js",
+        chunkFileNames: "assets/pub-[name]-[hash].js",
         assetFileNames: (assetInfo) => {
           const name = assetInfo.names?.[0] ?? "";
           if (name.endsWith(".css")) return "assets/public.css";

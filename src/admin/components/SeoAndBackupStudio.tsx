@@ -10,7 +10,7 @@ import type {
 } from "../../shared/types";
 import { adminApi } from "../api";
 import { BackupDryRunModal } from "../security";
-import { Md3Switch, ShapeSelector } from "./Md3Controls";
+import { MaterialIcon, Md3Switch, ShapeSelector } from "./Md3Controls";
 
 export function SeoAndBackupStudio({
   settings,
@@ -379,13 +379,14 @@ export function SeoAndBackupStudio({
               #{t.name} ({t.slug})
               <button
                 type="button"
-                style={{ border: 0, background: "transparent", cursor: "pointer", marginLeft: 4 }}
+                aria-label={`删除标签 ${t.name}`}
+                style={{ border: 0, background: "transparent", cursor: "pointer", marginLeft: 4, display: "inline-grid", placeItems: "center" }}
                 onClick={async () => {
                   await adminApi.deleteTaxonomy(t.id);
                   await onReload();
                 }}
               >
-                ×
+                <MaterialIcon name="close" size={13} />
               </button>
             </span>
           ))}

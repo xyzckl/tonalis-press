@@ -136,6 +136,7 @@ import {
   registerAllEnterpriseSecurityRoutes,
 } from "./routes/index";
 import { generateThemeCssBlock } from "../shared/monet";
+import { generateExtendedMd3Tokens } from "../shared/color";
 import { renderDynamicOgSvg } from "./og";
 import {
   renderSsrDocument,
@@ -145,6 +146,7 @@ import {
   renderTagArchiveHtml,
   renderUnsupportedBrowserHtml,
   renderUninitializedLandingHtml,
+  shortUrlHash,
 } from "./ssr";
 
 export type AppEnv = Env & {
@@ -365,7 +367,11 @@ app.get("/assets/*", async (c) => {
     // NEVER allow browsers or edge proxies to cache transient 404/5xx asset responses!
     headers.set("Cache-Control", "no-store");
   } else if (c.req.path === "/assets/public.css" || c.req.path === "/assets/public.js") {
-    headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+    const hasVersion = new URL(c.req.url).searchParams.has("v");
+    headers.set(
+      "Cache-Control",
+      hasVersion ? "public, max-age=86400, must-revalidate" : "public, max-age=0, must-revalidate",
+    );
   } else if (!headers.has("Cache-Control")) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
   }
@@ -402,6 +408,8 @@ app.get("/media/:key{.+}", async (c) => {
 // fixed wallpapers (cached) and random wallpaper APIs (unique per visitor).
 // =========================================================================
 app.get("/api/wallpaper", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const cachePath = `${reqUrl.pathname}${reqUrl.search}`;
   const settings = await getSiteSettings(c.env.DB);
   const { wallpaperMode, wallpaperUrl } = settings.theme;
   if (wallpaperMode === "solid" || !wallpaperUrl) {
@@ -413,6 +421,11 @@ app.get("/api/wallpaper", async (c) => {
     return c.text("Invalid wallpaper URL", 400);
   }
 
+  if (wallpaperMode === "static_url") {
+    const cached = await readEdgeCache(reqUrl.origin, cachePath);
+    if (cached) return cached;
+  }
+
   if (safeWp.startsWith("/media/") && c.env.MEDIA) {
     const key = safeWp.slice("/media/".length);
     const obj = await c.env.MEDIA.get(key);
@@ -421,7 +434,11 @@ app.get("/api/wallpaper", async (c) => {
     obj.writeHttpMetadata(headers);
     headers.set("Cache-Control", "public, max-age=3600, s-maxage=3600");
     headers.set("X-Content-Type-Options", "nosniff");
-    return new Response(obj.body, { headers });
+    const response = new Response(obj.body, { headers });
+    if (wallpaperMode === "static_url") {
+      c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, cachePath, response, 3600));
+    }
+    return response;
   }
 
   const check = validateExternalHttpsUrl(safeWp);
@@ -438,7 +455,9 @@ app.get("/api/wallpaper", async (c) => {
         "User-Agent": "Mozilla/5.0 (compatible; TonalisPress/1.0)",
         ...(isRandom ? { "Cache-Control": "no-cache" } : {}),
       },
-      ...(isRandom ? { cf: { cacheTtl: 0, cacheEverything: false } } : {}),
+      cf: isRandom
+        ? { cacheTtl: 0, cacheEverything: false }
+        : { cacheTtl: 3600, cacheEverything: true },
     } as RequestInit);
 
     if (!upstream.ok) {
@@ -459,7 +478,11 @@ app.get("/api/wallpaper", async (c) => {
         ? "no-store, no-cache, must-revalidate, private"
         : "public, max-age=3600, s-maxage=3600",
     );
-    return new Response(upstream.body, { headers });
+    const response = new Response(upstream.body, { headers });
+    if (!isRandom) {
+      c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, cachePath, response, 3600));
+    }
+    return response;
   } catch {
     return c.text("Failed to fetch wallpaper", 502);
   }
@@ -510,6 +533,12 @@ app.get("/unsupported-browser", async (c) => {
 });
 
 app.get("/favicon.svg", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  if (!reqUrl.search) {
+    const cached = await readEdgeCache(reqUrl.origin, "/favicon.svg");
+    if (cached) return cached;
+  }
+
   let settings = DEFAULT_SITE_SETTINGS;
   try {
     settings = await getSiteSettings(c.env.DB);
@@ -522,13 +551,17 @@ app.get("/favicon.svg", async (c) => {
     );
   }
 
-  return new Response(renderSiteFaviconSvg(settings), {
+  const response = new Response(renderSiteFaviconSvg(settings), {
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300",
       "X-Content-Type-Options": "nosniff",
     },
   });
+  if (!reqUrl.search) {
+    c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/favicon.svg", response, 300));
+  }
+  return response;
 });
 
 app.get("/unsupported-browser/continue", (c) => {
@@ -576,7 +609,22 @@ async function serveAdminSpa(c: AppContext): Promise<Response> {
     }),
   )}" />`;
   const adminTitle = `<title>${escapeHtml(`${siteName} · 管理后台`)}</title>`;
-  const adminMonetCss = `<style id="tp-monet-tokens">${generateThemeCssBlock(settings.theme)}</style>`;
+  const adminLightTokens = generateExtendedMd3Tokens(
+    settings.theme.seedColor,
+    settings.theme.variant,
+    false,
+    settings.theme.contrastLevel,
+  );
+  const adminDarkTokens = generateExtendedMd3Tokens(
+    settings.theme.seedColor,
+    settings.theme.variant,
+    true,
+    settings.theme.contrastLevel,
+  );
+  const adminMonetCss = `<style id="tp-monet-tokens">${generateThemeCssBlock(settings.theme, {
+    lightTokens: adminLightTokens,
+    darkTokens: adminDarkTokens,
+  })}</style>`;
   const adminHeadExtras = [
     adminSettingsMeta,
     adminMonetCss,
@@ -897,7 +945,7 @@ app.post("/api/admin/preview-html", async (c) => {
   const [baseSettings, taxonomies, publishedPages, statsSummary] = await Promise.all([
     getSiteSettings(c.env.DB),
     listTaxonomies(c.env.DB),
-    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
     getSiteStatsSummary(c.env.DB),
   ]);
   const previewSettings: SiteSettings = {
@@ -987,6 +1035,7 @@ app.put("/api/admin/error-pages/:statusCode", async (c) => {
     actionLabel,
     actionHref: `${actionUrl.pathname}${actionUrl.search}${actionUrl.hash}`,
   });
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin));
   return c.json({ errorPage });
 });
 
@@ -1101,18 +1150,20 @@ app.post("/api/admin/setup", async (c) => {
   }
 
   const origin = new URL(c.req.url).origin;
-  await purgePageRelatedCaches(origin, ["home", "error-404"]);
   const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
   c.executionCtx.waitUntil(
-    recordAdminAudit(c.env.DB, {
-      action: "settings.setup_complete",
-      category: "settings",
-      outcome: "success",
-      actorIpHash: auditIpHash,
-      targetType: "site",
-      targetId: "default",
-      summary: `完成站点初始化：${siteName}`,
-    }),
+    Promise.all([
+      purgePageRelatedCaches(origin, ["home", "error-404"]),
+      recordAdminAudit(c.env.DB, {
+        action: "settings.setup_complete",
+        category: "settings",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "site",
+        targetId: "default",
+        summary: `完成站点初始化：${siteName}`,
+      }),
+    ]),
   );
   return c.json({ ok: true, settings: savedSettings });
 });
@@ -1245,7 +1296,7 @@ app.put("/api/admin/settings", async (c) => {
     }
   }
 
-  const allPages = await listPages(c.env.DB);
+  const allPages = await listPages(c.env.DB, { includeBlocks: saved.siteName !== current.siteName });
   if (saved.siteName !== current.siteName) {
     const previousNames = [
       ...new Set([
@@ -1282,22 +1333,33 @@ app.put("/api/admin/settings", async (c) => {
   }
 
   const origin = new URL(c.req.url).origin;
-  await purgePageRelatedCaches(
-    origin,
-    allPages.map((p) => p.slug),
-  );
+  const extraPurgePaths: string[] = [];
+  for (const wpRaw of [current.theme.wallpaperUrl, saved.theme.wallpaperUrl]) {
+    const safeWp = wpRaw ? sanitizeUrl(wpRaw.trim(), true) : "";
+    if (safeWp && !safeWp.startsWith("/")) {
+      extraPurgePaths.push(`/api/wallpaper?v=${shortUrlHash(safeWp)}`);
+    }
+  }
   const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
   c.executionCtx.waitUntil(
-    recordAdminAudit(c.env.DB, {
-      action: "settings.update",
-      category: "settings",
-      outcome: "success",
-      actorIpHash: auditIpHash,
-      targetType: "settings",
-      targetId: "default",
-      summary: "更新了站点配置、外观或布局参数",
-      details: { updatedKeys: Object.keys(patch) },
-    }),
+    Promise.all([
+      purgePageRelatedCaches(
+        origin,
+        allPages.map((p) => p.slug),
+        [],
+        extraPurgePaths,
+      ),
+      recordAdminAudit(c.env.DB, {
+        action: "settings.update",
+        category: "settings",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "settings",
+        targetId: "default",
+        summary: "更新了站点配置、外观或布局参数",
+        details: { updatedKeys: Object.keys(patch) },
+      }),
+    ]),
   );
 
   return c.json({ settings: saved });
@@ -1572,11 +1634,13 @@ app.post("/api/admin/taxonomies", async (c) => {
     name: body.name.trim(),
     description: (body.description || "").trim(),
   });
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin, [], [saved.slug]));
   return c.json({ taxonomy: saved });
 });
 
 app.delete("/api/admin/taxonomies/:id", async (c) => {
   await deleteTaxonomy(c.env.DB, c.req.param("id"));
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin));
   return c.json({ ok: true });
 });
 
@@ -1601,11 +1665,13 @@ app.post("/api/admin/redirects", async (c) => {
     statusCode: body.statusCode === 302 ? 302 : 301,
     enabled: body.enabled !== false,
   });
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin, [], [], [saved.fromPath]));
   return c.json({ redirect: saved });
 });
 
 app.delete("/api/admin/redirects/:id", async (c) => {
   await deleteRedirect(c.env.DB, c.req.param("id"));
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin));
   return c.json({ ok: true });
 });
 
@@ -1629,11 +1695,13 @@ app.post("/api/admin/verification-files", async (c) => {
     contentType: body.contentType || "text/plain; charset=utf-8",
     enabled: body.enabled !== false,
   });
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin, [], [], [saved.path]));
   return c.json({ verificationFile: saved });
 });
 
 app.delete("/api/admin/verification-files/:id", async (c) => {
   await deleteVerificationFile(c.env.DB, c.req.param("id"));
+  c.executionCtx.waitUntil(purgePageRelatedCaches(new URL(c.req.url).origin));
   return c.json({ ok: true });
 });
 
@@ -1662,16 +1730,19 @@ app.post("/api/admin/access-rules", async (c) => {
   });
   const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
   c.executionCtx.waitUntil(
-    recordAdminAudit(c.env.DB, {
-      action: "security.rule_save",
-      category: "security",
-      outcome: "success",
-      actorIpHash: auditIpHash,
-      targetType: "access_rule",
-      targetId: saved.id,
-      summary: `保存访问控制规则「${saved.name}」`,
-      details: { matchTarget: saved.matchTarget, matchMode: saved.matchMode, action: saved.action, enabled: saved.enabled },
-    }),
+    Promise.all([
+      purgePageRelatedCaches(new URL(c.req.url).origin),
+      recordAdminAudit(c.env.DB, {
+        action: "security.rule_save",
+        category: "security",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "access_rule",
+        targetId: saved.id,
+        summary: `保存访问控制规则「${saved.name}」`,
+        details: { matchTarget: saved.matchTarget, matchMode: saved.matchMode, action: saved.action, enabled: saved.enabled },
+      }),
+    ]),
   );
   return c.json({ accessRule: saved });
 });
@@ -1681,15 +1752,18 @@ app.delete("/api/admin/access-rules/:id", async (c) => {
   await deleteAccessRule(c.env.DB, id);
   const auditIpHash = await hashAuditActorIp(c.req.raw, getSessionSecret(c.env));
   c.executionCtx.waitUntil(
-    recordAdminAudit(c.env.DB, {
-      action: "security.rule_delete",
-      category: "security",
-      outcome: "success",
-      actorIpHash: auditIpHash,
-      targetType: "access_rule",
-      targetId: id,
-      summary: "删除了一条访问控制规则",
-    }),
+    Promise.all([
+      purgePageRelatedCaches(new URL(c.req.url).origin),
+      recordAdminAudit(c.env.DB, {
+        action: "security.rule_delete",
+        category: "security",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        targetType: "access_rule",
+        targetId: id,
+        summary: "删除了一条访问控制规则",
+      }),
+    ]),
   );
   return c.json({ ok: true });
 });
@@ -1805,12 +1879,8 @@ app.post("/api/admin/import", async (c) => {
       400,
     );
   }
-  const allPages = await listPages(c.env.DB);
+  const allPages = await listPages(c.env.DB, { includeBlocks: false });
   const origin = new URL(c.req.url).origin;
-  await purgePageRelatedCaches(
-    origin,
-    allPages.map((p) => p.slug),
-  );
   const appliedCounts = result.applied ?? {
     pages: 0,
     taxonomies: 0,
@@ -1820,14 +1890,20 @@ app.post("/api/admin/import", async (c) => {
     errorPages: 0,
   };
   c.executionCtx.waitUntil(
-    recordAdminAudit(c.env.DB, {
-      action: "backup.import",
-      category: "backup",
-      outcome: "success",
-      actorIpHash: auditIpHash,
-      summary: `已通过${mode === "replace" ? "完整覆盖" : "合并"}模式恢复站点备份`,
-      details: { mode, counts: appliedCounts },
-    }),
+    Promise.all([
+      purgePageRelatedCaches(
+        origin,
+        allPages.map((p) => p.slug),
+      ),
+      recordAdminAudit(c.env.DB, {
+        action: "backup.import",
+        category: "backup",
+        outcome: "success",
+        actorIpHash: auditIpHash,
+        summary: `已通过${mode === "replace" ? "完整覆盖" : "合并"}模式恢复站点备份`,
+        details: { mode, counts: appliedCounts },
+      }),
+    ]),
   );
   return c.json({ ok: true, mode, counts: appliedCounts, report: result.report });
 });
@@ -1887,6 +1963,10 @@ app.get("/api/admin/export", async (c) => {
 app.get("/og/:name", async (c) => {
   const name = c.req.param("name");
   if (!name.endsWith(".svg")) return c.text("Not Found", 404);
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, reqUrl.pathname);
+  if (cached) return cached;
+
   const slug = decodeURIComponent(name.slice(0, -4));
   const settings = await getSiteSettings(c.env.DB);
 
@@ -1912,104 +1992,143 @@ app.get("/og/:name", async (c) => {
     settings,
   });
 
-  return new Response(svg, {
+  const response = new Response(svg, {
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
       "Cache-Control": "public, max-age=3600",
       "X-Content-Type-Options": "nosniff",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, reqUrl.pathname, response, 3600));
+  return response;
 });
 
 // =========================================================================
 // 6. SEO Endpoints (/sitemap.xml, /sitemap-:n.xml, /robots.txt, /rss.xml)
 // =========================================================================
 app.get("/robots.txt", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, "/robots.txt");
+  if (cached) return cached;
+
   const settings = await getSiteSettings(c.env.DB);
   const origin = resolveSiteOrigin(settings, c.req.url);
-  return new Response(renderRobotsTxt(origin, settings.initialized), {
+  const response = new Response(renderRobotsTxt(origin, settings.initialized), {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/robots.txt", response, 300));
+  return response;
 });
 
 app.get("/sitemap.xml", async (c) => {
-  const settings = await getSiteSettings(c.env.DB);
-  const origin = resolveSiteOrigin(settings, c.req.url);
-  const [pages, taxonomies] = await Promise.all([
-    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, "/sitemap.xml");
+  if (cached) return cached;
+
+  const [settings, pages, taxonomies] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
     listTaxonomies(c.env.DB),
   ]);
+  const origin = resolveSiteOrigin(settings, c.req.url);
   const entries = collectSitemapEntries(origin, pages, taxonomies);
   const xml = shouldUseSitemapIndex(entries.length)
     ? renderSitemapIndexXml(origin, entries.length)
     : renderSitemapXml(entries);
-  return new Response(xml, {
+  const response = new Response(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
       "Cache-Control": "public, max-age=300",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/sitemap.xml", response, 300));
+  return response;
 });
 
 app.get("/sitemap-index.xml", async (c) => {
-  const settings = await getSiteSettings(c.env.DB);
-  const origin = resolveSiteOrigin(settings, c.req.url);
-  const [pages, taxonomies] = await Promise.all([
-    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, "/sitemap-index.xml");
+  if (cached) return cached;
+
+  const [settings, pages, taxonomies] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
     listTaxonomies(c.env.DB),
   ]);
+  const origin = resolveSiteOrigin(settings, c.req.url);
   const entries = collectSitemapEntries(origin, pages, taxonomies);
-  return new Response(renderSitemapIndexXml(origin, entries.length), {
+  const response = new Response(renderSitemapIndexXml(origin, entries.length), {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
       "Cache-Control": "public, max-age=300",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/sitemap-index.xml", response, 300));
+  return response;
 });
 
 app.get("/sitemap-:page{^[0-9]+\\.xml$}", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, reqUrl.pathname);
+  if (cached) return cached;
+
   const raw = c.req.param("page") ?? "1.xml";
   const pageNum = Number.parseInt(raw.replace(".xml", ""), 10) || 1;
-  const settings = await getSiteSettings(c.env.DB);
-  const origin = resolveSiteOrigin(settings, c.req.url);
-  const [pages, taxonomies] = await Promise.all([
-    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+  const [settings, pages, taxonomies] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
     listTaxonomies(c.env.DB),
   ]);
+  const origin = resolveSiteOrigin(settings, c.req.url);
   const entries = collectSitemapEntries(origin, pages, taxonomies);
   const slice = sliceSitemapPage(entries, pageNum);
-  return new Response(renderSitemapXml(slice), {
+  const response = new Response(renderSitemapXml(slice), {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
       "Cache-Control": "public, max-age=300",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, reqUrl.pathname, response, 300));
+  return response;
 });
 
 app.get("/rss.xml", async (c) => {
-  const settings = await getSiteSettings(c.env.DB);
+  const reqUrl = new URL(c.req.url);
+  const cached = await readEdgeCache(reqUrl.origin, "/rss.xml");
+  if (cached) return cached;
+
+  const [settings, pages] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
+  ]);
   const origin = resolveSiteOrigin(settings, c.req.url);
-  const pages = await listPages(c.env.DB, { publishedOnly: true, include404: false });
-  return new Response(renderRssXml(origin, settings, pages), {
+  const response = new Response(renderRssXml(origin, settings, pages), {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300",
     },
   });
+  c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/rss.xml", response, 300));
+  return response;
 });
 
 // =========================================================================
 // 7. /design-preview Component Museum (Phase 1 Verification Showcase)
 // =========================================================================
 app.get("/design-preview", async (c) => {
+  const reqUrl = new URL(c.req.url);
   const settings = await getSiteSettings(c.env.DB);
-  const wantsPreview = new URL(c.req.url).searchParams.get("preview") === "1";
+  const wantsPreview = reqUrl.searchParams.get("preview") === "1";
   const isAdminPreview = wantsPreview && (await isAuthenticatedAdmin(c));
   if (!settings.designPreviewPublic && !isAdminPreview) {
     return renderCustom404Response(c, settings);
+  }
+  if (settings.designPreviewPublic && !isAdminPreview && !reqUrl.search) {
+    const cached = await readEdgeCache(reqUrl.origin, "/design-preview");
+    if (cached) return cached;
   }
   const nonce = generateNonce();
   const previewSettings: SiteSettings = {
@@ -2060,14 +2179,19 @@ app.get("/design-preview", async (c) => {
     cspNonce: nonce,
   });
 
-  return new Response(html, {
+  const response = new Response(html, {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": isAdminPreview ? "no-store" : "public, max-age=0, must-revalidate, s-maxage=300",
       ...secHeaders,
     },
   });
+  if (settings.designPreviewPublic && !isAdminPreview && !reqUrl.search) {
+    c.executionCtx.waitUntil(writeEdgeCache(reqUrl.origin, "/design-preview", response, 300));
+  }
+  return response;
 });
 
 // =========================================================================
@@ -2076,7 +2200,12 @@ app.get("/design-preview", async (c) => {
 app.get("*", async (c) => {
   const url = new URL(c.req.url);
   const pathname = url.pathname;
-  const settings = await getSiteSettings(c.env.DB);
+  const [settings, verFile, activeRules, redirectRule] = await Promise.all([
+    getSiteSettings(c.env.DB),
+    findVerificationFileByPath(c.env.DB, pathname),
+    listAccessRules(c.env.DB, true),
+    findRedirectByPath(c.env.DB, pathname),
+  ]);
 
   // 8a. IndexNow dynamic verification key file (/<indexNowKey>.txt)
   if (settings.indexNowKey && pathname === `/${settings.indexNowKey}.txt`) {
@@ -2086,7 +2215,6 @@ app.get("*", async (c) => {
   }
 
   // 8b. Custom Webmaster Verification Files from D1
-  const verFile = await findVerificationFileByPath(c.env.DB, pathname);
   if (verFile) {
     return new Response(verFile.content, {
       headers: {
@@ -2098,12 +2226,11 @@ app.get("*", async (c) => {
   }
 
   // 8c. Edge Access Control Rules (silent interception, zero hint headers)
-  const activeRules = await listAccessRules(c.env.DB, true);
   if (activeRules.length > 0) {
     const matchedRule = evaluateAccessRules(activeRules, extractAccessContext(c.req.raw));
     if (matchedRule) {
       if (matchedRule.action === "status_403") {
-      return renderConfiguredErrorResponse(c, settings, 403);
+        return renderConfiguredErrorResponse(c, settings, 403);
       }
       if (matchedRule.action === "redirect" && matchedRule.actionValue) {
         return c.redirect(matchedRule.actionValue, 302);
@@ -2114,7 +2241,6 @@ app.get("*", async (c) => {
   }
 
   // 8d. Dynamic 301/302 Redirects from D1
-  const redirectRule = await findRedirectByPath(c.env.DB, pathname);
   if (redirectRule) {
     return c.redirect(redirectRule.toPath, redirectRule.statusCode);
   }
@@ -2263,7 +2389,7 @@ app.get("*", async (c) => {
 
   const [taxonomies, publishedPages, statsSummary] = await Promise.all([
     listTaxonomies(c.env.DB),
-    listPages(c.env.DB, { publishedOnly: true, include404: false }),
+    listPages(c.env.DB, { publishedOnly: true, include404: false, includeBlocks: false }),
     needsStatsWidget ? getSiteStatsSummary(c.env.DB) : Promise.resolve(null),
   ]);
   const nonce = generateNonce();
@@ -2293,7 +2419,10 @@ app.get("*", async (c) => {
       ...(page.noindex || isAdminPreview || page.passwordProtected
         ? { "X-Robots-Tag": "noindex, nofollow" }
         : {}),
-      ...(page.passwordProtected ? { "Cache-Control": "no-store" } : {}),
+      "Cache-Control":
+        page.passwordProtected || isAdminPreview
+          ? "no-store"
+          : "public, max-age=0, must-revalidate, s-maxage=300",
       ...secHeaders,
     },
   });

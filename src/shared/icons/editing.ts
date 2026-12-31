@@ -10,7 +10,7 @@ export const EDITING_ICONS = [
     label: "编辑",
     category: "editing",
     keywords: ["编辑", "修改", "写作", "铅笔", "edit", "pencil", "write"],
-    svg: '<path d="m14.8 5.2 4 4L9.2 18.8 4.5 19.5l.7-4.7 9.6-9.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="m14.8 5.2 4 4L9.2 18.8 4.5 19.5l.7-4.7 9.6-9.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "nudge",
   },
   {
@@ -18,7 +18,7 @@ export const EDITING_ICONS = [
     label: "复制",
     category: "editing",
     keywords: ["复制", "拷贝", "克隆", "副本", "copy", "duplicate", "clone"],
-    svg: '<rect x="9" y="9" width="10" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.5 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="9" y="9" width="10" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M6.5 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -26,7 +26,7 @@ export const EDITING_ICONS = [
     label: "新建添加",
     category: "editing",
     keywords: ["新建", "添加", "增加", "加号", "创建", "plus", "add", "create"],
-    svg: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    svg: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -34,7 +34,7 @@ export const EDITING_ICONS = [
     label: "减少移除",
     category: "editing",
     keywords: ["减少", "减号", "收起", "移除", "minus", "remove", "subtract"],
-    svg: '<path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    svg: '<path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -58,7 +58,7 @@ export const EDITING_ICONS = [
     label: "分栏排版",
     category: "editing",
     keywords: ["分栏", "两栏", "双栏", "排版", "columns", "split"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 4.5v15" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 4.5v15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -66,7 +66,7 @@ export const EDITING_ICONS = [
     label: "撤销",
     category: "editing",
     keywords: ["撤销", "回退", "撤回", "上一步", "undo", "revert"],
-    svg: '<path d="M8.5 7.5 4.5 11.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.2a4.5 4.5 0 0 1 0 9H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="M8.5 5.8 4.5 9.8l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 9.8h9.2a4.4 4.4 0 0 1 0 8.8H11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -74,7 +74,7 @@ export const EDITING_ICONS = [
     label: "重做",
     category: "editing",
     keywords: ["重做", "恢复操作", "前进", "redo", "repeat"],
-    svg: '<path d="m15.5 7.5 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 11.5H9.8a4.5 4.5 0 0 0 0 9H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="m15.5 5.8 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 9.8H9.8a4.4 4.4 0 0 0 0 8.8H13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -82,7 +82,7 @@ export const EDITING_ICONS = [
     label: "加粗",
     category: "editing",
     keywords: ["加粗", "粗体", "强调文字", "bold", "strong"],
-    svg: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7V5Zm0 7h7a3.5 3.5 0 0 1 0 7H7v-7Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>',
+    svg: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7V5Zm0 7h7a3.5 3.5 0 0 1 0 7H7v-7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -90,7 +90,7 @@ export const EDITING_ICONS = [
     label: "斜体",
     category: "editing",
     keywords: ["斜体", "倾斜", "强调", "italic", "emphasis"],
-    svg: '<path d="M10 5h8M6 19h8M14 5l-4 14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
+    svg: '<path d="M10 5h8M6 19h8M14 5l-4 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -98,7 +98,7 @@ export const EDITING_ICONS = [
     label: "无序列表",
     category: "editing",
     keywords: ["列表", "要点", "项目符号", "清单", "list", "bullet"],
-    svg: '<circle cx="5.5" cy="7" r="1.4" fill="currentColor"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="5.5" cy="17" r="1.4" fill="currentColor"/><path d="M10 7h9.5M10 12h9.5M10 17h9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<circle cx="5.5" cy="7" r="1.4" fill="currentColor"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="5.5" cy="17" r="1.4" fill="currentColor"/><path d="M10 7h9.5M10 12h9.5M10 17h9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -106,7 +106,7 @@ export const EDITING_ICONS = [
     label: "有序列表",
     category: "editing",
     keywords: ["有序列表", "编号", "步骤", "顺序", "ordered", "numbered", "steps"],
-    svg: '<path d="M10.5 7h9M10.5 12h9M10.5 17h9M5.2 5.4h1.3v3.4M4.6 11.4c.5-.7 2.2-.7 2.2.5 0 .8-1.1 1.3-2.2 2.1h2.4M4.8 16.4c.7-.5 2.1-.4 2.1.6 0 .5-.4.8-.9.9.6.1 1 .5 1 1 0 1-1.4 1.2-2.2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M10.5 7h9M10.5 12h9M10.5 17h9M5.2 5.4h1.3v3.4M4.6 11.4c.5-.7 2.2-.7 2.2.5 0 .8-1.1 1.3-2.2 2.1h2.4M4.8 16.4c.7-.5 2.1-.4 2.1.6 0 .5-.4.8-.9.9.6.1 1 .5 1 1 0 1-1.4 1.2-2.2.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -122,7 +122,7 @@ export const EDITING_ICONS = [
     label: "标题",
     category: "editing",
     keywords: ["标题", "段落标题", "大字", "heading", "title"],
-    svg: '<path d="M6.5 5v14M17.5 5v14M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    svg: '<path d="M6.5 5v14M17.5 5v14M6.5 12h11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -130,7 +130,7 @@ export const EDITING_ICONS = [
     label: "表格",
     category: "editing",
     keywords: ["表格", "行列", "数据表", "对比表", "table", "cells"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -138,7 +138,7 @@ export const EDITING_ICONS = [
     label: "参数调节",
     category: "editing",
     keywords: ["调节", "滑块", "微调", "偏好", "参数", "sliders", "tune", "adjust"],
-    svg: '<path d="M4.5 7h4M12.5 7h7M4.5 12h10M18.5 12h1M4.5 17h6M14.5 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12.5" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<path d="M4.5 7h4M12.5 7h7M4.5 12h10M18.5 12h1M4.5 17h6M14.5 17h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12.5" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/>',
     motionHint: "nudge",
   },
   {
@@ -146,7 +146,7 @@ export const EDITING_ICONS = [
     label: "智能美化",
     category: "editing",
     keywords: ["美化", "一键生成", "自动优化", "魔法棒", "wand", "magic", "auto"],
-    svg: '<path d="m4.8 19.2 9.4-9.4M14.2 9.8l2-2a1.4 1.4 0 0 1 2 2l-2 2-2-2Z" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 4.5v2.2M8.4 5.6h2.2M18.5 13.5v2.2M17.4 14.6h2.2M5.5 9.5v1.6M4.7 10.3h1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    svg: '<path d="m4.8 19.2 9.4-9.4M14.2 9.8l2-2a1.4 1.4 0 0 1 2 2l-2 2-2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 4.5v2.2M8.4 5.6h2.2M18.5 13.5v2.2M17.4 14.6h2.2M5.5 9.5v1.6M4.7 10.3h1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pulse",
   },
   {
@@ -154,7 +154,7 @@ export const EDITING_ICONS = [
     label: "剪切",
     category: "editing",
     keywords: ["剪切", "裁剪", "剪刀", "分割", "scissors", "cut", "trim"],
-    svg: '<circle cx="6.8" cy="7.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="6.8" cy="16.8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 9l10.5 8.5M9 15 19.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<circle cx="6.8" cy="7.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="6.8" cy="16.8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 9l10.5 8.5M9 15 19.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -162,7 +162,7 @@ export const EDITING_ICONS = [
     label: "复选清单",
     category: "editing",
     keywords: ["清单", "检查项", "复选框", "待办", "checklist", "checkbox", "todo"],
-    svg: '<rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m8.2 12.2 2.6 2.6 5-5.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m8.2 12.2 2.6 2.6 5-5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -170,7 +170,7 @@ export const EDITING_ICONS = [
     label: "全屏展开",
     category: "editing",
     keywords: ["全屏", "放大", "最大化", "展开视图", "maximize", "fullscreen", "expand"],
-    svg: '<path d="M4.5 9.5V5.5a1 1 0 0 1 1-1h4M14.5 4.5h4a1 1 0 0 1 1 1v4M19.5 14.5v4a1 1 0 0 1-1 1h-4M9.5 19.5h-4a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M4.5 9.5V5.5a1 1 0 0 1 1-1h4M14.5 4.5h4a1 1 0 0 1 1 1v4M19.5 14.5v4a1 1 0 0 1-1 1h-4M9.5 19.5h-4a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -178,7 +178,7 @@ export const EDITING_ICONS = [
     label: "收起窗口",
     category: "editing",
     keywords: ["缩小", "退出全屏", "收起", "最小化", "minimize", "shrink", "collapse"],
-    svg: '<path d="M9.5 4.5v4a1 1 0 0 1-1 1h-4M19.5 9.5h-4a1 1 0 0 1-1-1v-4M14.5 19.5v-4a1 1 0 0 1 1-1h4M4.5 14.5h4a1 1 0 0 1 1 1v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M9.5 4.5v4a1 1 0 0 1-1 1h-4M19.5 9.5h-4a1 1 0 0 1-1-1v-4M14.5 19.5v-4a1 1 0 0 1 1-1h4M4.5 14.5h4a1 1 0 0 1 1 1v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
 ] as const satisfies readonly IconDefinition[];

@@ -29,7 +29,7 @@ function specimenClassForComponent(id: ComponentKindId): string {
   }
 }
 
-export function HorizontalStateMatrix({
+export const HorizontalStateMatrix = React.memo(function HorizontalStateMatrix({
   tokens,
   surfaceOpacity = 0.9,
   backdropHex = null,
@@ -228,4 +228,4 @@ export function HorizontalStateMatrix({
       </div>
     </section>
   );
-}
+});

@@ -67,7 +67,7 @@ function sampleShapePointAt(shape: ExpressiveShape, theta: number): Point2D {
   let r: number;
   switch (shape) {
     case "soft-burst":
-      r = BASE_RADIUS * (0.83 + 0.16 * Math.cos(4 * (alpha + Math.PI / 4)));
+      r = BASE_RADIUS * (0.885 + 0.11 * Math.cos(4 * (alpha + Math.PI / 4)));
       break;
     case "cookie-4":
       r = BASE_RADIUS * (0.87 + 0.12 * Math.cos(4 * alpha));

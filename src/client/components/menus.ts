@@ -79,6 +79,27 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
 
     let open = false;
     let activeIdx = -1;
+    const originalParent = panel.parentNode;
+    const originalNextSibling = panel.nextSibling;
+    let portaled = false;
+
+    const mountToBody = () => {
+      if (portaled || !document.body || panel.parentNode === document.body) return;
+      document.body.appendChild(panel);
+      portaled = true;
+    };
+
+    const restoreFromBody = () => {
+      if (!portaled) return;
+      portaled = false;
+      if (originalParent && document.contains(originalParent)) {
+        if (originalNextSibling && originalNextSibling.parentNode === originalParent) {
+          originalParent.insertBefore(panel, originalNextSibling);
+        } else {
+          originalParent.appendChild(panel);
+        }
+      }
+    };
 
     const motionSpring = new SpringAnimator({
       initial: 0,
@@ -105,6 +126,7 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
           panel.dataset.open = "false";
           panel.style.opacity = "";
           panel.style.transform = "";
+          restoreFromBody();
         } else if (open && op >= 0.99) {
           panel.style.opacity = "";
         }
@@ -136,6 +158,7 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
         panel.dataset.open = "false";
         panel.style.opacity = "";
         panel.style.transform = "";
+        restoreFromBody();
       } else {
         motionSpring.setTarget(0);
         opacitySpring.setTarget(0);
@@ -160,9 +183,10 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
       panel.dataset.open = "true";
 
       if (
-        panel.dataset.menuFloating === "true" ||
+        panel.dataset.menuFloating !== "false" ||
         window.getComputedStyle(panel).position === "fixed"
       ) {
+        mountToBody();
         panel.style.position = "fixed";
         const preferred = parseSide(trigger.dataset.menuPlacement, "bottom");
         positionFloatingPanel(trigger, panel, preferred, 6, 10);
@@ -308,6 +332,7 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
       destroy: () => {
         motionSpring.stop();
         opacitySpring.stop();
+        restoreFromBody();
         trigger.removeEventListener("click", onTriggerClick);
         trigger.removeEventListener("keydown", onTriggerKeyDown);
         panel.removeEventListener("keydown", onPanelKeyDown);
@@ -328,11 +353,34 @@ export function mountDropdownMenus(root: ParentNode = document): () => void {
     }
   };
 
+  let viewportRafId: number | null = null;
+  const onViewportChange = () => {
+    if (viewportRafId !== null) return;
+    viewportRafId = window.requestAnimationFrame(() => {
+      viewportRafId = null;
+      for (const inst of instances) {
+        if (!inst.isOpen()) continue;
+        if (inst.panel.style.position === "fixed") {
+          const preferred = parseSide(inst.trigger.dataset.menuPlacement, "bottom");
+          positionFloatingPanel(inst.trigger, inst.panel, preferred, 6, 10);
+        }
+      }
+    });
+  };
+
   document.addEventListener("pointerdown", onDocumentPointerDown);
+  window.addEventListener("scroll", onViewportChange, { passive: true, capture: true });
+  window.addEventListener("resize", onViewportChange, { passive: true });
 
   return () => {
+    if (viewportRafId !== null) {
+      window.cancelAnimationFrame(viewportRafId);
+      viewportRafId = null;
+    }
     for (const inst of instances) inst.destroy();
     document.removeEventListener("pointerdown", onDocumentPointerDown);
+    window.removeEventListener("scroll", onViewportChange, true);
+    window.removeEventListener("resize", onViewportChange);
   };
 }
 
@@ -374,6 +422,27 @@ export function mountContextMenus(root: ParentNode = document): () => void {
     let longPressTimer: number | null = null;
     let pressStartX = 0;
     let pressStartY = 0;
+    const originalParent = panel.parentNode;
+    const originalNextSibling = panel.nextSibling;
+    let portaled = false;
+
+    const mountToBody = () => {
+      if (portaled || !document.body || panel.parentNode === document.body) return;
+      document.body.appendChild(panel);
+      portaled = true;
+    };
+
+    const restoreFromBody = () => {
+      if (!portaled) return;
+      portaled = false;
+      if (originalParent && document.contains(originalParent)) {
+        if (originalNextSibling && originalNextSibling.parentNode === originalParent) {
+          originalParent.insertBefore(panel, originalNextSibling);
+        } else {
+          originalParent.appendChild(panel);
+        }
+      }
+    };
 
     const scaleSpring = new SpringAnimator({
       initial: 0,
@@ -399,6 +468,7 @@ export function mountContextMenus(root: ParentNode = document): () => void {
           panel.dataset.open = "false";
           panel.style.opacity = "";
           panel.style.transform = "";
+          restoreFromBody();
         } else if (open && op >= 0.99) {
           panel.style.opacity = "";
         }
@@ -439,6 +509,7 @@ export function mountContextMenus(root: ParentNode = document): () => void {
         panel.dataset.open = "false";
         panel.style.opacity = "";
         panel.style.transform = "";
+        restoreFromBody();
       } else {
         scaleSpring.setTarget(0);
         opacitySpring.setTarget(0);
@@ -460,6 +531,8 @@ export function mountContextMenus(root: ParentNode = document): () => void {
       activeClose = close;
       triggerHaptic("tap");
 
+      mountToBody();
+      panel.style.position = "fixed";
       panel.hidden = false;
       panel.dataset.open = "true";
       panel.style.transformOrigin = "top left";
@@ -598,6 +671,7 @@ export function mountContextMenus(root: ParentNode = document): () => void {
       clearLongPress();
       scaleSpring.stop();
       opacitySpring.stop();
+      restoreFromBody();
       zone.removeEventListener("contextmenu", onContextMenu);
       zone.removeEventListener("keydown", onZoneKeyDown);
       zone.removeEventListener("pointerdown", onPointerDown);

@@ -703,6 +703,17 @@
   outline: none;
 }
 
+@keyframes tp-popup-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .tp-ms-listbox {
   padding: 6px;
   border-radius: var(--tp-radius-control);
@@ -714,6 +725,7 @@
   gap: 2px;
   max-height: 210px;
   overflow-y: auto;
+  animation: tp-popup-in var(--tp-dur-fast) var(--tp-ease-decel);
 }
 
 .tp-ms-listbox[hidden] {
@@ -780,7 +792,7 @@
   gap: 8px;
 }
 
-.tp-check-list {
+.tp-fieldset .tp-check-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -938,6 +950,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  animation: tp-popup-in var(--tp-dur-fast) var(--tp-ease-decel);
 }
 
 .tp-dp-header {

@@ -1,0 +1,648 @@
+/* ==========================================================================
+ * Tonalis Press — Admin Visual Studio Readability Audit, Horizontal Matrix,
+ * Material Preview Grid & Color Role Inspector Styles
+ * Extracted from src/styles/materials.css so public.css ships zero Admin CSS.
+ * Zero hardcoded hex literals; strictly Monet MD3 CSS custom properties.
+ * ========================================================================== */
+
+/* ==========================================================================
+ * Admin Visual Studio — Readability Audit Panel (.adm-audit-panel)
+ * ========================================================================== */
+.adm-audit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-4);
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-default);
+  min-width: 0;
+}
+
+.adm-vs-audit-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+}
+
+.adm-audit-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.adm-audit-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-coverage {
+  padding: var(--tp-space-3) var(--tp-space-4);
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid var(--tp-border-subtle);
+  font-size: 0.82rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-coverage summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-coverage-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  margin-top: var(--tp-space-3);
+}
+
+@media (min-width: 680px) {
+  .adm-audit-coverage-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.adm-audit-coverage-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.5;
+}
+
+.adm-audit-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-space-2);
+}
+
+.adm-audit-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-group-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-group-meta {
+  font-size: 0.78rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-vs-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-audit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-row[data-pass="false"] {
+  border-color: rgba(var(--md-sys-color-error-rgb), 0.55);
+  background-color: rgba(var(--md-sys-color-error-container-rgb), 0.24);
+}
+
+.adm-audit-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-audit-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.adm-audit-swatch {
+  width: 42px;
+  height: 32px;
+  flex: 0 0 42px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  border: 1px solid var(--tp-border-subtle);
+}
+
+.adm-audit-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-audit-name {
+  font-size: 0.86rem;
+  font-weight: 680;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-desc {
+  font-size: 0.76rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-ratio {
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-audit-threshold {
+  font-size: 0.74rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-audit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--tp-radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.adm-audit-badge--pass {
+  background-color: var(--md-sys-color-success-container, var(--md-sys-color-secondary-container));
+  color: var(--md-sys-color-on-success-container, var(--md-sys-color-on-secondary-container));
+}
+
+.adm-audit-badge--fail {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.adm-audit-badge--info {
+  background-color: var(--md-sys-color-info-container, var(--md-sys-color-surface-container-high));
+  color: var(--md-sys-color-on-info-container, var(--md-sys-color-on-surface));
+}
+
+.adm-repair-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid rgba(var(--md-sys-color-error-rgb), 0.34);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-repair-box--banner {
+  background-color: var(--md-sys-color-warning-container, var(--md-sys-color-tertiary-container));
+  color: var(--md-sys-color-on-warning-container, var(--md-sys-color-on-tertiary-container));
+  border-color: rgba(var(--md-sys-color-warning-rgb, var(--md-sys-color-tertiary-rgb)), 0.42);
+}
+
+.adm-repair-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.adm-repair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-audit-disabled-ref {
+  padding: 10px 12px;
+  border-radius: var(--tp-radius-sm);
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px dashed var(--tp-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — Horizontal Multi-State Comparison Matrix (.adm-hstate-table)
+ * ========================================================================== */
+.adm-hstate-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--tp-radius-md);
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-container-low);
+  -webkit-overflow-scrolling: touch;
+}
+
+.adm-hstate-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.adm-hstate-table th,
+.adm-hstate-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--tp-border-subtle);
+  border-right: 1px solid var(--tp-border-subtle);
+  vertical-align: middle;
+}
+
+.adm-hstate-table tr:last-child th,
+.adm-hstate-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-hstate-table th:last-child,
+.adm-hstate-table td:last-child {
+  border-right: 0;
+}
+
+.adm-hstate-head-cell {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.adm-hstate-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 132px;
+  text-align: left;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 1px 0 0 var(--tp-border-subtle);
+}
+
+.adm-hstate-head-cell.adm-hstate-row-head {
+  z-index: 3;
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.adm-hstate-row-label {
+  display: block;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.adm-hstate-row-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 450;
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.35;
+}
+
+.adm-hstate-cell {
+  text-align: center;
+  min-width: 102px;
+}
+
+.adm-hstate-cell-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.adm-hstate-specimen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 0.76rem;
+  font-weight: 680;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-hstate-specimen--pill {
+  padding: 6px 12px;
+  border-radius: var(--tp-radius-pill);
+}
+
+.adm-hstate-specimen--chip {
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
+.adm-hstate-specimen--input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  font-weight: 500;
+}
+
+.adm-hstate-specimen--card {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 3px;
+}
+
+.adm-hstate-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--tp-radius-pill);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.adm-hstate-helper {
+  font-size: 0.68rem;
+  opacity: 0.88;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.adm-hstate-ratio {
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — 5 Material Preview Grid (.adm-material-grid)
+ * ========================================================================== */
+.adm-material-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-material-stage {
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-md);
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-dim);
+}
+
+.adm-material-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@media (min-width: 640px) {
+  .adm-material-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .adm-material-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.adm-material-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--tp-space-4);
+  border-radius: var(--tp-radius-panel);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--tp-dur-default) var(--tp-ease-standard),
+    box-shadow var(--tp-dur-default) var(--tp-ease-standard),
+    border-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+.adm-material-card[data-selected="true"] {
+  outline: 2.5px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .adm-material-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.adm-material-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-material-card-title {
+  font-size: 0.94rem;
+  font-weight: 760;
+}
+
+.adm-material-card-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.adm-material-meta {
+  font-size: 0.74rem;
+  opacity: 0.88;
+}
+
+.adm-material-tone-strip {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 6px;
+}
+
+.adm-material-tone-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid var(--tp-border-subtle);
+}
+
+/* ==========================================================================
+ * Admin Visual Studio — Semantic Color Role Inspector (.adm-role-grid)
+ * ========================================================================== */
+.adm-role-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-role-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tp-space-3);
+  align-items: stretch;
+  grid-auto-flow: row;
+}
+
+@media (min-width: 640px) {
+  .adm-role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .adm-role-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.adm-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--tp-radius-md);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--tp-border-default);
+}
+
+.adm-role-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-role-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tp-border-subtle);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.adm-role-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-role-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-role-name {
+  font-size: 0.9rem;
+  font-weight: 740;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-role-usage {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-role-rule {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  color: var(--md-sys-color-on-surface);
+  padding: 7px 9px;
+  border-radius: 10px;
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.adm-role-copy-btn {
+  border: 1px solid var(--tp-border-default);
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--tp-radius-pill);
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color var(--tp-dur-fast) var(--tp-ease-standard);
+}
+
+@media (hover: hover) {
+  .adm-role-copy-btn:hover {
+    background-color: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-material-card {
+    transition: none !important;
+  }
+
+  .adm-material-card:hover {
+    transform: none !important;
+  }
+}

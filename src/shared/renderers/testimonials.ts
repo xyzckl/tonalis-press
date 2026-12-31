@@ -3,18 +3,21 @@
  * Renders quote cards with decorative quote mark, accessible star rating with text,
  * expressive polygon avatar or monogram, author identity, and highlight pill.
  */
+import { renderIconSvg } from "../icons";
 import { getShapeCssPolygon, getShapePath } from "../shapes";
 import type { TestimonialsBlock } from "../types";
 import { escapeHtml, sanitizeUrl } from "../validation";
 import { renderEmptyBlockState, resolveMaterialClass, resolveTone } from "./shared";
 
 function renderQuoteMarkSvg(): string {
-  return `<svg class="tp-quote-mark" width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9.6 7.2c-2.6 1.5-4.1 3.7-4.1 6.7 0 2.1 1.4 3.6 3.3 3.6 1.8 0 3.1-1.3 3.1-3 0-1.6-1.1-2.8-2.6-2.9.3-1.4 1.1-2.4 2.4-3.2L9.6 7.2Zm8.8 0c-2.6 1.5-4.1 3.7-4.1 6.7 0 2.1 1.4 3.6 3.3 3.6 1.8 0 3.1-1.3 3.1-3 0-1.6-1.1-2.8-2.6-2.9.3-1.4 1.1-2.4 2.4-3.2l-2.1-1.2Z"/></svg>`;
+  return renderIconSvg("quote", 36, "tp-quote-mark");
 }
 
 function renderStarSvg(filled: boolean): string {
-  const cls = filled ? "tp-star tp-star--filled" : "tp-star tp-star--empty";
-  return `<svg class="${cls}" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6 14.5 8.8l5.7.8-4.1 4 1 5.7L12 16.6 6.9 19.3l1-5.7-4.1-4 5.7-.8L12 3.6Z" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"'} /></svg>`;
+  if (!filled) {
+    return renderIconSvg("star", 16, "tp-star tp-star--empty");
+  }
+  return `<svg class="tp-star tp-star--filled" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon-name="star" data-icon-motion="pop"><path d="m12 3.8 2.5 5.1 5.6.8-4.1 4 1 5.6L12 16.6l-5 2.7 1-5.6-4.1-4 5.6-.8L12 3.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 }
 
 function renderRating(rating: number | undefined): string {

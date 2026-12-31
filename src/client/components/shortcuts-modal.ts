@@ -12,7 +12,7 @@ import {
   SR_LIVE_POLITE_ID,
   announceToScreenReader,
 } from "../engine/a11y";
-import { renderIconSvg } from "../../shared/icons";
+import { renderRuntimeIconSvg as renderIconSvg } from "../../shared/icons/runtime-icons";
 import { getFocusableElements } from "./utils";
 
 export const SHORTCUTS_MODAL_ID = "tp-shortcuts-modal";

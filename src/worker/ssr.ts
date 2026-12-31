@@ -24,7 +24,6 @@ import {
   getNeighborShape,
   getShapeCssPolygon,
   getShapePath,
-  renderExpressiveClipDefsSvg,
 } from "../shared/shapes";
 import { extractBlocksToc, renderDesignPreviewLabHtml, renderPageBlocks } from "../shared/render-blocks";
 import { renderUnifiedStateCard } from "../shared/ui";
@@ -527,7 +526,7 @@ function renderFooter(settings: SiteSettings): string {
   ].join("");
 }
 
-function shortUrlHash(input: string): string {
+export function shortUrlHash(input: string): string {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
     h ^= input.charCodeAt(i);
@@ -638,17 +637,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     true,
     settings.theme.contrastLevel,
   );
-  const serializeExtra = (t: Record<string, string>) =>
-    Object.entries(t)
-      .filter(([k]) => k.includes("-success") || k.includes("-info") || k.includes("-warning"))
-      .map(([k, v]) => `${k}:${v};`)
-      .join("");
-  const extendedCss = [
-    `:root,:root[data-theme="light"]{${serializeExtra(lightTokens)}}`,
-    `:root[data-theme="dark"]{${serializeExtra(darkTokens)}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${serializeExtra(darkTokens)}}}`,
-  ].join("\n");
-  const monetCss = `${generateThemeCssBlock(settings.theme)}\n${extendedCss}`;
+  const monetCss = generateThemeCssBlock(settings.theme, { lightTokens, darkTokens });
   const lightSurface = lightTokens["--md-sys-color-surface"]!;
 
   const jsonLd = buildJsonLd(origin, settings, currentPath, page);
@@ -759,28 +748,30 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     `<stop offset="0%" class="tp-grad-halo-a" />`,
     `<stop offset="100%" class="tp-grad-halo-b" />`,
     `</linearGradient>`,
+    `<path id="tp-pl-inner-shape" class="tp-preloader-cutout-path" vector-effect="non-scaling-stroke" d="${initialLoaderPath}" />`,
+    `<path id="tp-pl-outer-shape" class="tp-preloader-outer-path" d="${outerShellPath}" />`,
     `<mask id="tp-preloader-aperture-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
     `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="white" />`,
     `<g data-preloader-cutout transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-cutout-path" d="${initialLoaderPath}" fill="black" />`,
+    `<use href="#tp-pl-inner-shape" fill="black" />`,
     `</g>`,
     `</mask>`,
     `<mask id="tp-preloader-ring-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
     `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />`,
     `<g data-preloader-shell-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="white" />`,
+    `<use href="#tp-pl-outer-shape" fill="white" />`,
     `</g>`,
     `<g data-preloader-ring-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-cutout-path" d="${initialLoaderPath}" fill="black" />`,
+    `<use href="#tp-pl-inner-shape" fill="black" />`,
     `</g>`,
     `</mask>`,
     `<mask id="tp-preloader-halo-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">`,
     `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" fill="black" />`,
     `<g data-preloader-halo-outer-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="white" />`,
+    `<use href="#tp-pl-outer-shape" fill="white" />`,
     `</g>`,
     `<g data-preloader-halo-hole-mask transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-outer-path" d="${outerShellPath}" fill="black" />`,
+    `<use href="#tp-pl-outer-shape" fill="black" />`,
     `</g>`,
     `</mask>`,
     `</defs>`,
@@ -791,7 +782,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
     `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-shell-outer" data-preloader-shell-outer mask="url(#tp-preloader-halo-mask)" />`,
     `<rect data-preloader-fullrect x="0" y="0" width="1000" height="1000" class="tp-preloader-shell-main" data-preloader-shell-main mask="url(#tp-preloader-ring-mask)" />`,
     `<g data-preloader-rim transform="translate(500 500) scale(0) translate(-50 -50)">`,
-    `<path class="tp-preloader-rim-path" d="${initialLoaderPath}" vector-effect="non-scaling-stroke" />`,
+    `<use href="#tp-pl-inner-shape" class="tp-preloader-rim-path" vector-effect="non-scaling-stroke" />`,
     `</g>`,
     `</svg>`,
     `<div class="tp-preloader-aura" data-preloader-aura aria-hidden="true"></div>`,
@@ -889,7 +880,6 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
 <body data-wallpaper-active="${hasWallpaper ? "true" : "false"}">
   <a class="tp-skip-link" href="#tp-main-content">跳至主要内容</a>
   ${preloaderHtml}
-  ${renderExpressiveClipDefsSvg()}
   ${renderWallpaperLayer(settings)}
   <div class="tp-page-shell">
     ${renderTopbar(settings, currentPath)}

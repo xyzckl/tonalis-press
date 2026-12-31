@@ -76,7 +76,7 @@ export function renderComparisonTableBlock(block: ComparisonTableBlock): string 
         `<th scope="col" class="tp-cmp-col-head ${isHighlight ? "tp-cmp-col--highlight" : ""}">`,
         `<div class="tp-cmp-col-head-inner">`,
         `<span>${escapeHtml(colLabel)}</span>`,
-        isHighlight ? `<span class="tp-chip tp-chip--primary tp-cmp-rec-chip">推荐</span>` : "",
+        isHighlight ? `<span class="tp-chip tp-chip--surface tp-cmp-rec-chip">推荐</span>` : "",
         `</div>`,
         `</th>`,
       ].join("");

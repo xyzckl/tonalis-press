@@ -73,6 +73,7 @@ export class FrameScheduler {
   private maxFps: MaxFpsSetting = 60;
   private pausedByVisibility = false;
   private pausedByReducedMotion = false;
+  private userMotionMode: "full" | "reduced" | "off" = "full";
   private offscreenPausedCount = 0;
   private measuredFps = 0;
   private totalFrames = 0;
@@ -148,15 +149,16 @@ export class FrameScheduler {
         }
 
         const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
-          const reduced = Boolean(ev.matches);
-          this.pausedByReducedMotion = reduced;
-          if (reduced) {
+          const osReduced = Boolean(ev.matches);
+          const effectiveReduced = osReduced || this.userMotionMode === "off";
+          this.pausedByReducedMotion = effectiveReduced;
+          if (effectiveReduced) {
             this.lastPauseReason = "reduced_motion";
           } else if (this.lastPauseReason === "reduced_motion") {
             this.lastPauseReason = this.callbacks.size > 0 ? "none" : "idle";
           }
           for (const listener of Array.from(this.reducedMotionListeners)) {
-            listener(reduced);
+            listener(effectiveReduced);
           }
           if (this.callbacks.size === 0) {
             this.cancelActiveRaf();
@@ -193,16 +195,42 @@ export class FrameScheduler {
     return this.maxFps;
   }
 
-  isReducedMotion(): boolean {
+  setUserReducedMotion(mode: "full" | "reduced" | "off"): void {
+    const prevReduced = this.isReducedMotion();
+    this.userMotionMode = mode;
+    const nextReduced = this.isReducedMotion();
+    this.pausedByReducedMotion = nextReduced;
+    if (nextReduced) {
+      this.lastPauseReason = "reduced_motion";
+    } else if (this.lastPauseReason === "reduced_motion") {
+      this.lastPauseReason = this.callbacks.size > 0 ? "none" : "idle";
+    }
+    if (nextReduced !== prevReduced) {
+      for (const listener of Array.from(this.reducedMotionListeners)) {
+        listener(nextReduced);
+      }
+    }
+    if (this.callbacks.size === 0) {
+      this.cancelActiveRaf();
+    }
+  }
+
+  getUserMotionMode(): "full" | "reduced" | "off" {
+    return this.userMotionMode;
+  }
+
+  isOsReducedMotion(): boolean {
     if (this.reducedMotionQuery) {
-      const reduced = Boolean(this.reducedMotionQuery.matches);
-      this.pausedByReducedMotion = reduced;
-      return reduced;
+      return Boolean(this.reducedMotionQuery.matches);
     }
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return this.pausedByReducedMotion;
+      return false;
     }
-    const reduced = Boolean(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return Boolean(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  isReducedMotion(): boolean {
+    const reduced = this.isOsReducedMotion() || this.userMotionMode === "off";
     this.pausedByReducedMotion = reduced;
     return reduced;
   }

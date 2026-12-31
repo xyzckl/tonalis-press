@@ -27,7 +27,7 @@ function renderTrendBadge(item: MetricItem): string {
     dir === "up"
       ? renderIconSvg("arrow_up", 14, "tp-metric-trend-icon tp-metric-trend-icon--up")
       : dir === "down"
-        ? renderIconSvg("arrow_up", 14, "tp-metric-trend-icon tp-metric-trend-icon--down")
+        ? renderIconSvg("arrow_down", 14, "tp-metric-trend-icon tp-metric-trend-icon--down")
         : renderIconSvg("arrow_forward", 14, "tp-metric-trend-icon tp-metric-trend-icon--flat");
 
   return [

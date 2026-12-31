@@ -216,7 +216,7 @@ function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
   };
 }
 
-function mapPageRow(row: PageRow, tags?: Taxonomy[]): PageRecord {
+function mapPageRow(row: PageRow, tags?: Taxonomy[], includeBlocks = true): PageRecord {
   return {
     id: row.id,
     slug: row.slug,
@@ -224,7 +224,7 @@ function mapPageRow(row: PageRow, tags?: Taxonomy[]): PageRecord {
     title: row.title,
     excerpt: row.excerpt ?? "",
     coverUrl: row.cover_url ?? "",
-    blocks: safeJsonParse<PageBlock[]>(row.blocks_json, []),
+    blocks: includeBlocks ? safeJsonParse<PageBlock[]>(row.blocks_json, []) : [],
     seoTitle: row.seo_title ?? "",
     seoDescription: row.seo_description ?? "",
     ogImage: row.og_image ?? "",
@@ -235,6 +235,36 @@ function mapPageRow(row: PageRow, tags?: Taxonomy[]): PageRecord {
     updatedAt: row.updated_at,
     tags,
   };
+}
+
+async function getAllPageTagsMap(db: D1Database): Promise<Map<string, Taxonomy[]>> {
+  const map = new Map<string, Taxonomy[]>();
+  try {
+    const res = await db
+      .prepare(
+        `SELECT pt.page_id, t.id, t.slug, t.name, t.description
+         FROM page_taxonomies pt
+         INNER JOIN taxonomies t ON t.id = pt.taxonomy_id
+         ORDER BY t.name ASC`,
+      )
+      .all<{ page_id: string; id: string; slug: string; name: string; description: string | null }>();
+    for (const row of res.results ?? []) {
+      let bucket = map.get(row.page_id);
+      if (!bucket) {
+        bucket = [];
+        map.set(row.page_id, bucket);
+      }
+      bucket.push({
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        description: row.description ?? "",
+      });
+    }
+  } catch {
+    // Graceful fallback if taxonomy tables are unavailable
+  }
+  return map;
 }
 
 export async function getSiteSettings(db: D1Database): Promise<SiteSettings> {
@@ -388,9 +418,13 @@ export function isPagePubliclyLive(page: PageRecord, nowMs = Date.now()): boolea
 
 export async function listPages(
   db: D1Database,
-  options: { publishedOnly?: boolean; include404?: boolean } = {},
+  options: { publishedOnly?: boolean; include404?: boolean; includeBlocks?: boolean } = {},
 ): Promise<PageRecord[]> {
-  let sql = "SELECT * FROM pages";
+  const includeBlocks = options.includeBlocks !== false;
+  const cols = includeBlocks
+    ? "*"
+    : "id, slug, page_type, title, excerpt, cover_url, '[]' AS blocks_json, seo_title, seo_description, og_image, noindex, status, sort_order, published_at, updated_at";
+  let sql = `SELECT ${cols} FROM pages`;
   const conditions: string[] = [];
   if (options.publishedOnly) {
     conditions.push("status = 'published'");
@@ -403,13 +437,17 @@ export async function listPages(
   }
   sql += " ORDER BY CASE page_type WHEN 'home' THEN 0 WHEN 'error_404' THEN 9 ELSE 1 END, sort_order ASC, updated_at DESC";
 
-  const [res, metaMap] = await Promise.all([db.prepare(sql).all<PageRow>(), getPageMetaMap(db)]);
+  const [res, metaMap, tagsMap] = await Promise.all([
+    db.prepare(sql).all<PageRow>(),
+    getPageMetaMap(db),
+    getAllPageTagsMap(db),
+  ]);
   const rows = res.results ?? [];
   const pages: PageRecord[] = [];
   const nowMs = Date.now();
   for (const row of rows) {
-    const tags = await getTagsForPage(db, row.id);
-    const mapped = attachPageMeta(mapPageRow(row, tags), metaMap.get(row.id));
+    const tags = tagsMap.get(row.id) ?? [];
+    const mapped = attachPageMeta(mapPageRow(row, tags, includeBlocks), metaMap.get(row.id));
     if (options.publishedOnly && !isPagePubliclyLive(mapped, nowMs)) {
       continue;
     }
@@ -1277,12 +1315,21 @@ export async function searchPublishedContent(db: D1Database, rawQuery: string): 
   const q = rawQuery.trim().toLowerCase();
   if (!q || q.length > 100) return [];
 
-  const [pages, taxonomies] = await Promise.all([
-    listPages(db, { publishedOnly: true, include404: false }),
+  // Single-pass query without N+1 tags or JSON.parse -> JSON.stringify round-trip
+  const [pagesRes, metaMap, taxonomies] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, slug, page_type, title, excerpt, seo_description, blocks_json, published_at, updated_at
+         FROM pages
+         WHERE status = 'published' AND page_type != 'error_404'`,
+      )
+      .all<Pick<PageRow, "id" | "slug" | "page_type" | "title" | "excerpt" | "seo_description" | "blocks_json" | "published_at" | "updated_at">>(),
+    getPageMetaMap(db),
     listTaxonomies(db),
   ]);
 
   const hits: Array<{ score: number; hit: SearchHit }> = [];
+  const nowMs = Date.now();
 
   for (const t of taxonomies) {
     const hay = `${t.name} ${t.slug} ${t.description}`.toLowerCase();
@@ -1300,15 +1347,20 @@ export async function searchPublishedContent(db: D1Database, rawQuery: string): 
     }
   }
 
-  for (const p of pages) {
-    if (p.passwordProtected) continue;
-    const titleLow = p.title.toLowerCase();
-    const excerptLow = (p.excerpt || p.seoDescription || "").toLowerCase();
-    const blocksLow = JSON.stringify(p.blocks).toLowerCase();
+  for (const row of pagesRes.results ?? []) {
+    const meta = metaMap.get(row.id);
+    if (meta?.password_hash) continue;
+    if (meta?.scheduled_at) {
+      const schedMs = Date.parse(meta.scheduled_at);
+      if (!Number.isNaN(schedMs) && schedMs > nowMs) continue;
+    }
+    const titleLow = (row.title || "").toLowerCase();
+    const excerptLow = (row.excerpt || row.seo_description || "").toLowerCase();
+    const blocksLow = (row.blocks_json || "").toLowerCase();
     let score = 0;
     if (titleLow.includes(q)) score += titleLow.startsWith(q) ? 100 : 80;
     if (excerptLow.includes(q)) score += 40;
-    if (p.slug.toLowerCase().includes(q)) score += 30;
+    if ((row.slug || "").toLowerCase().includes(q)) score += 30;
     if (blocksLow.includes(q)) score += 20;
 
     if (score > 0) {
@@ -1316,10 +1368,10 @@ export async function searchPublishedContent(db: D1Database, rawQuery: string): 
         score,
         hit: {
           type: "page",
-          title: p.title,
-          subtitle: p.excerpt || p.seoDescription || (p.pageType === "home" ? "站点首页" : `/${p.slug}`),
-          href: p.pageType === "home" || p.slug === "home" ? "/" : `/${p.slug}`,
-          badge: p.pageType === "post" ? "文章" : p.pageType === "home" ? "首页" : "页面",
+          title: row.title,
+          subtitle: row.excerpt || row.seo_description || (row.page_type === "home" ? "站点首页" : `/${row.slug}`),
+          href: row.page_type === "home" || row.slug === "home" ? "/" : `/${row.slug}`,
+          badge: row.page_type === "post" ? "文章" : row.page_type === "home" ? "首页" : "页面",
         },
       });
     }

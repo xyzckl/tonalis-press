@@ -1,60 +1,10 @@
 /* ==========================================================================
  * Tonalis Press — Extended CMS Blocks Stylesheet 1:
- * Shared Material Surface Modifiers + Metrics Grid + Feature Grid + Steps Flow
+ * Metrics Grid + Feature Grid + Steps Flow
+ * Surface materials (.tp-mat--*) live exclusively in src/styles/materials.css
+ * as the single source of truth (never overriding WCAG Adaptive Contrast Guard).
  * Pure Material Design 3 Monet CSS tokens only. Zero fixed hex color values.
  * ========================================================================== */
-
-/* --- Shared Container Material Surface Modifiers (.tp-mat--*) --- */
-.tp-mat--solid {
-  background-color: var(--tp-card-bg, var(--md-sys-color-surface-container-low)) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-.tp-mat--tonal.tp-tone--surface {
-  --tp-card-bg: var(--md-sys-color-surface-container);
-  --tp-card-bg-rgb: var(--md-sys-color-surface-container-rgb);
-}
-
-.tp-mat--tonal {
-  background-image: linear-gradient(
-    180deg,
-    rgba(var(--md-sys-color-primary-container-rgb), 0.14) 0%,
-    transparent 62%
-  );
-}
-
-.tp-mat--raised.tp-tone--surface {
-  --tp-card-bg: var(--md-sys-color-surface-container-high);
-  --tp-card-bg-rgb: var(--md-sys-color-surface-container-high-rgb);
-}
-
-.tp-mat--raised {
-  box-shadow: var(--tp-shadow-floating);
-  border-color: rgba(var(--md-sys-color-outline-rgb), 0.34);
-}
-
-.tp-mat--glass {
-  background-color: rgba(
-    var(--tp-card-bg-rgb, var(--md-sys-color-surface-container-low-rgb)),
-    min(0.92, var(--tp-surface-opacity))
-  );
-  backdrop-filter: blur(calc(var(--tp-glass-blur) + 4px));
-  -webkit-backdrop-filter: blur(calc(var(--tp-glass-blur) + 4px));
-}
-
-.tp-mat--emphasis {
-  border-color: var(--tp-border-emphasis);
-  box-shadow:
-    var(--tp-highlight-top-strong),
-    0 2px 8px -2px rgba(var(--md-sys-color-primary-rgb), 0.12),
-    0 18px 36px -16px rgba(var(--md-sys-color-scrim-rgb), 0.16);
-  background-image: radial-gradient(
-    72% 85% at 92% 8%,
-    rgba(var(--md-sys-color-primary-container-rgb), 0.24),
-    transparent 74%
-  );
-}
 
 /* Shared Specular Sheen Overlay for Extended Block Cards */
 .tp-metric-card::after,
@@ -156,7 +106,6 @@
   height: 100%;
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
-  will-change: transform;
   transition:
     border-color var(--tp-dur-default) var(--tp-ease-standard),
     box-shadow var(--tp-dur-default) var(--tp-ease-standard),
@@ -247,10 +196,6 @@
   flex-shrink: 0;
 }
 
-.tp-metric-trend-icon--down {
-  transform: rotate(180deg);
-}
-
 .tp-metric-value-row {
   display: flex;
   align-items: baseline;
@@ -337,7 +282,6 @@
   height: 100%;
   transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
     scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
-  will-change: transform;
   transition:
     border-color var(--tp-dur-default) var(--tp-ease-standard),
     box-shadow var(--tp-dur-default) var(--tp-ease-standard),
@@ -483,6 +427,8 @@
   box-shadow: var(--tp-shadow-card);
   min-width: 0;
   height: 100%;
+  transform: translate3d(0, calc(var(--tp-enter-y, 0px) + var(--tp-hover-y, 0px)), 0)
+    scale(calc(var(--tp-hover-scale, 1) * var(--tp-press-scale, 1)));
   transition:
     border-color var(--tp-dur-default) var(--tp-ease-standard),
     box-shadow var(--tp-dur-default) var(--tp-ease-standard);

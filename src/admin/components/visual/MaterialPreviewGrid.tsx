@@ -21,7 +21,7 @@ export interface MaterialPreviewGridProps {
   onSelectMaterial?: (material: ConcreteMaterial) => void;
 }
 
-export function MaterialPreviewGrid({
+export const MaterialPreviewGrid = React.memo(function MaterialPreviewGrid({
   tokens,
   surfaceOpacity = 0.9,
   glassBlurPx = 18,
@@ -251,4 +251,4 @@ export function MaterialPreviewGrid({
       </div>
     </section>
   );
-}
+});

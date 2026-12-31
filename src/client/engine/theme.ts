@@ -19,9 +19,9 @@ import {
   type Md3TokenMap,
 } from "../../shared/monet";
 import { generateExtendedMd3Tokens } from "../../shared/color";
-import { SPRING_PRESETS, SpringAnimator } from "./spring";
+import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "./spring";
 import { triggerHaptic } from "./haptics";
-import { renderIconSvg } from "../../shared/icons";
+import { renderRuntimeIconSvg as renderIconSvg } from "../../shared/icons/runtime-icons";
 
 const STORAGE_KEY = "tp_theme_override";
 const WP_SESSION_ID_KEY = "tp_wp_session_id";
@@ -156,6 +156,7 @@ let currentSeed = "#4f639a";
 let currentVariant: MonetVariant = "expressive";
 let currentContrast = 0;
 let activeTokenSpring: SpringAnimator | null = null;
+const activeIconSprings = new WeakMap<HTMLElement, SpringAnimator>();
 let extractedWallpaperSeed: string | null = null;
 
 export function hasExtractedWallpaperSeed(): boolean {
@@ -199,6 +200,7 @@ function syncThemeMetaAndToggle(theme: "light" | "dark", animateIcon = false): v
     if (iconSpan) {
       iconSpan.innerHTML = renderIconSvg(isDark ? "sun" : "moon", 20);
       if (animateIcon) {
+        activeIconSprings.get(iconSpan)?.stop();
         const iconSpring = new SpringAnimator({
           initial: 0,
           config: SPRING_PRESETS.spatialFast,
@@ -209,8 +211,10 @@ function syncThemeMetaAndToggle(theme: "light" | "dark", animateIcon = false): v
           },
           onRest: () => {
             iconSpan.style.transform = "";
+            activeIconSprings.delete(iconSpan);
           },
         });
+        activeIconSprings.set(iconSpan, iconSpring);
         iconSpring.setTarget(1);
       }
     }
@@ -336,6 +340,27 @@ export function applyMonetTokensSmoothly(
 }
 
 function transitionToThemeMode(next: "light" | "dark", animateIcon: boolean): void {
+  // Prefer View Transitions API for zero-recalc GPU crossfade (eliminating 99 CSS-var writes per frame)
+  const docWithVt = document as Document & {
+    startViewTransition?: (cb: () => void) => { finished?: Promise<void> };
+  };
+  const reduced =
+    globalScheduler.isReducedMotion() || document.documentElement.dataset.motionPref === "off";
+  if (!reduced && typeof docWithVt.startViewTransition === "function") {
+    try {
+      docWithVt.startViewTransition(() => {
+        syncThemeMetaAndToggle(next, animateIcon);
+        applyMonetTokensSmoothly(currentSeed, currentVariant, currentContrast, true);
+        if (lastWallpaperProfile && activeThemeConfig) {
+          applyAdaptiveContrastGuardFromProfile(lastWallpaperProfile, activeThemeConfig);
+        }
+      });
+      return;
+    } catch {
+      // Fall through cleanly to Effects Spring interpolation
+    }
+  }
+
   // Capture LIVE computed tokens BEFORE flipping data-theme so Effects Spring smoothly crossfades!
   const sampleKeys = Object.keys(generateExtendedMd3Tokens(currentSeed, currentVariant, next === "dark", currentContrast));
   const beforeTokens = readCurrentTokens(sampleKeys);

@@ -23,7 +23,7 @@ const CATEGORY_TABS: ReadonlyArray<{ id: RoleCategoryFilter; label: string }> = 
   { id: "border", label: "线条与边界" },
 ] as const;
 
-export function ColorRoleInspector({
+export const ColorRoleInspector = React.memo(function ColorRoleInspector({
   tokens,
   isDark,
   onCopyColor,
@@ -193,4 +193,4 @@ export function ColorRoleInspector({
       </div>
     </section>
   );
-}
+});

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type {
   FontSourceMode,
   MaxFpsSetting,
@@ -84,6 +84,7 @@ export function VisualStudio({
   onToast: (msg: string) => void;
 }) {
   const [theme, setTheme] = useState<ThemeConfig>({ ...settings.theme });
+  const deferredTheme = useDeferredValue(theme);
   const [presetName, setPresetName] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -99,11 +100,11 @@ export function VisualStudio({
   );
 
   const previewModes = useMemo(() => {
-    const safeSeed = /^#[0-9a-fA-F]{6}$/.test(theme.seedColor) ? theme.seedColor : "#4f639a";
-    const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(theme.wallpaperDim) ? theme.wallpaperDim : 0.14));
-    const effectiveSurfaceOp = Math.min(0.97, (Number.isFinite(theme.surfaceOpacity) ? theme.surfaceOpacity : 0.9) + 0.03);
+    const safeSeed = /^#[0-9a-fA-F]{6}$/.test(deferredTheme.seedColor) ? deferredTheme.seedColor : "#4f639a";
+    const baseBrightness = Math.max(0.25, 1 - (Number.isFinite(deferredTheme.wallpaperDim) ? deferredTheme.wallpaperDim : 0.14));
+    const effectiveSurfaceOp = Math.min(0.97, (Number.isFinite(deferredTheme.surfaceOpacity) ? deferredTheme.surfaceOpacity : 0.9) + 0.03);
     return ([false, true] as const).map((isDark) => {
-      const t = generateExtendedMd3Tokens(safeSeed, theme.variant, isDark, theme.contrastLevel);
+      const t = generateExtendedMd3Tokens(safeSeed, deferredTheme.variant, isDark, deferredTheme.contrastLevel);
       const wpBrightness = isDark ? Math.max(0.22, baseBrightness - 0.14) : baseBrightness;
       const audit = evaluateThemeContrastAudit(t, {
         surfaceOpacity: effectiveSurfaceOp,
@@ -155,7 +156,14 @@ export function VisualStudio({
         ],
       };
     });
-  }, [theme.seedColor, theme.variant, theme.contrastLevel, theme.surfaceOpacity, theme.wallpaperDim, activeBackdrop]);
+  }, [
+    deferredTheme.seedColor,
+    deferredTheme.variant,
+    deferredTheme.contrastLevel,
+    deferredTheme.surfaceOpacity,
+    deferredTheme.wallpaperDim,
+    activeBackdrop,
+  ]);
 
   const activeInspectMode = inspectDark ? previewModes[1]! : previewModes[0]!;
 
@@ -415,9 +423,10 @@ export function VisualStudio({
               value={theme.seedColor}
               onChange={(e) => {
                 const v = e.target.value;
-                setTheme((prev) => ({ ...prev, seedColor: v }));
                 if (/^#[0-9a-fA-F]{6}$/.test(v)) {
                   patchTheme({ seedColor: v });
+                } else {
+                  setTheme((prev) => ({ ...prev, seedColor: v }));
                 }
               }}
             />
@@ -749,7 +758,7 @@ export function VisualStudio({
           </div>
           <ContrastAuditMatrix
             tokens={activeInspectMode.tokens}
-            theme={theme}
+            theme={deferredTheme}
             isDark={inspectDark}
             backdropHex={activeBackdrop.hex}
             backdropLabel={activeBackdrop.label}
@@ -763,7 +772,7 @@ export function VisualStudio({
 
         <HorizontalStateMatrix
           tokens={activeInspectMode.tokens}
-          surfaceOpacity={theme.surfaceOpacity}
+          surfaceOpacity={deferredTheme.surfaceOpacity}
           backdropHex={activeBackdrop.hex}
           wallpaperBrightness={activeInspectMode.wpBrightness}
           modeLabel={inspectDark ? "深色模式" : "浅色模式"}
@@ -778,8 +787,8 @@ export function VisualStudio({
         </p>
         <MaterialPreviewGrid
           tokens={activeInspectMode.tokens}
-          surfaceOpacity={theme.surfaceOpacity}
-          glassBlurPx={theme.glassBlurPx ?? 18}
+          surfaceOpacity={deferredTheme.surfaceOpacity}
+          glassBlurPx={deferredTheme.glassBlurPx ?? 18}
           backdropHex={activeBackdrop.hex}
           backdropCss={activeBackdrop.cssBg}
           backdropLabel={activeBackdrop.label}

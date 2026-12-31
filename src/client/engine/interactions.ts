@@ -14,9 +14,10 @@
  * - Animated Copy -> Check Material SVG Morph + Spring Toast (Safari 26 safe cleanup)
  */
 import { SPRING_PRESETS, Spring2D, SpringAnimator, globalScheduler } from "./spring";
+import { globalLayoutCache } from "./lifecycle";
 import { applyMonetTokensSmoothly, getCurrentMonetState } from "./theme";
 import { triggerHaptic } from "./haptics";
-import { renderIconSvg } from "../../shared/icons";
+import { renderRuntimeIconSvg as renderIconSvg } from "../../shared/icons/runtime-icons";
 import type { MonetVariant } from "../../shared/types";
 
 let toastTimer: number | null = null;
@@ -75,22 +76,28 @@ export function showToast(message: string): void {
  */
 export function mountPressMorph(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
-  const targets = root.querySelectorAll<HTMLElement>(".tp-press-morph");
+  const targets = Array.from(root.querySelectorAll<HTMLElement>(".tp-press-morph")).filter(
+    (el) => el.dataset.surfaceEngine !== "true",
+  );
+  if (targets.length === 0) return cleanups;
 
-  targets.forEach((el) => {
-    // Cards owned by the unified interactive surface state machine handle press scale & radius directly
-    if (el.dataset.surfaceEngine === "true") return;
+  // Batch all style/layout reads upfront before mutating or attaching springs (zero layout thrashing)
+  const measured = targets.map((el) => {
     const computedRadius = Number.parseFloat(getComputedStyle(el).borderRadius) || 28;
     const isPill = computedRadius > 100;
     const isSmall = el.classList.contains("tp-btn--sm");
     const baseRadius = isPill
-      ? Math.min(28, Math.max(18, el.offsetHeight / 2 || 22))
+      ? Math.min(28, Math.max(18, globalLayoutCache.getOffsetMetrics(el).offsetHeight / 2 || 22))
       : computedRadius;
     const pressedRadius = isPill
       ? isSmall
         ? 10
         : 12
       : Math.max(14, Math.min(18, baseRadius * 0.58));
+    return { el, isPill, baseRadius, pressedRadius };
+  });
+
+  measured.forEach(({ el, isPill, baseRadius, pressedRadius }) => {
 
     const radiusSpring = new SpringAnimator({
       initial: baseRadius,
@@ -205,31 +212,47 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
       ? window.matchMedia("(hover: hover) and (pointer: fine)").matches
       : false;
 
-  const cards = root.querySelectorAll<HTMLElement>(
-    [
-      ".tp-bento-card",
-      ".tp-bookmark-card",
-      ".tp-gallery-card",
-      ".tp-lab-shape-card",
-      ".tp-timeline-card",
-      ".tp-lab-panel",
-      ".tp-card--hero",
-      ".tp-card--release",
-      ".tp-card--split",
-      ".tp-card--code",
-      ".tp-two-col-card",
-      ".tp-faq-item",
-      ".tp-widget-card",
-      ".tp-widget-stat",
-      ".tp-md-link-card",
-      ".tp-md-callout",
-      ".tp-md-media",
-      ".tp-toc-card",
-    ].join(", "),
+  const cards = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      [
+        ".tp-bento-card",
+        ".tp-bookmark-card",
+        ".tp-gallery-card",
+        ".tp-lab-shape-card",
+        ".tp-timeline-card",
+        ".tp-lab-panel",
+        ".tp-card--hero",
+        ".tp-card--release",
+        ".tp-card--split",
+        ".tp-card--code",
+        ".tp-two-col-card",
+        ".tp-faq-item",
+        ".tp-widget-card",
+        ".tp-widget-stat",
+        ".tp-md-link-card",
+        ".tp-md-callout",
+        ".tp-md-media",
+        ".tp-toc-card",
+        ".tp-metric-card",
+        ".tp-feature-card",
+        ".tp-step-card",
+        ".tp-testimonial-card",
+        ".tp-pricing-card",
+        ".tp-showcase-card",
+        ".tp-download-card",
+        ".tp-cta-banner",
+      ].join(", "),
+    ),
+  ).filter((card) => card.dataset.surfaceEngine !== "true");
+
+  // Batch borderRadius reads before writing dataset.surfaceEngine (eliminates N interleaved read/writes)
+  const initialRadii = cards.map((card) =>
+    card.classList.contains("tp-press-morph")
+      ? Number.parseFloat(getComputedStyle(card).borderRadius) || 28
+      : 28,
   );
 
-  cards.forEach((card) => {
-    if (card.dataset.surfaceEngine === "true") return;
+  cards.forEach((card, cardIndex) => {
     card.dataset.surfaceEngine = "true";
 
     const isCompact =
@@ -237,12 +260,14 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
     const isHero = card.classList.contains("tp-card--hero");
     const isGrand =
       isHero ||
+      card.classList.contains("tp-cta-banner") ||
       card.classList.contains("tp-card--release") ||
       card.classList.contains("tp-card--split") ||
       card.classList.contains("tp-card--code") ||
       card.classList.contains("tp-lab-panel");
     const isSubtle =
       card.classList.contains("tp-timeline-card") ||
+      card.classList.contains("tp-step-card") ||
       card.classList.contains("tp-faq-item") ||
       card.classList.contains("tp-md-callout") ||
       card.classList.contains("tp-md-media") ||
@@ -267,19 +292,18 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
     const arrow = card.querySelector<HTMLElement>(".tp-bento-arrow");
     const isDiagonal = arrow?.dataset.arrowDir === "external";
     const innerLayer = card.querySelector<HTMLElement>(
-      ".tp-icon-tray, .tp-bookmark-icon-box, .tp-md-link-icon",
+      ".tp-icon-tray, .tp-bookmark-icon-box, .tp-md-link-icon, .tp-metric-icon, .tp-download-icon-box",
     );
     const chevron = card.classList.contains("tp-faq-item")
       ? card.querySelector<HTMLElement>(".tp-accordion-chevron")
       : null;
     const groupGrid = card.closest<HTMLElement>(
-      ".tp-bento-grid, .tp-bookmarks-grid, .tp-gallery-grid",
+      ".tp-bento-grid, .tp-bookmarks-grid, .tp-gallery-grid, .tp-metrics-grid, .tp-feature-grid, .tp-testimonials-grid, .tp-pricing-grid, .tp-showcase-grid, .tp-download-grid",
     );
 
-    const baseRadius = isPressMorphCard
-      ? Number.parseFloat(getComputedStyle(card).borderRadius) || 28
-      : 28;
+    const baseRadius = initialRadii[cardIndex] ?? 28;
     const pressedRadius = Math.max(14, Math.min(18, baseRadius * 0.62));
+    let cachedRect: DOMRectReadOnly | null = null;
 
     let hovered = false;
     let focused = false;
@@ -542,9 +566,15 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
       }
     };
 
+    const invalidateCachedRect = () => {
+      cachedRect = null;
+    };
+
     const onPointerEnter = (ev: PointerEvent) => {
       if (!canHover || ev.pointerType === "touch") return;
       hovered = true;
+      cachedRect = card.getBoundingClientRect();
+      window.addEventListener("scroll", invalidateCachedRect, { passive: true, once: true });
       if (!globalScheduler.isReducedMotion()) {
         card.dataset.sheen = "on";
         sheenOpSpring?.setTarget(1);
@@ -554,7 +584,10 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
 
     const onPointerMove = (ev: PointerEvent) => {
       if (!canHover || ev.pointerType === "touch" || globalScheduler.isReducedMotion()) return;
-      const rect = card.getBoundingClientRect();
+      if (!cachedRect) {
+        cachedRect = card.getBoundingClientRect();
+      }
+      const rect = cachedRect;
       if (rect.width <= 0 || rect.height <= 0) return;
       const px = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
       const py = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
@@ -575,6 +608,8 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
     const onPointerLeave = () => {
       hovered = false;
       pressed = false;
+      cachedRect = null;
+      window.removeEventListener("scroll", invalidateCachedRect);
       sheenOpSpring?.setTarget(0);
       if (isHero) sheenPos?.setTarget(50, 50);
       syncState(true);
@@ -650,6 +685,7 @@ export function mountCardHoverLift(root: ParentNode = document): Array<() => voi
     cleanups.push(() => {
       clearLagTimer();
       clearPendingTouch();
+      window.removeEventListener("scroll", invalidateCachedRect);
       ySpring.stop();
       scaleSpring.stop();
       radiusSpring?.stop();
@@ -691,6 +727,9 @@ export function mountSurfaceSheen(root: ParentNode = document): Array<() => void
   const hosts = root.querySelectorAll<HTMLElement>("[data-sheen-host]");
   hosts.forEach((host) => {
     if (host.dataset.surfaceEngine === "true") return;
+    let cachedRect: DOMRectReadOnly | null = null;
+    let hovered = false;
+
     const pos = new Spring2D({
       initialX: 50,
       initialY: 50,
@@ -700,24 +739,54 @@ export function mountSurfaceSheen(root: ParentNode = document): Array<() => void
         host.style.setProperty("--tp-sheen-y", `${y.toFixed(1)}%`);
       },
     });
+    const opSpring = new SpringAnimator({
+      initial: 0,
+      config: { stiffness: 1200, dampingRatio: 1.0, restDelta: 0.005, restSpeed: 0.02 },
+      onUpdate: (op) => {
+        if (op <= 0.005) {
+          host.style.removeProperty("--tp-sheen-opacity");
+        } else {
+          host.style.setProperty("--tp-sheen-opacity", Math.min(1, op).toFixed(3));
+        }
+      },
+      onRest: (op) => {
+        if (!hovered && op <= 0.01) {
+          delete host.dataset.sheen;
+          host.style.removeProperty("--tp-sheen-opacity");
+        }
+      },
+    });
+    const onEnter = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch") return;
+      hovered = true;
+      cachedRect = host.getBoundingClientRect();
+      host.dataset.sheen = "on";
+      opSpring.setTarget(1);
+    };
     const onMove = (ev: PointerEvent) => {
-      const rect = host.getBoundingClientRect();
+      if (ev.pointerType === "touch" || globalScheduler.isReducedMotion()) return;
+      if (!cachedRect) cachedRect = host.getBoundingClientRect();
+      const rect = cachedRect;
       if (rect.width <= 0 || rect.height <= 0) return;
       host.dataset.sheen = "on";
-      host.style.setProperty("--tp-sheen-opacity", "1");
+      opSpring.setTarget(1);
       pos.setTarget(
         Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100)),
         Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100)),
       );
     };
     const onLeave = () => {
-      delete host.dataset.sheen;
-      host.style.removeProperty("--tp-sheen-opacity");
+      hovered = false;
+      cachedRect = null;
+      opSpring.setTarget(0);
     };
+    host.addEventListener("pointerenter", onEnter, { passive: true });
     host.addEventListener("pointermove", onMove, { passive: true });
     host.addEventListener("pointerleave", onLeave, { passive: true });
     cleanups.push(() => {
       pos.stop();
+      opSpring.stop();
+      host.removeEventListener("pointerenter", onEnter);
       host.removeEventListener("pointermove", onMove);
       host.removeEventListener("pointerleave", onLeave);
     });
@@ -791,16 +860,19 @@ export function mountDesktopNavIndicator(): () => void {
     return { link, fn };
   });
 
-  nav.addEventListener("pointerleave", leaveNav, { passive: true });
-  nav.addEventListener("focusout", (ev) => {
+  const onFocusOut = (ev: FocusEvent) => {
     if (!nav.contains(ev.relatedTarget as Node | null)) leaveNav();
-  });
+  };
+
+  nav.addEventListener("pointerleave", leaveNav, { passive: true });
+  nav.addEventListener("focusout", onFocusOut);
 
   return () => {
     xSpring.stop();
     wSpring.stop();
     opSpring.stop();
     nav.removeEventListener("pointerleave", leaveNav);
+    nav.removeEventListener("focusout", onFocusOut);
     for (const { link, fn } of handlers) {
       link.removeEventListener("pointerenter", fn);
       link.removeEventListener("focus", fn);
@@ -1192,8 +1264,9 @@ export function mountMd3Sliders(root: ParentNode = document): Array<() => void> 
 
     render(value, 1);
 
+    let dragRect: DOMRectReadOnly | null = null;
     const calcPct = (clientX: number) => {
-      const rect = track.getBoundingClientRect();
+      const rect = dragRect ?? track.getBoundingClientRect();
       if (rect.width <= 0) return value;
       return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
     };
@@ -1201,6 +1274,7 @@ export function mountMd3Sliders(root: ParentNode = document): Array<() => void> 
     const onDown = (ev: PointerEvent) => {
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
       dragging = true;
+      dragRect = track.getBoundingClientRect();
       track.setPointerCapture?.(ev.pointerId);
       value = calcPct(ev.clientX);
       valSpring.setTarget(value);
@@ -1217,6 +1291,7 @@ export function mountMd3Sliders(root: ParentNode = document): Array<() => void> 
     const onUp = (ev: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
+      dragRect = null;
       try {
         track.releasePointerCapture?.(ev.pointerId);
       } catch {
@@ -1613,15 +1688,22 @@ export function mountTopbarScrollState(): () => void {
   if (!topbar) return () => {};
 
   let scrolled = false;
-  const onScroll = () => {
+  let rafPending = false;
+  const sync = () => {
+    rafPending = false;
     const next = window.scrollY > 12;
     if (next !== scrolled) {
       scrolled = next;
       topbar.dataset.scrolled = String(next);
     }
   };
+  const onScroll = () => {
+    if (rafPending) return;
+    rafPending = true;
+    window.requestAnimationFrame(sync);
+  };
 
-  onScroll();
+  sync();
   window.addEventListener("scroll", onScroll, { passive: true });
   return () => window.removeEventListener("scroll", onScroll);
 }
@@ -1663,8 +1745,9 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   spatialPuck.style.left = "15%";
   effectsPuck.style.left = "15%";
 
+  let dragRect: DOMRectReadOnly | null = null;
   const updateTarget = (clientX: number) => {
-    const rect = track.getBoundingClientRect();
+    const rect = dragRect ?? track.getBoundingClientRect();
     if (rect.width <= 0) return;
     const rawPct = ((clientX - rect.left) / rect.width) * 100;
     targetPct = Math.max(8, Math.min(92, rawPct));
@@ -1675,6 +1758,7 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   const onDown = (ev: PointerEvent) => {
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     dragging = true;
+    dragRect = track.getBoundingClientRect();
     track.setPointerCapture?.(ev.pointerId);
     updateTarget(ev.clientX);
   };
@@ -1685,6 +1769,7 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
   const onUp = (ev: PointerEvent) => {
     if (!dragging) return;
     dragging = false;
+    dragRect = null;
     try {
       track.releasePointerCapture?.(ev.pointerId);
     } catch {
@@ -1708,7 +1793,11 @@ export function mountSpringPhaseLab(root: ParentNode = document): () => void {
 
 /**
  * Unified Tactile Button, Icon-Button, Utility Pill, Filter Chip, Seed Dot & Widget-Link Springs.
- * Ensures EVERY interactive trigger across the entire site feels consistently lively & Q-bouncy!
+ * - Dynamically resolves live SVG icons so innerHTML swaps (theme toggle / copy feedback) never sever springs
+ * - Honors declarative `data-icon-motion` ("nudge" | "rotate" | "pop" | "pulse" | "static")
+ * - Leading-icon safe: never crashes leading icons right into adjacent label text!
+ * - Preserves hover state on pointerup while cursor remains over button & ignores touch hover leaks
+ * - Keyboard focus-visible parity + extended coverage across footer shortcuts, explorer chips & sort buttons
  */
 export function mountIconButtonMotion(root: ParentNode = document): Array<() => void> {
   const cleanups: Array<() => void> = [];
@@ -1716,119 +1805,211 @@ export function mountIconButtonMotion(root: ParentNode = document): Array<() => 
     typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: hover)").matches : true;
 
   const controls = root.querySelectorAll<HTMLElement>(
-    ".tp-btn, .tp-icon-btn, .tp-footer-pill, .tp-feed-filter-chip, .tp-seed-dot, .tp-widget-link",
+    [
+      ".tp-btn",
+      ".tp-icon-btn",
+      ".tp-footer-pill",
+      ".tp-footer-shortcuts-btn",
+      ".tp-feed-filter-chip",
+      ".tp-explorer-chip",
+      ".tp-mobile-nav-link",
+      ".tp-sort-btn",
+      ".tp-seed-dot",
+      ".tp-widget-link",
+    ].join(", "),
   );
+
+  const resolveActiveIcon = (btn: HTMLElement): { el: HTMLElement | SVGElement; isLeading: boolean; motion: string; name: string } | null => {
+    const icons = Array.from(
+      btn.querySelectorAll<HTMLElement | SVGElement>(".tp-bento-arrow, .tp-btn-icon, svg"),
+    );
+    if (icons.length === 0) return null;
+    // Prefer trailing directional icon (.tp-bento-arrow or last .tp-btn-icon), otherwise first live svg
+    const target =
+      icons.find((el) => el.classList.contains("tp-bento-arrow")) ??
+      icons.filter((el) => el.classList.contains("tp-btn-icon")).pop() ??
+      icons[0]!;
+    const svg = target.tagName.toLowerCase() === "svg" ? target : target.querySelector("svg");
+    const motion = (svg?.getAttribute("data-icon-motion") || target.getAttribute("data-icon-motion") || "").toLowerCase();
+    const name = (
+      svg?.getAttribute("data-icon-name") ||
+      svg?.getAttribute("data-icon") ||
+      target.getAttribute("data-icon-name") ||
+      target.getAttribute("data-icon") ||
+      ""
+    ).toLowerCase();
+
+    // Detect if icon precedes a text label node inside the button (leading icon)
+    let isLeading = false;
+    const labelSpan = btn.querySelector("span:not([data-theme-icon]):not(.tp-ripple-wave):not(.tp-bento-arrow)");
+    if (labelSpan && labelSpan !== target && !target.contains(labelSpan)) {
+      const pos = target.compareDocumentPosition(labelSpan);
+      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) {
+        isLeading = true;
+      }
+    }
+    return { el: target, isLeading, motion, name };
+  };
 
   controls.forEach((btn) => {
     const isIconBtn = btn.classList.contains("tp-icon-btn");
     const isSeedDot = btn.classList.contains("tp-seed-dot");
-    const isWidgetLink = btn.classList.contains("tp-widget-link");
+    const isWidgetLink =
+      btn.classList.contains("tp-widget-link") || btn.classList.contains("tp-mobile-nav-link");
     const isBtn = btn.classList.contains("tp-btn");
-    const icon = btn.querySelector<HTMLElement>(".tp-btn-icon, .tp-bento-arrow, svg");
 
-    const hoverScaleTarget = isSeedDot ? 1.12 : isIconBtn ? 1.09 : isWidgetLink ? 1.015 : isBtn ? 1.038 : 1.055;
-    const hoverYTarget = isWidgetLink ? 0 : isIconBtn || isSeedDot ? -2 : -2;
+    const hoverScaleTarget = isSeedDot ? 1.12 : isIconBtn ? 1.09 : isWidgetLink ? 1.015 : isBtn ? 1.035 : 1.045;
+    const hoverYTarget = isWidgetLink ? 0 : -2;
     const hoverXTarget = isWidgetLink ? 4 : 0;
 
-    const hoverScaleSpring = hasHover
-      ? new SpringAnimator({
-          initial: 1,
-          config: SPRING_PRESETS.spatialFast,
-          onUpdate: (s) => {
-            if (Math.abs(s - 1) < 0.0005) {
-              btn.style.removeProperty("--tp-hover-scale");
-            } else {
-              btn.style.setProperty("--tp-hover-scale", s.toFixed(4));
-            }
-          },
-          onRest: (s) => {
-            if (Math.abs(s - 1) < 0.001) btn.style.removeProperty("--tp-hover-scale");
-          },
-        })
-      : null;
+    let hovered = false;
+    let focused = false;
 
-    const hoverOffsetSpring = hasHover
+    const hoverScaleSpring = new SpringAnimator({
+      initial: 1,
+      config: SPRING_PRESETS.spatialFast,
+      onUpdate: (s) => {
+        if (Math.abs(s - 1) < 0.0005) {
+          btn.style.removeProperty("--tp-hover-scale");
+        } else {
+          btn.style.setProperty("--tp-hover-scale", s.toFixed(4));
+        }
+      },
+      onRest: (s) => {
+        if (Math.abs(s - 1) < 0.001) btn.style.removeProperty("--tp-hover-scale");
+      },
+    });
+
+    const hoverOffsetSpring = new SpringAnimator({
+      initial: 0,
+      config: SPRING_PRESETS.spatialDefault,
+      onUpdate: (v) => {
+        if (isWidgetLink) {
+          if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-x");
+          else btn.style.setProperty("--tp-hover-x", `${v.toFixed(2)}px`);
+        } else {
+          if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-y");
+          else btn.style.setProperty("--tp-hover-y", `${v.toFixed(2)}px`);
+        }
+      },
+      onRest: (v) => {
+        if (Math.abs(v) < 0.05) {
+          btn.style.removeProperty(isWidgetLink ? "--tp-hover-x" : "--tp-hover-y");
+        }
+      },
+    });
+
+    const iconSpring = !isSeedDot
       ? new SpringAnimator({
           initial: 0,
-          config: SPRING_PRESETS.spatialDefault,
-          onUpdate: (v) => {
-            if (isWidgetLink) {
-              if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-x");
-              else btn.style.setProperty("--tp-hover-x", `${v.toFixed(2)}px`);
+          config: SPRING_PRESETS.spatialFast,
+          onUpdate: (p) => {
+            const info = resolveActiveIcon(btn);
+            if (!info) return;
+            const { el, isLeading, motion, name } = info;
+            if (motion === "static" || Math.abs(p) < 0.003) {
+              el.style.transform = "";
+              return;
+            }
+            if (motion === "rotate") {
+              const deg = name === "moon" ? p * -16 : p * 22;
+              el.style.transform = `rotate(${deg.toFixed(2)}deg) scale(${(1 + p * 0.08).toFixed(3)})`;
+            } else if (motion === "pop" || motion === "pulse") {
+              el.style.transform = `scale(${(1 + p * 0.14).toFixed(3)})`;
+            } else if (motion === "nudge" || isBtn || isWidgetLink) {
+              if (name === "arrow_back" || name === "chevron_left") {
+                el.style.transform = `translateX(${(-p * 3.2).toFixed(2)}px) scale(${(1 + p * 0.06).toFixed(3)})`;
+              } else if (name === "open_in_new") {
+                el.style.transform = `translate(${(p * 2.4).toFixed(2)}px, ${(-p * 2.4).toFixed(2)}px) scale(${(1 + p * 0.07).toFixed(3)})`;
+              } else if (name === "arrow_up" || name === "chevron_up") {
+                el.style.transform = `translateY(${(-p * 3.0).toFixed(2)}px) scale(${(1 + p * 0.06).toFixed(3)})`;
+              } else if (name === "arrow_down" || name === "chevron_down" || name === "download") {
+                el.style.transform = `translateY(${(p * 2.4).toFixed(2)}px) scale(${(1 + p * 0.06).toFixed(3)})`;
+              } else if (isLeading) {
+                // Never push a leading icon rightward into the adjacent button text
+                el.style.transform = `scale(${(1 + p * 0.11).toFixed(3)})`;
+              } else {
+                el.style.transform = `translateX(${(p * 3.5).toFixed(2)}px) scale(${(1 + p * 0.08).toFixed(3)})`;
+              }
             } else {
-              if (Math.abs(v) < 0.04) btn.style.removeProperty("--tp-hover-y");
-              else btn.style.setProperty("--tp-hover-y", `${v.toFixed(2)}px`);
+              el.style.transform = `scale(${(1 + p * 0.12).toFixed(3)})`;
             }
           },
-          onRest: (v) => {
-            if (Math.abs(v) < 0.05) {
-              btn.style.removeProperty(isWidgetLink ? "--tp-hover-x" : "--tp-hover-y");
+          onRest: (p) => {
+            if (Math.abs(p) < 0.005) {
+              const info = resolveActiveIcon(btn);
+              if (info) info.el.style.transform = "";
             }
           },
         })
       : null;
 
-    const iconSpring =
-      icon && !isSeedDot
-        ? new SpringAnimator({
-            initial: 0,
-            config: SPRING_PRESETS.spatialFast,
-            onUpdate: (p) => {
-              if (Math.abs(p) < 0.003) {
-                icon.style.transform = "";
-              } else if (isBtn || isWidgetLink) {
-                icon.style.transform = `translateX(${(p * 3.5).toFixed(2)}px) scale(${(1 + p * 0.08).toFixed(3)})`;
-              } else {
-                icon.style.transform = `scale(${(1 + p * 0.14).toFixed(3)})`;
-              }
-            },
-            onRest: (p) => {
-              if (Math.abs(p) < 0.005) icon.style.transform = "";
-            },
-          })
-        : null;
-
-    const onEnter = () => {
-      hoverScaleSpring?.setTarget(hoverScaleTarget);
-      hoverOffsetSpring?.setTarget(isWidgetLink ? hoverXTarget : hoverYTarget);
-      iconSpring?.setTarget(1);
-    };
-    const onLeave = () => {
-      hoverScaleSpring?.setTarget(1);
-      hoverOffsetSpring?.setTarget(0);
-      iconSpring?.setTarget(0);
-    };
-    const onDown = () => {
-      if (isSeedDot) {
-        hoverScaleSpring?.setTarget(0.92);
+    const syncIdleOrActive = (impulse = 0) => {
+      const engaged = hovered || focused;
+      if (engaged) {
+        hoverScaleSpring.setTarget(hoverScaleTarget, impulse);
+        hoverOffsetSpring.setTarget(isWidgetLink ? hoverXTarget : hoverYTarget);
+        iconSpring?.setTarget(1, impulse);
       } else {
-        iconSpring?.setTarget(-0.7);
+        hoverScaleSpring.setTarget(1, impulse);
+        hoverOffsetSpring.setTarget(0);
+        iconSpring?.setTarget(0, impulse);
+      }
+    };
+
+    const onEnter = (ev: PointerEvent) => {
+      if (!hasHover || ev.pointerType === "touch") return;
+      hovered = true;
+      syncIdleOrActive();
+    };
+    const onLeave = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch") return;
+      hovered = false;
+      syncIdleOrActive();
+    };
+    const onFocusIn = () => {
+      if (btn.matches(":focus-visible")) {
+        focused = true;
+        syncIdleOrActive();
+      }
+    };
+    const onFocusOut = () => {
+      if (!focused) return;
+      focused = false;
+      syncIdleOrActive();
+    };
+    const onDown = (ev: PointerEvent) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (isSeedDot) {
+        hoverScaleSpring.setTarget(0.92);
+      } else {
+        iconSpring?.setTarget(-0.65);
       }
     };
     const onUp = () => {
-      if (isSeedDot) {
-        hoverScaleSpring?.setTarget(1, 2.4);
-      } else {
-        iconSpring?.setTarget(0, 2.6);
-      }
+      syncIdleOrActive(isSeedDot ? 2.2 : 2.4);
     };
 
     if (hasHover) {
       btn.addEventListener("pointerenter", onEnter, { passive: true });
       btn.addEventListener("pointerleave", onLeave, { passive: true });
     }
+    btn.addEventListener("focusin", onFocusIn);
+    btn.addEventListener("focusout", onFocusOut);
     btn.addEventListener("pointerdown", onDown, { passive: true });
     btn.addEventListener("pointerup", onUp, { passive: true });
     btn.addEventListener("pointercancel", onUp, { passive: true });
 
     cleanups.push(() => {
-      hoverScaleSpring?.stop();
-      hoverOffsetSpring?.stop();
+      hoverScaleSpring.stop();
+      hoverOffsetSpring.stop();
       iconSpring?.stop();
       if (hasHover) {
         btn.removeEventListener("pointerenter", onEnter);
         btn.removeEventListener("pointerleave", onLeave);
       }
+      btn.removeEventListener("focusin", onFocusIn);
+      btn.removeEventListener("focusout", onFocusOut);
       btn.removeEventListener("pointerdown", onDown);
       btn.removeEventListener("pointerup", onUp);
       btn.removeEventListener("pointercancel", onUp);
@@ -2165,6 +2346,8 @@ export function mountAnnouncementMotion(root: ParentNode = document): () => void
 }
 
 export function mountCopyButtons(root: ParentNode = document): () => void {
+  const timers = new WeakMap<HTMLButtonElement, number>();
+
   const onClick = async (ev: Event) => {
     const target = ev.target as HTMLElement | null;
     const btn = target?.closest<HTMLButtonElement>("[data-copy-code]");
@@ -2174,14 +2357,24 @@ export function mountCopyButtons(root: ParentNode = document): () => void {
 
     try {
       await navigator.clipboard.writeText(text);
-      const prevHtml = btn.innerHTML;
+      if (!btn.dataset.origHtml) {
+        btn.dataset.origHtml = btn.innerHTML;
+      }
+      const prevTimer = timers.get(btn);
+      if (prevTimer !== undefined) {
+        window.clearTimeout(prevTimer);
+      }
       btn.innerHTML = `${renderIconSvg("check", 15)}<span>已复制</span>`;
       btn.dataset.copied = "true";
       showToast("已复制到剪贴板");
-      window.setTimeout(() => {
-        btn.innerHTML = prevHtml;
+      const timerId = window.setTimeout(() => {
+        timers.delete(btn);
+        if (btn.dataset.origHtml !== undefined) {
+          btn.innerHTML = btn.dataset.origHtml;
+        }
         delete btn.dataset.copied;
       }, 1600);
+      timers.set(btn, timerId);
     } catch {
       showToast("复制失败，请手动选择复制");
     }
@@ -2258,9 +2451,16 @@ export function mountFloatingBackToTop(): () => void {
     }
   };
 
+  let scrollRafPending = false;
   const update = () => {
+    scrollRafPending = false;
     const threshold = Math.max(360, window.innerHeight * 0.85);
     setFabVisible(window.scrollY > threshold, false);
+  };
+  const onScroll = () => {
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    window.requestAnimationFrame(update);
   };
 
   const onEnter = () => {
@@ -2279,12 +2479,12 @@ export function mountFloatingBackToTop(): () => void {
   };
 
   setFabVisible(window.scrollY > Math.max(360, window.innerHeight * 0.85), true);
-  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("scroll", onScroll, { passive: true });
   fab.addEventListener("pointerenter", onEnter, { passive: true });
   fab.addEventListener("pointerleave", onLeave, { passive: true });
   fab.addEventListener("click", onClick);
   return () => {
-    window.removeEventListener("scroll", update);
+    window.removeEventListener("scroll", onScroll);
     fab.removeEventListener("pointerenter", onEnter);
     fab.removeEventListener("pointerleave", onLeave);
     fab.removeEventListener("click", onClick);
@@ -2596,7 +2796,12 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
     if (buttons.length === 0) continue;
 
     const activeSprings: SpringAnimator[] = [];
-    const clearSprings = () => {
+    const activeTimers: number[] = [];
+    const clearPending = () => {
+      while (activeTimers.length > 0) {
+        const id = activeTimers.pop();
+        if (id !== undefined) window.clearTimeout(id);
+      }
       while (activeSprings.length > 0) activeSprings.pop()?.stop();
     };
 
@@ -2607,7 +2812,7 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
       buttons.forEach((b) => {
         b.dataset.active = String(b === btn);
       });
-      clearSprings();
+      clearPending();
 
       let visibleOrder = 0;
       cards.forEach((card) => {
@@ -2619,7 +2824,7 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
           visibleOrder++;
           card.style.opacity = "0";
           card.style.setProperty("--tp-enter-y", "10px");
-          window.setTimeout(() => {
+          const timerId = window.setTimeout(() => {
             const ySpring = new SpringAnimator({
               initial: 10,
               config: SPRING_PRESETS.spatialFast,
@@ -2640,6 +2845,7 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
             ySpring.setTarget(0);
             opSpring.setTarget(1);
           }, delayMs);
+          activeTimers.push(timerId);
         } else if (!match) {
           card.style.opacity = "";
           card.style.removeProperty("--tp-enter-y");
@@ -2649,7 +2855,7 @@ export function mountPostsFeedFilters(root: ParentNode = document): () => void {
 
     feed.addEventListener("click", onClick);
     cleanups.push(() => {
-      clearSprings();
+      clearPending();
       feed.removeEventListener("click", onClick);
     });
   }

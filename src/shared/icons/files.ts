@@ -10,7 +10,7 @@ export const FILES_ICONS = [
     label: "文件夹",
     category: "files",
     keywords: ["文件夹", "目录", "分类", "文件", "folder", "directory"],
-    svg: '<path d="M3.5 7A2 2 0 0 1 5.5 5H9.6l2 2.2h6.9A2 2 0 0 1 20.5 9.2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M3.5 7A2 2 0 0 1 5.5 5H9.6l2 2.2h6.9A2 2 0 0 1 20.5 9.2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -18,7 +18,7 @@ export const FILES_ICONS = [
     label: "已打开文件夹",
     category: "files",
     keywords: ["打开文件夹", "浏览目录", "展开", "folder", "open"],
-    svg: '<path d="M3.5 7A2 2 0 0 1 5.5 5H9.4l1.8 2h6.3a2 2 0 0 1 2 2v1H7.2a2 2 0 0 0-1.9 1.4L3.5 17V7Z" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/><path d="M5.3 11.4A2 2 0 0 1 7.2 10h12.2a1.4 1.4 0 0 1 1.3 1.8l-1.5 5.4A2 2 0 0 1 17.3 19H5.2a1.5 1.5 0 0 1-1.4-2l1.5-5.6Z" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>',
+    svg: '<path d="M3.5 7A2 2 0 0 1 5.5 5H9.4l1.8 2h6.3a2 2 0 0 1 2 2v1H7.2a2 2 0 0 0-1.9 1.4L3.5 17V7Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M5.3 11.4A2 2 0 0 1 7.2 10h12.2a1.4 1.4 0 0 1 1.3 1.8l-1.5 5.4A2 2 0 0 1 17.3 19H5.2a1.5 1.5 0 0 1-1.4-2l1.5-5.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -26,7 +26,7 @@ export const FILES_ICONS = [
     label: "下载",
     category: "files",
     keywords: ["下载", "导出", "保存本地", "获取", "download", "export", "save"],
-    svg: '<path d="M12 4.5v10.5M8 11.5 12 15.5l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M12 4.5v10.5M8 11.5 12 15.5l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -34,7 +34,7 @@ export const FILES_ICONS = [
     label: "上传",
     category: "files",
     keywords: ["上传", "导入", "提交文件", "upload", "import"],
-    svg: '<path d="M12 15.5V5M8 9l4-4 4 4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M12 15.5V5M8 9l4-4 4 4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -42,7 +42,7 @@ export const FILES_ICONS = [
     label: "文本文档",
     category: "files",
     keywords: ["文档", "文章", "文本", "页面", "file", "document", "text"],
-    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 3.8V9h5M8.5 12.5h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M13.5 3.8V9h5M8.5 12.5h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -50,7 +50,7 @@ export const FILES_ICONS = [
     label: "代码文件",
     category: "files",
     keywords: ["代码文件", "脚本", "配置", "开发", "file", "code", "source"],
-    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 3.8V9h5M10.2 12.5 8.2 14.5l2 2M13.8 12.5l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M13.5 3.8V9h5M10.2 12.5 8.2 14.5l2 2M13.8 12.5l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -58,7 +58,7 @@ export const FILES_ICONS = [
     label: "图片文件",
     category: "files",
     keywords: ["图片文件", "照片", "素材", "封面", "file", "image", "photo"],
-    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 3.8V9h5M6.8 17.5l3.1-3.2 2.2 2.2 1.8-1.8 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.6" cy="11.2" r="1.1" fill="currentColor"/>',
+    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M13.5 3.8V9h5M6.8 17.5l3.1-3.2 2.2 2.2 1.8-1.8 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.6" cy="11.2" r="1.1" fill="currentColor"/>',
     motionHint: "static",
   },
   {
@@ -66,7 +66,7 @@ export const FILES_ICONS = [
     label: "压缩包",
     category: "files",
     keywords: ["压缩包", "备份包", "归档", "打包", "archive", "zip", "bundle"],
-    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 3.8V9h5M10 6.5h.1M10 9.5h.1M10 12.5h.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><rect x="8.6" y="14.2" width="2.8" height="3.2" rx="0.9" fill="none" stroke="currentColor" stroke-width="1.7"/>',
+    svg: '<path d="M7 3.8h6.5L18.5 8.8V18.2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M13.5 3.8V9h5M10 6.5h.1M10 9.5h.1M10 12.5h.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="14.2" width="2.8" height="3.2" rx="0.9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -74,7 +74,7 @@ export const FILES_ICONS = [
     label: "上传到云端",
     category: "files",
     keywords: ["云上传", "备份", "同步", "云端", "cloud", "upload", "sync"],
-    svg: '<path d="M7.5 18.5h-1A4 4 0 0 1 6 10.6a5.5 5.5 0 0 1 10.7-1.4A3.8 3.8 0 0 1 17.5 18.5h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 19.5v-7M9.3 15l2.7-2.7 2.7 2.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M7.5 18.5h-1A4 4 0 0 1 6 10.6a5.5 5.5 0 0 1 10.7-1.4A3.8 3.8 0 0 1 17.5 18.5h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 19.5v-7M9.3 15l2.7-2.7 2.7 2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -82,7 +82,7 @@ export const FILES_ICONS = [
     label: "从云端下载",
     category: "files",
     keywords: ["云下载", "恢复", "获取备份", "云端", "cloud", "download"],
-    svg: '<path d="M7.5 18.5h-1A4 4 0 0 1 6 10.6a5.5 5.5 0 0 1 10.7-1.4A3.8 3.8 0 0 1 17.5 18.5h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12v7M9.3 16.5 12 19.2l2.7-2.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M7.5 18.5h-1A4 4 0 0 1 6 10.6a5.5 5.5 0 0 1 10.7-1.4A3.8 3.8 0 0 1 17.5 18.5h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12v7M9.3 16.5 12 19.2l2.7-2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "nudge",
   },
   {
@@ -90,7 +90,7 @@ export const FILES_ICONS = [
     label: "本地存储",
     category: "files",
     keywords: ["硬盘", "存储", "容量", "本地", "drive", "storage", "disk"],
-    svg: '<path d="M4.5 14h15v3.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V14Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4.5 14 6.7 6.5A2 2 0 0 1 8.6 5h6.8a2 2 0 0 1 1.9 1.5L19.5 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="15.8" cy="16.8" r="1" fill="currentColor"/><circle cx="12.8" cy="16.8" r="1" fill="currentColor"/>',
+    svg: '<path d="M4.5 14h15v3.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V14Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.5 14 6.7 6.5A2 2 0 0 1 8.6 5h6.8a2 2 0 0 1 1.9 1.5L19.5 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><circle cx="15.8" cy="16.8" r="1" fill="currentColor"/><circle cx="12.8" cy="16.8" r="1" fill="currentColor"/>',
     motionHint: "static",
   },
   {
@@ -98,7 +98,7 @@ export const FILES_ICONS = [
     label: "数据存储",
     category: "files",
     keywords: ["数据库", "数据表", "记录", "存储", "database", "data", "records"],
-    svg: '<ellipse cx="12" cy="6.2" rx="7.2" ry="2.7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.8 6.2v11.6c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7V6.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.8 12c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<ellipse cx="12" cy="6.2" rx="7.2" ry="2.7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.8 6.2v11.6c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7V6.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.8 12c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -106,7 +106,7 @@ export const FILES_ICONS = [
     label: "归档箱",
     category: "files",
     keywords: ["归档", "封存", "历史箱", "收纳", "archive", "box"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="4.2" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M5 8.7v9.3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.7M9.8 13h4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="4.2" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M5 8.7v9.3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.7M9.8 13h4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -114,7 +114,7 @@ export const FILES_ICONS = [
     label: "安装包",
     category: "files",
     keywords: ["安装包", "版本包", "发布包", "包裹", "package", "release", "box"],
-    svg: '<path d="M12 3.4 19.5 7.7v8.6L12 20.6l-7.5-4.3V7.7L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 20.6V12M19.5 7.7 12 12 4.5 7.7M15.8 5.5 8.3 9.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M12 3.4 19.5 7.7v8.6L12 20.6l-7.5-4.3V7.7L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M12 20.6V12M19.5 7.7 12 12 4.5 7.7M15.8 5.5 8.3 9.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -130,7 +130,7 @@ export const FILES_ICONS = [
     label: "链接",
     category: "files",
     keywords: ["链接", "网址", "地址", "关联", "link", "url", "href"],
-    svg: '<path d="M10.2 13.8a4.2 4.2 0 0 0 6 .1l2.2-2.2a4.2 4.2 0 0 0-6-6l-1.3 1.3M13.8 10.2a4.2 4.2 0 0 0-6-.1l-2.2 2.2a4.2 4.2 0 0 0 6 6l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M10.2 13.8a4.2 4.2 0 0 0 6 .1l2.2-2.2a4.2 4.2 0 0 0-6-6l-1.3 1.3M13.8 10.2a4.2 4.2 0 0 0-6-.1l-2.2 2.2a4.2 4.2 0 0 0 6 6l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {

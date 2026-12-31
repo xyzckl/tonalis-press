@@ -1,9 +1,11 @@
 /* ==========================================================================
- * Tonalis Press — Unified Feedback, Empty & Error State Cards (MD3 + Monet)
+ * Tonalis Press — Unified Page Feedback State Cards & Museum Utility Controls
+ * Scoped via [data-state-card] so museum 3-column .tp-state-card in
+ * overlays-dialogs.css is never overridden or distorted.
  * STRICT RULE: ZERO hardcoded #hex colors. ZERO dense/masonry layout rules.
  * ========================================================================== */
 
-.tp-state-card {
+.tp-state-card[data-state-card] {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -18,130 +20,10 @@
   min-width: 0;
 }
 
-.tp-state-card--compact {
+.tp-state-card[data-state-card].tp-state-card--compact {
   padding: var(--tp-space-5);
   border-radius: var(--tp-radius-md);
   gap: var(--tp-space-3);
-}
-
-.tp-state-card-layout {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--tp-space-5);
-  min-width: 0;
-}
-
-@container (min-width: 540px) {
-  .tp-state-card-layout {
-    flex-direction: row;
-    align-items: center;
-  }
-}
-
-.tp-state-card-icon-wrap {
-  position: relative;
-  width: 78px;
-  height: 78px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-}
-
-.tp-state-card--compact .tp-state-card-icon-wrap {
-  width: 56px;
-  height: 56px;
-}
-
-.tp-state-card-poly {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: var(--md-sys-color-primary-container);
-}
-
-.tp-tone--error .tp-state-card-poly {
-  fill: var(--md-sys-color-error);
-}
-
-.tp-tone--tertiary .tp-state-card-poly {
-  fill: var(--md-sys-color-primary-container);
-}
-
-.tp-tone--primary .tp-state-card-poly {
-  fill: var(--md-sys-color-tertiary-container);
-}
-
-.tp-state-card-icon-fg {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  color: var(--md-sys-color-on-primary-container);
-}
-
-.tp-tone--error .tp-state-card-icon-fg {
-  color: var(--md-sys-color-on-error);
-}
-
-.tp-tone--primary .tp-state-card-icon-fg {
-  color: var(--md-sys-color-on-tertiary-container);
-}
-
-.tp-state-card-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--tp-space-2);
-}
-
-.tp-state-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--tp-space-2);
-}
-
-.tp-state-card-title {
-  margin: 0;
-  font-size: var(--tp-type-headline);
-  font-weight: 780;
-  line-height: 1.24;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
-.tp-state-card--compact .tp-state-card-title {
-  font-size: var(--tp-type-title);
-}
-
-.tp-state-card-desc {
-  margin: 0;
-  max-width: var(--tp-measure-desc);
-  line-height: var(--tp-lh-desc);
-  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
-  opacity: 0.96;
-}
-
-.tp-state-card-hint {
-  margin: 2px 0 0;
-  max-width: var(--tp-measure-desc);
-  font-size: 0.86rem;
-  line-height: 1.55;
-  color: var(--tp-card-muted, var(--md-sys-color-on-surface-variant));
-  opacity: 0.88;
-}
-
-.tp-state-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--tp-space-2);
-  margin-top: var(--tp-space-2);
 }
 
 /* Museum Motion Preference & Shortcut Controls Footer Strip */
@@ -189,7 +71,6 @@
   outline-offset: 2px;
 }
 
-
 /* ---------------- Component Museum Interactive Live Control Bar ---------------- */
 .tp-museum-livebar {
   display: flex;
@@ -235,6 +116,9 @@
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   align-items: center;
+  transition:
+    opacity var(--tp-dur-default) var(--tp-ease-standard),
+    transform var(--tp-dur-default) var(--tp-ease-standard);
 }
 
 .tp-museum-livebar-body[hidden] {
@@ -271,6 +155,9 @@
   color: var(--md-sys-color-on-surface);
   font-size: 0.78rem;
   cursor: pointer;
+  transition:
+    background-color var(--tp-dur-fast) var(--tp-ease-standard),
+    border-color var(--tp-dur-fast) var(--tp-ease-standard);
 }
 
 .tp-museum-swatch::before {

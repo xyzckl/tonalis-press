@@ -53,6 +53,11 @@ import {
 import { renderDynamicOgSvg } from "../src/worker/og";
 import { renderSiteFaviconSvg, renderSsrDocument } from "../src/worker/ssr";
 import {
+  ICON_LIST,
+  getIconInnerMarkup,
+  isStandardIconName,
+} from "../src/shared/icons";
+import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_THEME_CONFIG,
   type AccessRule,
@@ -998,5 +1003,75 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(labHtml).toContain('data-wb-state-btn="pressed"');
     expect(labHtml).toContain('data-wb-state-btn="disabled"');
     expect(labHtml).toContain('data-wb-panel="tones"');
+  });
+
+  it("deduplicates SSR preloader SVG paths, drops unused clipPath defs, supports materials on core blocks, and enforces uniform 1.9 icon strokes", () => {
+    const ssrHtml = renderSsrDocument({
+      settings: DEFAULT_SITE_SETTINGS,
+      requestUrl: "https://demo.example/",
+      currentPath: "/",
+      cspNonce: "nonce-opt",
+    });
+    expect(ssrHtml).not.toContain('id="tp-clip-');
+    expect(ssrHtml).toContain('id="tp-pl-inner-shape"');
+    expect(ssrHtml).toContain('href="#tp-pl-inner-shape"');
+
+    // All core blocks honor configured material classes via resolveMaterialClass
+    const coreMatHtml = renderPageBlocks([
+      {
+        id: "hero-mat",
+        type: "hero",
+        visible: true,
+        material: "glass",
+        avatarShape: "pill",
+        tone: "primary",
+        eyebrow: "Test",
+        title: "Glass Hero",
+        subtitle: "Subtitle",
+        actions: [{ label: "Go", href: "/" }],
+      },
+      {
+        id: "md-mat",
+        type: "markdown",
+        visible: true,
+        material: "raised",
+        showToc: false,
+        content: "Hello raised world",
+      },
+      {
+        id: "split-mat",
+        type: "split_feature",
+        visible: true,
+        material: "tonal",
+        eyebrow: "Split",
+        title: "Tonal Split",
+        description: "Body",
+        bullets: [],
+        mediaUrl: "",
+        mediaAlt: "",
+        mediaShape: "pill",
+        mediaPosition: "left",
+        tone: "surface",
+      },
+    ]);
+    expect(coreMatHtml).toContain("tp-mat--glass");
+    expect(coreMatHtml).toContain("tp-mat--raised");
+    expect(coreMatHtml).toContain("tp-mat--tonal");
+
+    // Uniform 1.9 optical stroke across all standard registry icons + safe unknown fallback
+    expect(ICON_LIST.length).toBeGreaterThanOrEqual(160);
+    for (const def of ICON_LIST) {
+      const markup = def.svg;
+      if (markup.includes("stroke-width=")) {
+        const widths = [...markup.matchAll(/stroke-width="([^"]+)"/g)].map((m) => m[1]);
+        expect(widths.every((w) => w === "1.9"), `icon ${def.name} stroke-width must be 1.9`).toBe(true);
+      }
+      if (markup.includes("stroke=")) {
+        expect(markup, `icon ${def.name} stroked elements must specify fill="none"`).toContain('fill="none"');
+      }
+    }
+    expect(isStandardIconName("sparkles")).toBe(true);
+    expect(isStandardIconName("menu_morph")).toBe(false);
+    expect(getIconInnerMarkup("definitely_missing_icon_xyz" as never)).toBe(getIconInnerMarkup("info"));
   });
 });

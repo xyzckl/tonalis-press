@@ -30,6 +30,7 @@ import { highlightCodeSafe, renderMarkdownContainerized, renderNumberedCodeLines
 import { isIconName, renderIconSvg, type IconName } from "./icons";
 import { escapeHtml, extractDomain, sanitizeUrl } from "./validation";
 import { isExtendedBlock, renderExtendedBlock } from "./renderers";
+import { resolveMaterialClass } from "./renderers/shared";
 import { renderCompleteDesignMuseumHtml } from "./museum";
 import type { Md3TokenMap } from "./monet";
 
@@ -132,8 +133,10 @@ function renderHeroBlock(block: HeroBlock): string {
   // Subtle decorative corner expressive watermark strictly in Monet currentColor at low opacity
   const watermarkSvg = `<svg class="tp-hero-watermark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="${getShapePath(neighbor)}" /></svg>`;
 
+  const matClass = resolveMaterialClass(block.material);
+
   return [
-    `<div class="tp-card tp-card--hero tp-tone--${block.tone} tp-glass-surface" data-stagger-item>`,
+    `<div class="tp-card tp-card--hero tp-tone--${block.tone} ${matClass} tp-glass-surface" data-stagger-item>`,
     watermarkSvg,
     `<div class="tp-hero-layout">`,
     `<div class="tp-hero-avatar-wrap" data-hero-polygon-host data-poly-shape="${block.avatarShape}" data-morph-target="${neighbor}" title="点击切换钝角形态">`,
@@ -162,6 +165,7 @@ function renderBentoGridBlock(block: BentoGridBlock): string {
 
   const cols = block.columnsDesktop === 1 || block.columnsDesktop === 2 ? block.columnsDesktop : 3;
   const tailClass = block.tailBehavior === "expand-last" ? "tp-bento--expand-last" : "tp-bento--align-left";
+  const matClass = resolveMaterialClass(block.material);
 
   const cards = visibleItems
     .map((item, idx) => {
@@ -181,7 +185,7 @@ function renderBentoGridBlock(block: BentoGridBlock): string {
         : renderBentoIconGlyph(item.iconName, item.iconText);
 
       return [
-        `<${tag} class="tp-bento-card tp-tone--${item.tone} ${spanClass} tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" data-bento-card data-vt-card="${vtName}" style="view-transition-name:${vtName}"${hrefAttr}${relAttr}>`,
+        `<${tag} class="tp-bento-card tp-tone--${item.tone} ${matClass} ${spanClass} tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" data-bento-card data-vt-card="${vtName}" style="view-transition-name:${vtName}"${hrefAttr}${relAttr}>`,
         `<div class="tp-bento-card-inner">`,
         `<div class="tp-bento-top">`,
         `<div class="tp-icon-tray" data-icon-tray data-poly-shape="${item.iconShape}" data-morph-target="${neighbor}">`,
@@ -246,9 +250,11 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx?: RenderBlocksContext): s
     ? `<aside class="tp-toc-aside" aria-label="文章目录"><div class="tp-toc-card"><p class="tp-toc-title">${renderIconSvg("book", 14)}<span>目录导航</span></p><ul class="tp-toc-list">${tocLinks}</ul></div></aside>`
     : "";
 
+  const matClass = resolveMaterialClass(block.material);
+
   return [
     `<div class="tp-article-shell ${showDesktopToc ? "tp-article-shell--with-toc" : ""}">`,
-    `<article class="tp-card tp-card--markdown tp-tone--surface tp-glass-surface" data-stagger-item>`,
+    `<article class="tp-card tp-card--markdown tp-tone--surface ${matClass} tp-glass-surface" data-stagger-item>`,
     metaBar,
     mobileToc,
     `<div class="tp-prose">${html}</div>`,
@@ -262,6 +268,7 @@ function renderBookmarksBlock(block: BookmarksBlock): string {
   const visibleItems = block.items.filter((i) => i.visible !== false);
   if (visibleItems.length === 0) return "";
   const cols = block.columnsDesktop === 1 || block.columnsDesktop === 2 ? block.columnsDesktop : 3;
+  const matClass = resolveMaterialClass(block.material);
 
   const cards = visibleItems
     .map((item, idx) => {
@@ -275,7 +282,7 @@ function renderBookmarksBlock(block: BookmarksBlock): string {
           : `<span class="tp-bookmark-monogram">${escapeHtml((item.iconText || item.title.slice(0, 2)).toUpperCase())}</span>`;
 
       return [
-        `<a class="tp-bookmark-card tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" href="${escapeHtml(safeUrl || "#")}" target="_blank" rel="noopener noreferrer">`,
+        `<a class="tp-bookmark-card tp-tone--surface ${matClass} tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-haptic="tap" href="${escapeHtml(safeUrl || "#")}" target="_blank" rel="noopener noreferrer">`,
         `<div class="tp-bookmark-head">`,
         `<span class="tp-bookmark-icon-box" aria-hidden="true">${iconEl}</span>`,
         `<div class="tp-bookmark-meta">`,
@@ -300,6 +307,7 @@ function renderGalleryBlock(block: GalleryBlock): string {
   const visibleItems = block.items.filter((i) => i.visible !== false);
   if (visibleItems.length === 0) return "";
   const cols = block.columnsDesktop === 1 || block.columnsDesktop === 2 ? block.columnsDesktop : 3;
+  const matClass = resolveMaterialClass(block.material);
 
   const cards = visibleItems
     .map((item, idx) => {
@@ -309,7 +317,7 @@ function renderGalleryBlock(block: GalleryBlock): string {
       const clipStyle = isPolygon ? `clip-path:${getShapeCssPolygon(item.shape as ExpressiveShape)};` : "";
 
       return [
-        `<figure class="tp-gallery-card" data-stagger-item data-stagger-index="${idx}">`,
+        `<figure class="tp-gallery-card tp-tone--surface ${matClass}" data-stagger-item data-stagger-index="${idx}">`,
         `<button type="button" class="tp-gallery-trigger tp-media-mat tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeSrc)}" data-lightbox-alt="${escapeHtml(item.alt)}" data-haptic="tap" aria-label="放大查看：${escapeHtml(item.alt)}">`,
         `<span class="tp-media-stage ${isPolygon ? "tp-media-stage--poly" : ""}">`,
         `<img class="tp-gallery-img ${isPolygon ? "tp-gallery-img--poly" : ""}" src="${escapeHtml(safeSrc)}" alt="${escapeHtml(item.alt)}" loading="lazy" decoding="async" style="${clipStyle}" />`,
@@ -335,8 +343,10 @@ function renderReleaseCardBlock(block: ReleaseCardBlock): string {
     )
     .join("");
 
+  const matClass = resolveMaterialClass(block.material);
+
   return [
-    `<div class="tp-card tp-card--release tp-tone--${block.tone} tp-glass-surface" data-stagger-item>`,
+    `<div class="tp-card tp-card--release tp-tone--${block.tone} ${matClass} tp-glass-surface" data-stagger-item>`,
     `<div class="tp-release-top">`,
     `<div class="tp-release-badge-wrap" data-icon-tray data-poly-shape="${block.versionShape}" data-morph-target="${neighbor}">`,
     renderPolygonBadgeSvg(block.versionShape, {
@@ -373,8 +383,9 @@ function renderReleaseCardBlock(block: ReleaseCardBlock): string {
 
 function renderCodeCardBlock(block: CodeCardBlock): string {
   const highlighted = renderNumberedCodeLines(highlightCodeSafe(block.code, block.language));
+  const matClass = resolveMaterialClass(block.material);
   return [
-    `<div class="tp-card tp-card--code tp-tone--surface" data-stagger-item>`,
+    `<div class="tp-card tp-card--code tp-tone--surface ${matClass}" data-stagger-item>`,
     `<div class="tp-code-container tp-code-container--standalone">`,
     `<div class="tp-code-header">`,
     `<div class="tp-code-header-left">`,
@@ -397,13 +408,15 @@ function renderChangelogBlock(block: ChangelogBlock): string {
     .sort((a, b) => b.date.localeCompare(a.date));
   if (visibleItems.length === 0) return "";
 
+  const matClass = resolveMaterialClass(block.material);
+
   const entries = visibleItems
     .map((item, idx) => {
       const chipClass = item.level === "tertiary" ? "tp-chip--surface" : `tp-chip--${item.level}`;
       return [
         `<li class="tp-timeline-item" data-timeline-entry data-timeline-index="${idx}">`,
         `<div class="tp-timeline-rail" aria-hidden="true"><span class="tp-timeline-line" data-timeline-line></span><span class="tp-timeline-dot tp-dot--${item.level}" data-timeline-dot></span></div>`,
-        `<div class="tp-timeline-card tp-tone--${item.level} tp-press-morph tp-ripple-host" data-timeline-card tabindex="0" data-haptic="tap">`,
+        `<div class="tp-timeline-card tp-tone--${item.level} ${matClass} tp-press-morph tp-ripple-host" data-timeline-card tabindex="0" data-haptic="tap">`,
         `<span class="tp-timeline-active-bar" aria-hidden="true"></span>`,
         `<div class="tp-timeline-meta">`,
         `<time class="tp-timeline-date tp-mono" datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time>`,
@@ -424,11 +437,13 @@ function renderFaqBlock(block: FaqBlock): string {
   const visibleItems = block.items.filter((i) => i.visible !== false);
   if (visibleItems.length === 0) return "";
 
+  const matClass = resolveMaterialClass(block.material);
+
   const rows = visibleItems
     .map((item, idx) => {
       const open = Boolean(item.defaultOpen);
       return [
-        `<div class="tp-faq-item" data-accordion-item data-open="${open ? "true" : "false"}" data-stagger-item data-stagger-index="${idx}">`,
+        `<div class="tp-faq-item tp-tone--surface ${matClass}" data-accordion-item data-open="${open ? "true" : "false"}" data-stagger-item data-stagger-index="${idx}">`,
         `<button type="button" class="tp-faq-trigger tp-ripple-host" data-accordion-trigger data-haptic="tap" aria-expanded="${open ? "true" : "false"}">`,
         `<span class="tp-faq-question">${escapeHtml(item.question)}</span>`,
         `<span class="tp-accordion-chevron" aria-hidden="true">${renderIconSvg("chevron_down", 18)}</span>`,
@@ -463,8 +478,10 @@ function renderSplitFeatureBlock(block: SplitFeatureBlock): string {
     )
     .join("");
 
+  const matClass = resolveMaterialClass(block.material);
+
   return [
-    `<div class="tp-card tp-card--split tp-tone--${block.tone} tp-glass-surface ${reverseClass}" data-stagger-item>`,
+    `<div class="tp-card tp-card--split tp-tone--${block.tone} ${matClass} tp-glass-surface ${reverseClass}" data-stagger-item>`,
     `<div class="tp-split-media-col">`,
     safeUrl
       ? `<button type="button" class="tp-split-media-btn tp-media-mat tp-press-morph tp-ripple-host" data-lightbox-src="${escapeHtml(safeUrl)}" data-lightbox-alt="${escapeHtml(block.mediaAlt)}" data-haptic="tap" aria-label="放大查看：${escapeHtml(block.mediaAlt)}"><span class="tp-media-stage ${isPoly ? "tp-media-stage--poly" : ""}"><img class="tp-split-img ${isPoly ? "tp-gallery-img--poly" : ""}" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(block.mediaAlt)}" loading="lazy" decoding="async" style="${clipStyle}" /></span><span class="tp-media-zoom-badge" aria-hidden="true">${renderIconSvg("zoom_in", 16)}</span></button>`
@@ -501,9 +518,10 @@ function renderPostsFeedBlock(block: PostsFeedBlock, ctx?: RenderBlocksContext):
   const limit = Math.max(1, Math.min(36, Number(block.limit) || 6));
   const items = sorted.slice(0, limit);
   const cols = block.columnsDesktop === 1 || block.columnsDesktop === 2 ? block.columnsDesktop : 3;
+  const matClass = resolveMaterialClass(block.material);
 
   if (items.length === 0) {
-    return `<div class="tp-card tp-tone--surface tp-glass-surface"><p class="tp-card-desc">暂无已发布的匹配内容。</p></div>`;
+    return `<div class="tp-card tp-tone--surface ${matClass} tp-glass-surface"><p class="tp-card-desc">暂无已发布的匹配内容。</p></div>`;
   }
 
   const tagMap = new Map<string, string>();
@@ -546,7 +564,7 @@ function renderPostsFeedBlock(block: PostsFeedBlock, ctx?: RenderBlocksContext):
         .join("");
 
       return [
-        `<a class="tp-feed-card tp-bento-card tp-tone--surface tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-feed-card data-feed-tags="${escapeHtml(tagSlugs)}" data-haptic="tap" href="${escapeHtml(href)}">`,
+        `<a class="tp-feed-card tp-bento-card tp-tone--surface ${matClass} tp-press-morph tp-ripple-host" data-stagger-item data-stagger-index="${idx}" data-feed-card data-feed-tags="${escapeHtml(tagSlugs)}" data-haptic="tap" href="${escapeHtml(href)}">`,
         coverSafe
           ? `<div class="tp-feed-cover tp-media-stage"><img class="tp-feed-cover-img" src="${escapeHtml(coverSafe)}" alt="${escapeHtml(p.title)}" loading="lazy" decoding="async" /></div>`
           : "",
@@ -569,10 +587,10 @@ function renderPostsFeedBlock(block: PostsFeedBlock, ctx?: RenderBlocksContext):
   return `<div class="tp-posts-feed" data-posts-feed>${filterBar}<div class="tp-bento-grid tp-cols-${cols}">${cards}</div></div>`;
 }
 
-function renderTwoColumnSlot(slot: TwoColumnSlot, idx: number): string {
+function renderTwoColumnSlot(slot: TwoColumnSlot, idx: number, matClass: string): string {
   const md = renderMarkdownContainerized(slot.body || "");
   return [
-    `<div class="tp-card tp-two-col-card tp-tone--${slot.tone || "surface"} tp-glass-surface" data-stagger-item data-stagger-index="${idx}">`,
+    `<div class="tp-card tp-two-col-card tp-tone--${slot.tone || "surface"} ${matClass} tp-glass-surface" data-stagger-item data-stagger-index="${idx}">`,
     slot.eyebrow ? `<span class="tp-eyebrow"><span class="tp-eyebrow-dot" aria-hidden="true"></span>${escapeHtml(slot.eyebrow)}</span>` : "",
     slot.title ? `<h3 class="tp-headline-title">${escapeHtml(slot.title)}</h3>` : "",
     slot.body ? `<div class="tp-prose tp-prose--compact">${md.html}</div>` : "",
@@ -583,7 +601,8 @@ function renderTwoColumnSlot(slot: TwoColumnSlot, idx: number): string {
 
 function renderTwoColumnBlock(block: TwoColumnBlock): string {
   const ratioKey = block.ratio === "2:1" ? "2-1" : block.ratio === "1:2" ? "1-2" : "1-1";
-  return `<div class="tp-two-col-grid tp-two-col--${ratioKey}">${renderTwoColumnSlot(block.left, 0)}${renderTwoColumnSlot(block.right, 1)}</div>`;
+  const matClass = resolveMaterialClass(block.material);
+  return `<div class="tp-two-col-grid tp-two-col--${ratioKey}">${renderTwoColumnSlot(block.left, 0, matClass)}${renderTwoColumnSlot(block.right, 1, matClass)}</div>`;
 }
 
 export function renderBlock(block: PageBlock, ctx?: RenderBlocksContext): string {

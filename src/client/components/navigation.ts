@@ -6,7 +6,7 @@
  * - Filter Chip Groups: Single-select & multi-select modes with live DOM item filtering & count
  */
 import { SPRING_PRESETS, SpringAnimator, globalScheduler } from "../engine/spring";
-import { LayoutReadCache } from "../engine/lifecycle";
+import { globalLayoutCache } from "../engine/lifecycle";
 import { triggerHaptic } from "../engine/haptics";
 import { nextUiId } from "./utils";
 
@@ -27,7 +27,7 @@ export function mountTabs(root: ParentNode = document): () => void {
     const indicator = tabRoot.querySelector<HTMLElement>("[data-tabs-indicator]");
     const isVertical = tablist?.getAttribute("aria-orientation") === "vertical";
 
-    const layoutCache = new LayoutReadCache();
+    const layoutCache = globalLayoutCache;
     const unobserveFns: Array<() => void> = [];
     if (tablist) unobserveFns.push(layoutCache.observe(tablist));
     for (const tab of tabs) {
@@ -206,7 +206,6 @@ export function mountTabs(root: ParentNode = document): () => void {
       wSpring?.stop();
       ro?.disconnect();
       for (const fn of unobserveFns) fn();
-      layoutCache.destroy();
       host.removeEventListener("click", onClick);
       host.removeEventListener("keydown", onKeyDown);
     });

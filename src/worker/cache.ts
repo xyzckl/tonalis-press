@@ -4,7 +4,7 @@
  * and performs targeted synchronous/background invalidation when content or settings change.
  */
 
-export const PUBLIC_ASSET_VERSION = "20261231-m3e6";
+export const PUBLIC_ASSET_VERSION = "20261231-m3e7";
 
 function getDefaultCache(): Cache | null {
   try {
@@ -68,6 +68,7 @@ export async function purgePageRelatedCaches(
   origin: string,
   slugs: string[] = [],
   tagSlugs: string[] = [],
+  extraPaths: string[] = [],
 ): Promise<void> {
   const targets = [
     "/",
@@ -76,8 +77,10 @@ export async function purgePageRelatedCaches(
     "/sitemap-1.xml",
     "/robots.txt",
     "/rss.xml",
+    "/favicon.svg",
     "/design-preview",
     "/api/wallpaper",
+    ...extraPaths,
   ];
 
   for (const slug of slugs) {

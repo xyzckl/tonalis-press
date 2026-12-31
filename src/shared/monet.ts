@@ -68,13 +68,23 @@ function rgbTriplet(argb: number): string {
   return `${redFromArgb(argb)}, ${greenFromArgb(argb)}, ${blueFromArgb(argb)}`;
 }
 
+const MD3_TOKEN_CACHE = new Map<string, Md3TokenMap>();
+const MAX_TOKEN_CACHE_ENTRIES = 64;
+
 export function generateMd3Tokens(
   seedHex: string,
   variant: MonetVariant,
   isDark: boolean,
   contrastLevel = 0,
 ): Md3TokenMap {
-  const scheme = createDynamicScheme(seedHex, variant, isDark, contrastLevel);
+  const clampedContrast = Math.max(-1, Math.min(1, Number.isFinite(contrastLevel) ? contrastLevel : 0));
+  const cacheKey = `${seedHex.toLowerCase()}|${variant}|${isDark ? 1 : 0}|${clampedContrast.toFixed(2)}`;
+  const cached = MD3_TOKEN_CACHE.get(cacheKey);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const scheme = createDynamicScheme(seedHex, variant, isDark, clampedContrast);
 
   const roleEntries: Array<[string, number]> = [
     ["background", dynamicColors.background().getArgb(scheme)],
@@ -138,23 +148,28 @@ export function generateMd3Tokens(
     ["surface", dynamicColors.surface().getArgb(scheme)],
     ["surface-dim", dynamicColors.surfaceDim().getArgb(scheme)],
     ["surface-bright", dynamicColors.surfaceBright().getArgb(scheme)],
+    ["surface-container-lowest", dynamicColors.surfaceContainerLowest().getArgb(scheme)],
     ["surface-container-low", dynamicColors.surfaceContainerLow().getArgb(scheme)],
     ["surface-container", dynamicColors.surfaceContainer().getArgb(scheme)],
     ["surface-container-high", dynamicColors.surfaceContainerHigh().getArgb(scheme)],
     ["surface-container-highest", dynamicColors.surfaceContainerHighest().getArgb(scheme)],
     ["on-surface", dynamicColors.onSurface().getArgb(scheme)],
     ["on-surface-variant", dynamicColors.onSurfaceVariant().getArgb(scheme)],
+    ["inverse-on-surface", dynamicColors.inverseOnSurface().getArgb(scheme)],
     ["primary", dynamicColors.primary().getArgb(scheme)],
     ["on-primary", dynamicColors.onPrimary().getArgb(scheme)],
     ["primary-container", dynamicColors.primaryContainer().getArgb(scheme)],
     ["on-primary-container", dynamicColors.onPrimaryContainer().getArgb(scheme)],
     ["secondary", dynamicColors.secondary().getArgb(scheme)],
+    ["on-secondary", dynamicColors.onSecondary().getArgb(scheme)],
     ["secondary-container", dynamicColors.secondaryContainer().getArgb(scheme)],
     ["on-secondary-container", dynamicColors.onSecondaryContainer().getArgb(scheme)],
     ["tertiary", dynamicColors.tertiary().getArgb(scheme)],
+    ["on-tertiary", dynamicColors.onTertiary().getArgb(scheme)],
     ["tertiary-container", dynamicColors.tertiaryContainer().getArgb(scheme)],
     ["on-tertiary-container", dynamicColors.onTertiaryContainer().getArgb(scheme)],
     ["error", dynamicColors.error().getArgb(scheme)],
+    ["on-error", dynamicColors.onError().getArgb(scheme)],
     ["error-container", dynamicColors.errorContainer().getArgb(scheme)],
     ["on-error-container", dynamicColors.onErrorContainer().getArgb(scheme)],
     ["outline", dynamicColors.outline().getArgb(scheme)],
@@ -167,7 +182,13 @@ export function generateMd3Tokens(
     tokens[`--md-sys-color-${role}-rgb`] = rgbTriplet(argb);
   }
 
-  return tokens;
+  if (MD3_TOKEN_CACHE.size >= MAX_TOKEN_CACHE_ENTRIES) {
+    const oldestKey = MD3_TOKEN_CACHE.keys().next().value;
+    if (oldestKey) MD3_TOKEN_CACHE.delete(oldestKey);
+  }
+  MD3_TOKEN_CACHE.set(cacheKey, tokens);
+
+  return { ...tokens };
 }
 
 function serializeDeclarations(tokens: Md3TokenMap): string {
@@ -179,22 +200,34 @@ function serializeDeclarations(tokens: Md3TokenMap): string {
 /**
  * Generates SSR inline CSS defining both light and dark Monet MD3 token sets
  * plus surface atmosphere variables, guaranteeing zero-FOUC first paint.
+ * Optionally accepts precomputed light/dark token maps (e.g. extended tokens) to avoid redundant work.
  */
-export function generateThemeCssBlock(theme: ThemeConfig): string {
-  const lightTokens = generateMd3Tokens(theme.seedColor, theme.variant, false, theme.contrastLevel);
-  const darkTokens = generateMd3Tokens(theme.seedColor, theme.variant, true, theme.contrastLevel);
+export function generateThemeCssBlock(
+  theme: ThemeConfig,
+  precomputed?: { lightTokens: Md3TokenMap; darkTokens: Md3TokenMap },
+): string {
+  const lightTokens =
+    precomputed?.lightTokens ??
+    generateMd3Tokens(theme.seedColor, theme.variant, false, theme.contrastLevel);
+  const darkTokens =
+    precomputed?.darkTokens ??
+    generateMd3Tokens(theme.seedColor, theme.variant, true, theme.contrastLevel);
 
   const blurPx = Math.max(0, Math.min(48, Number(theme.wallpaperBlurPx) || 0));
   const dim = Math.max(0, Math.min(0.75, Number(theme.wallpaperDim) || 0));
   const wpOpacity = Math.max(0.08, Math.min(1, theme.wallpaperOpacity ?? 1)).toFixed(3);
   const brightness = Math.max(0.25, 1 - dim).toFixed(3);
+  const darkBrightness = Math.max(0.22, Number(brightness) - 0.14).toFixed(3);
   const opacity = Math.max(0.6, Math.min(1, Number(theme.surfaceOpacity) || 0.9)).toFixed(3);
   const glassBlur = Math.max(0, Math.min(36, theme.glassBlurPx ?? 18));
 
+  const lightCommon = `--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${brightness};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;`;
+  const darkDecl = `${serializeDeclarations(darkTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${darkBrightness};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;`;
+
   return [
-    `:root,:root[data-theme="light"]{${serializeDeclarations(lightTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${brightness};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;}`,
-    `:root[data-theme="dark"]{${serializeDeclarations(darkTokens)}--tp-wallpaper-blur:${blurPx}px;--tp-wallpaper-brightness:${Math.max(0.22, Number(brightness) - 0.14).toFixed(3)};--tp-wallpaper-opacity:${wpOpacity};--tp-surface-opacity:${opacity};--tp-glass-blur:${glassBlur}px;}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${serializeDeclarations(darkTokens)}}}`,
+    `:root,:root[data-theme="light"]{${serializeDeclarations(lightTokens)}${lightCommon}}`,
+    `:root[data-theme="dark"]{${darkDecl}}`,
+    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${darkDecl}}}`,
   ].join("\n");
 }
 

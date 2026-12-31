@@ -114,13 +114,13 @@ export function getMotionPreference(): MotionPreference {
 
 export function getEffectiveMotionLevel(): MotionPreference {
   const userPref = getMotionPreference();
-  const osReduced = globalScheduler.isReducedMotion();
+  const osReduced = globalScheduler.isOsReducedMotion();
   return computeEffectiveMotionLevel(userPref, osReduced);
 }
 
 export function getMotionPreferenceState(): MotionPreferenceState {
   const preference = getMotionPreference();
-  const osReducedMotion = globalScheduler.isReducedMotion();
+  const osReducedMotion = globalScheduler.isOsReducedMotion();
   const effective = computeEffectiveMotionLevel(preference, osReducedMotion);
   return {
     preference,
@@ -135,6 +135,9 @@ function applyStateToRuntime(state: MotionPreferenceState, emitNotifications: bo
     document.documentElement.dataset.motionPref = state.effective;
     document.documentElement.dataset.motionUserPref = state.preference;
   }
+
+  // Synchronize explicit user motion mode with FrameScheduler so "off" settles all springs immediately (0 RAF)
+  globalScheduler.setUserReducedMotion(state.effective);
 
   if (state.effective === "full") {
     if (fpsDowngradedByMotionPref) {
@@ -170,6 +173,9 @@ function applyStateToRuntime(state: MotionPreferenceState, emitNotifications: bo
     lastNotifiedKey = key;
     for (const listener of Array.from(listeners)) {
       listener(state);
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tp:motion-pref-changed", { detail: state }));
     }
   } else if (!emitNotifications) {
     lastNotifiedKey = key;

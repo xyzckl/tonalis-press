@@ -10,7 +10,7 @@ export const STATUS_ICONS = [
     label: "说明信息",
     category: "status",
     keywords: ["信息", "说明", "提示", "详情", "info", "notice"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 11v5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 11v5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" stroke-linejoin="round"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/>',
     motionHint: "pop",
   },
   {
@@ -26,7 +26,7 @@ export const STATUS_ICONS = [
     label: "快速响应",
     category: "status",
     keywords: ["极速", "闪电", "快捷", "性能", "bolt", "fast", "lightning"],
-    svg: '<path d="M13.2 3 5.5 13.5h5.8L10.5 21 18.5 10.5h-5.8L13.2 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M13.2 3 5.5 13.5h5.8L10.5 21 18.5 10.5h-5.8L13.2 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -34,7 +34,7 @@ export const STATUS_ICONS = [
     label: "注意提醒",
     category: "status",
     keywords: ["警告", "注意", "风险", "提醒", "warning", "caution", "alert"],
-    svg: '<path d="M12 4 2.8 19.5h18.4L12 4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 10v4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.1" fill="currentColor"/>',
+    svg: '<path d="M12 4 2.8 19.5h18.4L12 4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M12 10v4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" stroke-linejoin="round"/><circle cx="12" cy="16.8" r="1.1" fill="currentColor"/>',
     motionHint: "pulse",
   },
   {
@@ -42,7 +42,7 @@ export const STATUS_ICONS = [
     label: "错误提示",
     category: "status",
     keywords: ["错误", "异常", "失败", "报错", "error", "danger", "issue"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v4.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1.2" fill="currentColor"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" stroke-linejoin="round"/><circle cx="12" cy="16.2" r="1.2" fill="currentColor"/>',
     motionHint: "pulse",
   },
   {
@@ -50,7 +50,7 @@ export const STATUS_ICONS = [
     label: "已完成",
     category: "status",
     keywords: ["成功", "完成", "已通过", "正常", "就绪", "check", "success", "ready"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m8.6 12.2 2.3 2.3 4.6-4.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m8.6 12.2 2.3 2.3 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -58,7 +58,7 @@ export const STATUS_ICONS = [
     label: "时间记录",
     category: "status",
     keywords: ["时间", "阅读时长", "定时", "时钟", "clock", "time", "duration"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -66,7 +66,7 @@ export const STATUS_ICONS = [
     label: "历史版本",
     category: "status",
     keywords: ["历史", "修订记录", "版本回退", "回溯", "history", "revisions"],
-    svg: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2V12l2.6 1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2V12l2.6 1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -74,7 +74,7 @@ export const STATUS_ICONS = [
     label: "刷新同步",
     category: "status",
     keywords: ["刷新", "同步", "重新加载", "更新", "refresh", "reload", "sync"],
-    svg: '<path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1L19.5 9.2M19.5 4.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1L19.5 9.2M19.5 4.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -82,7 +82,7 @@ export const STATUS_ICONS = [
     label: "置顶固定",
     category: "status",
     keywords: ["置顶", "固定", "图钉", "精选", "pin", "sticky", "featured"],
-    svg: '<path d="m14.5 4.5 5 5-2 2-1.8-.6-3.4 3.4.5 2.4-1.6 1.6-3.1-3.1-3.6 3.6-1-1 3.6-3.6-3.1-3.1 1.6-1.6 2.4.5 3.4-3.4-.6-1.8 2-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    svg: '<path d="m14.5 4.5 5 5-2 2-1.8-.6-3.4 3.4.5 2.4-1.6 1.6-3.1-3.1-3.6 3.6-1-1 3.6-3.6-3.1-3.1 1.6-1.6 2.4.5 3.4-3.4-.6-1.8 2-2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -106,7 +106,7 @@ export const STATUS_ICONS = [
     label: "帮助说明",
     category: "status",
     keywords: ["帮助", "问号", "常见问题", "指南", "help", "faq", "question"],
-    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.5-2.4 2-2.4 3.4" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.1" fill="currentColor"/>',
+    svg: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.5-2.4 2-2.4 3.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="16.8" r="1.1" fill="currentColor"/>',
     motionHint: "pop",
   },
   {
@@ -130,7 +130,7 @@ export const STATUS_ICONS = [
     label: "星标收藏",
     category: "status",
     keywords: ["星星", "收藏", "精选", "评分", "star", "favorite", "featured"],
-    svg: '<path d="m12 3.8 2.5 5.1 5.6.8-4.1 4 1 5.6L12 16.6l-5 2.7 1-5.6-4.1-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="m12 3.8 2.5 5.1 5.6.8-4.1 4 1 5.6L12 16.6l-5 2.7 1-5.6-4.1-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -138,7 +138,7 @@ export const STATUS_ICONS = [
     label: "喜欢赞赏",
     category: "status",
     keywords: ["喜欢", "爱心", "收藏", "赞赏", "heart", "like", "love"],
-    svg: '<path d="M12 19.6S4.5 14.9 4.5 9.4A4.2 4.2 0 0 1 12 6.8a4.2 4.2 0 0 1 7.5 2.6c0 5.5-7.5 10.2-7.5 10.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M12 19.6S4.5 14.9 4.5 9.4A4.2 4.2 0 0 1 12 6.8a4.2 4.2 0 0 1 7.5 2.6c0 5.5-7.5 10.2-7.5 10.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -154,7 +154,7 @@ export const STATUS_ICONS = [
     label: "热门趋势",
     category: "status",
     keywords: ["热门", "火焰", "趋势", "活跃", "flame", "hot", "trending"],
-    svg: '<path d="M12.3 3.6c.4 3.2-2.6 4.7-2.6 7.4a2.3 2.3 0 0 0 4.4 1c.7-1 .7-2 .7-3 2.6 1.7 4 4.2 4 6.6a6.8 6.8 0 0 1-13.6 0c0-3.7 2.4-6.9 7.1-12Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<path d="M12.2 3.5c.4 3-2.4 4.5-2.4 7a2.2 2.2 0 0 0 4.2.9c.6-.9.6-1.9.6-2.8 2.4 1.6 3.7 3.9 3.7 6.1a6.3 6.3 0 0 1-12.6 0c0-3.4 2.2-6.4 6.5-11.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pulse",
   },
   {
@@ -162,7 +162,7 @@ export const STATUS_ICONS = [
     label: "日期日程",
     category: "status",
     keywords: ["日历", "日期", "发布时间", "排期", "calendar", "date", "schedule"],
-    svg: '<rect x="3.8" y="5.2" width="16.4" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 3.5v3.4M16 3.5v3.4M3.8 10h16.4M8.5 14h2M13.5 14h2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="3.8" y="5.2" width="16.4" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 3.5v3.4M16 3.5v3.4M3.8 10h16.4M8.5 14h2M13.5 14h2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -170,7 +170,7 @@ export const STATUS_ICONS = [
     label: "等待处理",
     category: "status",
     keywords: ["沙漏", "等待", "冷却", "进行中", "hourglass", "pending", "wait"],
-    svg: '<path d="M6.5 4h11M6.5 20h11M7.8 4v2.8a4.2 4.2 0 0 0 2.3 3.8l1.9 1.4-1.9 1.4a4.2 4.2 0 0 0-2.3 3.8V20M16.2 4v2.8a4.2 4.2 0 0 1-2.3 3.8L12 12l1.9 1.4a4.2 4.2 0 0 1 2.3 3.8V20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M6.5 4h11M6.5 20h11M7.8 4v2.8a4.2 4.2 0 0 0 2.3 3.8l1.9 1.4-1.9 1.4a4.2 4.2 0 0 0-2.3 3.8V20M16.2 4v2.8a4.2 4.2 0 0 1-2.3 3.8L12 12l1.9 1.4a4.2 4.2 0 0 1 2.3 3.8V20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -178,7 +178,7 @@ export const STATUS_ICONS = [
     label: "加载中",
     category: "status",
     keywords: ["加载", "处理中", "转圈", "等待", "loader", "spinner", "loading"],
-    svg: '<path d="M12 3.5v3M12 17.5v3M6 6l2.1 2.1M15.9 15.9 18 18M3.5 12h3M17.5 12h3M6 18l2.1-2.1M15.9 8.1 18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="M12 3.5v3M12 17.5v3M6 6l2.1 2.1M15.9 15.9 18 18M3.5 12h3M17.5 12h3M6 18l2.1-2.1M15.9 8.1 18 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
 ] as const satisfies readonly IconDefinition[];

@@ -6,7 +6,7 @@
  * - Radio Group with Arrow / Home / End keyboard navigation
  * - Accessible Date Picker with full month grid, Arrow/PageUp/PageDown navigation, and Today shortcut
  */
-import { renderIconSvg } from "../../shared/icons";
+import { renderRuntimeIconSvg as renderIconSvg } from "../../shared/icons/runtime-icons";
 import { triggerHaptic } from "../engine/haptics";
 import { nextUiId } from "./utils";
 

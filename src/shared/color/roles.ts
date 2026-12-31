@@ -195,6 +195,9 @@ export function deriveHarmonizedSemanticRole(
   return { role, main, onMain, container, onContainer };
 }
 
+const EXTENDED_TOKEN_CACHE = new Map<string, Md3TokenMap>();
+const MAX_EXTENDED_CACHE_ENTRIES = 64;
+
 /**
  * Generates the full Material Design 3 token map PLUS HCT-harmonized `success`, `info`,
  * and `warning` semantic color roles and their `-rgb` triplets for translucent layers.
@@ -205,7 +208,14 @@ export function generateExtendedMd3Tokens(
   isDark: boolean,
   contrastLevel = 0,
 ): Md3TokenMap {
-  const baseTokens = generateMd3Tokens(seedHex, variant, isDark, contrastLevel);
+  const clampedContrast = Math.max(-1, Math.min(1, Number.isFinite(contrastLevel) ? contrastLevel : 0));
+  const cacheKey = `${seedHex.toLowerCase()}|${variant}|${isDark ? 1 : 0}|${clampedContrast.toFixed(2)}`;
+  const cached = EXTENDED_TOKEN_CACHE.get(cacheKey);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const baseTokens = generateMd3Tokens(seedHex, variant, isDark, clampedContrast);
   const surfaceRef = baseTokens["--md-sys-color-surface-container-low"] ?? baseTokens["--md-sys-color-surface"];
 
   const extended: Md3TokenMap = { ...baseTokens };
@@ -215,7 +225,7 @@ export function generateExtendedMd3Tokens(
       seedHex,
       variant,
       isDark,
-      contrastLevel,
+      clampedContrast,
       surfaceRef,
     );
     const r = anchor.role;
@@ -230,7 +240,13 @@ export function generateExtendedMd3Tokens(
     extended[`--md-sys-color-on-${r}-container-rgb`] = rgbTripletFromHex(derived.onContainer);
   }
 
-  return extended;
+  if (EXTENDED_TOKEN_CACHE.size >= MAX_EXTENDED_CACHE_ENTRIES) {
+    const oldest = EXTENDED_TOKEN_CACHE.keys().next().value;
+    if (oldest) EXTENDED_TOKEN_CACHE.delete(oldest);
+  }
+  EXTENDED_TOKEN_CACHE.set(cacheKey, extended);
+
+  return { ...extended };
 }
 
 /**

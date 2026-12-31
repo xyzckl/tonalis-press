@@ -10,7 +10,7 @@ export const MEDIA_ICONS = [
     label: "图片",
     category: "media",
     keywords: ["图片", "相册", "照片", "图库", "封面", "image", "photo", "gallery"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9" cy="9.5" r="1.5" fill="currentColor"/><path d="m5.5 17 4.2-4.2 3 3 2.5-2.5 3.3 3.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="9" cy="9.5" r="1.5" fill="currentColor"/><path d="m5.5 17 4.2-4.2 3 3 2.5-2.5 3.3 3.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -18,7 +18,7 @@ export const MEDIA_ICONS = [
     label: "放大查看",
     category: "media",
     keywords: ["放大", "预览", "看大图", "放大镜", "zoom", "preview", "lightbox"],
-    svg: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4 4M11 8.2v5.6M8.2 11h5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4 4M11 8.2v5.6M8.2 11h5.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -26,7 +26,7 @@ export const MEDIA_ICONS = [
     label: "配色主题",
     category: "media",
     keywords: ["配色", "颜色", "主题", "调色盘", "外观", "palette", "color", "theme"],
-    svg: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17h1.4a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3.1h1.3A2.9 2.9 0 0 0 20.5 11 8.5 8.5 0 0 0 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/><circle cx="10.8" cy="7.8" r="1.2" fill="currentColor"/><circle cx="15" cy="8.2" r="1.2" fill="currentColor"/>',
+    svg: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17h1.4a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3.1h1.3A2.9 2.9 0 0 0 20.5 11 8.5 8.5 0 0 0 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/><circle cx="10.8" cy="7.8" r="1.2" fill="currentColor"/><circle cx="15" cy="8.2" r="1.2" fill="currentColor"/>',
     motionHint: "rotate",
   },
   {
@@ -34,7 +34,7 @@ export const MEDIA_ICONS = [
     label: "浅色模式",
     category: "media",
     keywords: ["浅色", "日间", "明亮", "太阳", "sun", "light", "day"],
-    svg: '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -42,7 +42,7 @@ export const MEDIA_ICONS = [
     label: "深色模式",
     category: "media",
     keywords: ["深色", "夜间", "暗黑", "月亮", "moon", "dark", "night"],
-    svg: '<path d="M20.2 14.7A8.2 8.2 0 0 1 9.3 3.8a8.4 8.4 0 1 0 10.9 10.9Z" fill="currentColor"/>',
+    svg: '<path d="M19.2 14.8A7.6 7.6 0 0 1 9.2 4.8a7.8 7.8 0 1 0 10 10Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -58,7 +58,7 @@ export const MEDIA_ICONS = [
     label: "星光装饰",
     category: "media",
     keywords: ["星光", "闪烁", "装饰", "质感", "sparkles", "glint", "shine"],
-    svg: '<path d="M9.5 4 11 8.5 15.5 10 11 11.5 9.5 16 8 11.5 3.5 10 8 8.5 9.5 4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M17.5 13 18.4 15.6 21 16.5 18.4 17.4 17.5 20 16.6 17.4 14 16.5 16.6 15.6 17.5 13Z" fill="currentColor"/>',
+    svg: '<path d="M9.5 4 11 8.5 15.5 10 11 11.5 9.5 16 8 11.5 3.5 10 8 8.5 9.5 4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M17.5 13 18.4 15.6 21 16.5 18.4 17.4 17.5 20 16.6 17.4 14 16.5 16.6 15.6 17.5 13Z" fill="currentColor"/>',
     motionHint: "pulse",
   },
   {
@@ -74,7 +74,7 @@ export const MEDIA_ICONS = [
     label: "叠层卡片",
     category: "media",
     keywords: ["叠层", "卡片组", "画册", "层次", "layers", "cards", "deck"],
-    svg: '<rect x="5" y="4" width="14" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M7.5 18.2h9M9.5 20.8h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="5" y="4" width="14" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M7.5 18.2h9M9.5 20.8h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -82,7 +82,7 @@ export const MEDIA_ICONS = [
     label: "视频",
     category: "media",
     keywords: ["视频", "录像", "演示", "影片", "video", "movie", "clip"],
-    svg: '<rect x="3.5" y="6" width="12.5" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 10.5 4.2-2.6a.8.8 0 0 1 1.3.7v6.8a.8.8 0 0 1-1.3.7L16 13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    svg: '<rect x="3.5" y="6" width="12.5" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m16 10.5 4.2-2.6a.8.8 0 0 1 1.3.7v6.8a.8.8 0 0 1-1.3.7L16 13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>',
     motionHint: "pop",
   },
   {
@@ -90,7 +90,7 @@ export const MEDIA_ICONS = [
     label: "播放",
     category: "media",
     keywords: ["播放", "开始", "运行", "演示", "play", "start"],
-    svg: '<path d="M7.5 5.8a1.2 1.2 0 0 1 1.8-1l10.2 6.2a1.2 1.2 0 0 1 0 2L9.3 19.2a1.2 1.2 0 0 1-1.8-1V5.8Z" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linejoin="round"/>',
+    svg: '<path d="M7.6 6a1.2 1.2 0 0 1 1.8-1l9 6a1.2 1.2 0 0 1 0 2l-9 6a1.2 1.2 0 0 1-1.8-1V6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -98,7 +98,7 @@ export const MEDIA_ICONS = [
     label: "暂停",
     category: "media",
     keywords: ["暂停", "停止", "挂起", "pause", "hold"],
-    svg: '<rect x="6" y="5" width="4.2" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>',
+    svg: '<rect x="6" y="5" width="4.2" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -106,7 +106,7 @@ export const MEDIA_ICONS = [
     label: "重播",
     category: "media",
     keywords: ["重播", "重新播放", "重置演示", "replay", "restart"],
-    svg: '<path d="M6.2 8.2A7.5 7.5 0 1 1 5 14M5.5 4.5v4.3h4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M6.2 8.2A7.5 7.5 0 1 1 5 14M5.5 4.5v4.3h4.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "rotate",
   },
   {
@@ -114,7 +114,7 @@ export const MEDIA_ICONS = [
     label: "音量开启",
     category: "media",
     keywords: ["声音", "音量", "音频", "喇叭", "volume", "sound", "audio"],
-    svg: '<path d="M4.5 9.5h3.5l4.8-3.8a.9.9 0 0 1 1.4.7v11.2a.9.9 0 0 1-1.4.7L8 14.5H4.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M17.2 9.2a4.2 4.2 0 0 1 0 5.6M19.5 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<path d="M4.2 9.5h3.1l4.3-3.5a.9.9 0 0 1 1.4.7v10.6a.9.9 0 0 1-1.4.7L7.3 14.5H4.2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.2 9.3a4 4 0 0 1 0 5.4M18.6 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pulse",
   },
   {
@@ -122,7 +122,7 @@ export const MEDIA_ICONS = [
     label: "静音",
     category: "media",
     keywords: ["静音", "关闭声音", "无声", "mute", "silent"],
-    svg: '<path d="M4.5 9.5h3.5l4.8-3.8a.9.9 0 0 1 1.4.7v11.2a.9.9 0 0 1-1.4.7L8 14.5H4.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m17 9.5 4 5M21 9.5l-4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<path d="M4.5 9.5h3.5l4.8-3.8a.9.9 0 0 1 1.4.7v11.2a.9.9 0 0 1-1.4.7L8 14.5H4.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="m17 9.5 4 5M21 9.5l-4 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "pop",
   },
   {
@@ -130,7 +130,7 @@ export const MEDIA_ICONS = [
     label: "拍照摄影",
     category: "media",
     keywords: ["相机", "拍照", "摄影", "截图", "camera", "capture"],
-    svg: '<path d="M4.5 8.5A2 2 0 0 1 6.5 6.5h2l1.2-2h4.6l1.2 2h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+    svg: '<path d="M4.5 8.5A2 2 0 0 1 6.5 6.5h2l1.2-2h4.6l1.2 2h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="12.8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/>',
     motionHint: "pop",
   },
   {
@@ -138,7 +138,7 @@ export const MEDIA_ICONS = [
     label: "桌面屏幕",
     category: "media",
     keywords: ["电脑", "桌面", "宽屏", "显示器", "monitor", "desktop", "screen"],
-    svg: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 19.5h6M12 16v3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    svg: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 19.5h6M12 16v3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -146,7 +146,7 @@ export const MEDIA_ICONS = [
     label: "平板屏幕",
     category: "media",
     keywords: ["平板", "中屏", "设备预览", "tablet", "ipad"],
-    svg: '<rect x="5" y="3.5" width="14" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="17.5" r="1" fill="currentColor"/>',
+    svg: '<rect x="5" y="3.5" width="14" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="17.5" r="1" fill="currentColor"/>',
     motionHint: "static",
   },
   {
@@ -154,7 +154,7 @@ export const MEDIA_ICONS = [
     label: "手机屏幕",
     category: "media",
     keywords: ["手机", "移动端", "竖屏", "设备预览", "smartphone", "mobile", "phone"],
-    svg: '<rect x="6.5" y="3.5" width="11" height="17" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10.5 17.5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    svg: '<rect x="6.5" y="3.5" width="11" height="17" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10.5 17.5h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {
@@ -162,7 +162,7 @@ export const MEDIA_ICONS = [
     label: "裁剪图片",
     category: "media",
     keywords: ["裁剪", "裁切", "构图", "比例", "crop", "frame"],
-    svg: '<path d="M7.5 3.5v12a1 1 0 0 0 1 1h12M16.5 20.5v-12a1 1 0 0 0-1-1h-12" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>',
+    svg: '<path d="M7.5 3.5v12a1 1 0 0 0 1 1h12M16.5 20.5v-12a1 1 0 0 0-1-1h-12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     motionHint: "static",
   },
   {

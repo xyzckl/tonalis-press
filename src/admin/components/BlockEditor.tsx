@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import type {
   BentoGridBlock,
   BentoItem,
@@ -38,7 +38,7 @@ import { adminApi } from "../api";
 import { ExtendedBlockEditorDispatcher, MaterialSelect } from "../blocks";
 import { IconPickerPro } from "./IconPickerPro";
 import { MaterialIcon, ShapeSelector } from "./Md3Controls";
-import { compressImageForUpload } from "./MediaLibraryModal";
+import { compressImageForUpload } from "../utils/image-compress";
 
 export function createDefaultBlock(type: BlockType): PageBlock {
   if (isExtendedBlockType(type)) {
@@ -532,8 +532,9 @@ export function BlockEditor({
                   className="adm-icon-chip-btn"
                   onClick={() => toggleExpand(block.id)}
                   aria-expanded={isExpanded}
+                  aria-label={isExpanded ? "收起区块" : "展开区块"}
                 >
-                  {isExpanded ? "▾" : "▸"}
+                  <MaterialIcon name={isExpanded ? "chevron_down" : "chevron_right"} size={15} />
                 </button>
                 <span className="tp-chip tp-chip--secondary">{presetLabel}</span>
                 <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -556,8 +557,9 @@ export function BlockEditor({
                   disabled={idx === 0}
                   onClick={() => moveBlock(idx, -1)}
                   title="上移"
+                  aria-label="上移区块"
                 >
-                  ↑
+                  <MaterialIcon name="arrow_up" size={15} />
                 </button>
                 <button
                   type="button"
@@ -565,8 +567,9 @@ export function BlockEditor({
                   disabled={idx === blocks.length - 1}
                   onClick={() => moveBlock(idx, 1)}
                   title="下移"
+                  aria-label="下移区块"
                 >
-                  ↓
+                  <MaterialIcon name="arrow_down" size={15} />
                 </button>
                 <button
                   type="button"
@@ -1055,6 +1058,7 @@ function BentoFields({
                 type="button"
                 className="adm-icon-chip-btn"
                 disabled={i === 0}
+                aria-label="上移卡片"
                 onClick={() => {
                   const arr = [...block.items];
                   const [moved] = arr.splice(i, 1);
@@ -1062,12 +1066,13 @@ function BentoFields({
                   onChange({ ...block, items: arr });
                 }}
               >
-                ↑
+                <MaterialIcon name="arrow_up" size={15} />
               </button>
               <button
                 type="button"
                 className="adm-icon-chip-btn"
                 disabled={i === block.items.length - 1}
+                aria-label="下移卡片"
                 onClick={() => {
                   const arr = [...block.items];
                   const [moved] = arr.splice(i, 1);
@@ -1075,7 +1080,7 @@ function BentoFields({
                   onChange({ ...block, items: arr });
                 }}
               >
-                ↓
+                <MaterialIcon name="arrow_down" size={15} />
               </button>
               <button
                 type="button"
@@ -1208,7 +1213,10 @@ function MarkdownFields({
   onChange: (b: MarkdownBlock) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const rendered = previewOpen ? renderMarkdownContainerized(block.content) : null;
+  const rendered = useMemo(
+    () => (previewOpen ? renderMarkdownContainerized(block.content) : null),
+    [previewOpen, block.content],
+  );
 
   const insertAroundSelection = (before: string, after = "", placeholder = "") => {
     const el = textareaRef.current;

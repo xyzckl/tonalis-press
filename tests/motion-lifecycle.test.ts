@@ -165,4 +165,35 @@ describe("Phase 5: Long-Running Motion Safety, Bounded Velocity & Lifecycle", ()
       vi.useRealTimers();
     }
   });
+
+  it("forces immediate zero-RAF spring settling when user motion mode is set to off", () => {
+    const scheduler = new FrameScheduler();
+    scheduler.setUserReducedMotion("full");
+    expect(scheduler.getUserMotionMode()).toBe("full");
+
+    scheduler.setUserReducedMotion("off");
+    expect(scheduler.getUserMotionMode()).toBe("off");
+    expect(scheduler.isReducedMotion()).toBe(true);
+
+    let settled = false;
+    let lastVal = -1;
+    const spring = new SpringAnimator({
+      initial: 0,
+      config: SPRING_PRESETS.spatialDefault,
+      scheduler,
+      respectReducedMotion: true,
+      onUpdate: (v) => {
+        lastVal = v;
+      },
+      onRest: () => {
+        settled = true;
+      },
+    });
+    spring.setTarget(100, 400);
+    expect(lastVal).toBe(100);
+    expect(spring.position).toBe(100);
+    expect(spring.velocity).toBe(0);
+    expect(settled).toBe(true);
+    expect(scheduler.getDiagnosticsSnapshot().activeSubscribers).toBe(0);
+  });
 });

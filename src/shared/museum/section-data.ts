@@ -241,6 +241,7 @@ function renderDonutChartSvg(): string {
   const circumference = 2 * Math.PI * radius;
 
   let offset = 0;
+  let shareStart = 0;
   const segments = DONUT_DATA.map((slice) => {
     const segLen = (slice.share / 100) * circumference;
     const gap = 3;
@@ -249,18 +250,25 @@ function renderDonutChartSvg(): string {
     const dashOffset = -offset;
     offset += segLen;
 
-    // Outer subtle indicator arc for color-blind non-color pattern differentiation
+    // Outer subtle indicator arc strictly scoped to this slice's angular span (zero 360° overlap)
     const outerRadius = 74;
-    const outerCirc = 2 * Math.PI * outerRadius;
-    const outerSegLen = (slice.share / 100) * outerCirc;
-    const outerDashOffset = -(offset - segLen) * (outerRadius / radius);
+    const anglePad = 0.035;
+    const a0 = -Math.PI / 2 + (shareStart / 100) * Math.PI * 2 + anglePad;
+    const a1 = -Math.PI / 2 + ((shareStart + slice.share) / 100) * Math.PI * 2 - anglePad;
+    shareStart += slice.share;
+    const x0 = cx + Math.cos(a0) * outerRadius;
+    const y0 = cy + Math.sin(a0) * outerRadius;
+    const x1 = cx + Math.cos(a1) * outerRadius;
+    const y1 = cy + Math.sin(a1) * outerRadius;
+    const largeArc = a1 - a0 > Math.PI ? 1 : 0;
+    const arcD = `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 
     return [
       `<g data-series="${escapeHtml(slice.series)}">`,
       `<circle class="tp-donut-segment" cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${slice.colorVar}" stroke-width="20" stroke-dasharray="${dashArray}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" data-chart-point data-series="${escapeHtml(slice.series)}" data-series-label="内容分类" data-label="${escapeHtml(slice.label)}" data-value="${slice.count}" data-unit=" 篇" data-share="${slice.share}%" />`,
       slice.dashPattern !== "none"
-        ? `<circle class="tp-donut-accent-ring" cx="${cx}" cy="${cy}" r="${outerRadius}" fill="none" stroke="${slice.colorVar}" stroke-width="2.5" stroke-dasharray="${slice.dashPattern}" pathLength="${outerCirc.toFixed(1)}" stroke-dashoffset="${outerDashOffset.toFixed(1)}" opacity="0.72" pointer-events="none" />`
-        : `<circle class="tp-donut-accent-ring" cx="${cx}" cy="${cy}" r="${outerRadius}" fill="none" stroke="${slice.colorVar}" stroke-width="2.5" stroke-dasharray="${Math.max(4, outerSegLen - 4).toFixed(1)} ${(outerCirc - Math.max(4, outerSegLen - 4)).toFixed(1)}" stroke-dashoffset="${outerDashOffset.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})" opacity="0.55" pointer-events="none" />`,
+        ? `<path class="tp-donut-accent-ring" d="${arcD}" fill="none" stroke="${slice.colorVar}" stroke-width="2.5" stroke-dasharray="${slice.dashPattern}" stroke-linecap="round" opacity="0.78" pointer-events="none" />`
+        : `<path class="tp-donut-accent-ring" d="${arcD}" fill="none" stroke="${slice.colorVar}" stroke-width="2.5" stroke-linecap="round" opacity="0.58" pointer-events="none" />`,
       `</g>`,
     ].join("");
   }).join("");
@@ -358,11 +366,11 @@ export function renderDataDisplaySectionHtml(): string {
     `<table class="tp-table tp-sortable-table">`,
     `<thead>`,
     `<tr>`,
-    `<th scope="col" data-sort-key="title" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>页面名称</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">↕</span></button></th>`,
-    `<th scope="col" data-sort-key="category" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>所属栏目</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">↕</span></button></th>`,
-    `<th scope="col" data-sort-key="views" data-sort-type="number" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>近 30 日访问</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">↕</span></button></th>`,
-    `<th scope="col" data-sort-key="updated" data-sort-type="date" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>最近更新</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">↕</span></button></th>`,
-    `<th scope="col" data-sort-key="status" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>当前状态</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">↕</span></button></th>`,
+    `<th scope="col" data-sort-key="title" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>页面名称</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">${renderIconSvg("sort", 14)}</span></button></th>`,
+    `<th scope="col" data-sort-key="category" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>所属栏目</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">${renderIconSvg("sort", 14)}</span></button></th>`,
+    `<th scope="col" data-sort-key="views" data-sort-type="number" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>近 30 日访问</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">${renderIconSvg("sort", 14)}</span></button></th>`,
+    `<th scope="col" data-sort-key="updated" data-sort-type="date" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>最近更新</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">${renderIconSvg("sort", 14)}</span></button></th>`,
+    `<th scope="col" data-sort-key="status" data-sort-type="text" aria-sort="none"><button type="button" class="tp-sort-btn" data-sort-btn><span>当前状态</span><span class="tp-sort-indicator" data-sort-indicator aria-hidden="true">${renderIconSvg("sort", 14)}</span></button></th>`,
     `</tr>`,
     `</thead>`,
     `<tbody>`,

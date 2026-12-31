@@ -9,15 +9,11 @@ import type { MediaShowcaseBlock, MediaShowcaseItem } from "../types";
 import { escapeHtml, sanitizeUrl } from "../validation";
 import { renderEmptyBlockState, resolveMaterialClass, resolveTone } from "./shared";
 
-function renderPlayTriangleSvg(size = 18): string {
-  return `<svg class="tp-svg-icon" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.5 6.4c0-1.1 1.2-1.8 2.2-1.2l8.5 5.6c.9.6.9 1.8 0 2.4l-8.5 5.6c-1 .6-2.2-.1-2.2-1.2V6.4Z"/></svg>`;
-}
-
 function renderKindChip(kind: MediaShowcaseItem["kind"], tone: string): string {
   const chipTone = tone === "tertiary" ? "tp-chip--surface" : "tp-chip--secondary";
   switch (kind) {
     case "video_cover":
-      return `<span class="tp-chip ${chipTone}">${renderPlayTriangleSvg(13)}<span>视频预览</span></span>`;
+      return `<span class="tp-chip ${chipTone}">${renderIconSvg("play", 13)}<span>视频预览</span></span>`;
     case "diagram":
       return `<span class="tp-chip ${chipTone}">${renderIconSvg("layers", 13)}<span>结构示意</span></span>`;
     case "screenshot":
@@ -74,7 +70,7 @@ export function renderMediaShowcaseBlock(block: MediaShowcaseBlock): string {
             `<img class="tp-showcase-img" src="${escapeHtml(safeMediaUrl)}" alt="${escapeHtml(altText)}" loading="lazy" decoding="async" />`,
             `</span>`,
             item.kind === "video_cover"
-              ? `<span class="tp-showcase-play-badge" aria-hidden="true">${renderPlayTriangleSvg(22)}</span>`
+              ? `<span class="tp-showcase-play-badge" aria-hidden="true">${renderIconSvg("play", 22)}</span>`
               : "",
             item.kind === "video_cover" && durationText
               ? `<span class="tp-showcase-duration tp-mono">${escapeHtml(durationText)}</span>`

@@ -61,9 +61,9 @@ export type StandardIconName =
 export type IconName = StandardIconName | "menu_morph";
 
 const MENU_MORPH_INNER_MARKUP =
-  '<line class="tp-menu-bar tp-menu-bar--top" x1="4.5" y1="7" x2="19.5" y2="7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>' +
-  '<line class="tp-menu-bar tp-menu-bar--mid" x1="4.5" y1="12" x2="19.5" y2="12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>' +
-  '<line class="tp-menu-bar tp-menu-bar--bot" x1="4.5" y1="17" x2="19.5" y2="17" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>';
+  '<line class="tp-menu-bar tp-menu-bar--top" x1="4.5" y1="7" x2="19.5" y2="7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>' +
+  '<line class="tp-menu-bar tp-menu-bar--mid" x1="4.5" y1="12" x2="19.5" y2="12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>' +
+  '<line class="tp-menu-bar tp-menu-bar--bot" x1="4.5" y1="17" x2="19.5" y2="17" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>';
 
 export const ICON_CATEGORIES: readonly IconCategoryMeta[] = [
   {
@@ -153,8 +153,12 @@ export const PICKABLE_ICON_NAMES: Array<Exclude<IconName, "menu_morph">> = ICON_
   (def) => def.name,
 );
 
+export function isStandardIconName(name: string): name is StandardIconName {
+  return Object.prototype.hasOwnProperty.call(ICON_REGISTRY, name);
+}
+
 export function isIconName(name: string): name is IconName {
-  return name === "menu_morph" || Object.prototype.hasOwnProperty.call(ICON_REGISTRY, name);
+  return name === "menu_morph" || isStandardIconName(name);
 }
 
 export function getIconDefinition(name: string): IconDefinition<StandardIconName> | undefined {
@@ -221,7 +225,7 @@ export function searchIcons(
 }
 
 export function getIconInnerMarkup(name: Exclude<IconName, "menu_morph">): string {
-  return ICON_REGISTRY[name].svg;
+  return ICON_REGISTRY[name]?.svg ?? ICON_REGISTRY.info.svg;
 }
 
 function normalizeIconSize(size: number | undefined): number {

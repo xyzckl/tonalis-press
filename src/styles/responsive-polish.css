@@ -28,12 +28,28 @@ html[data-motion-pref="reduced"] .tp-bookmark-card,
 html[data-motion-pref="reduced"] .tp-gallery-card,
 html[data-motion-pref="reduced"] .tp-widget-card,
 html[data-motion-pref="reduced"] .tp-timeline-card,
+html[data-motion-pref="reduced"] .tp-metric-card,
+html[data-motion-pref="reduced"] .tp-feature-card,
+html[data-motion-pref="reduced"] .tp-step-card,
+html[data-motion-pref="reduced"] .tp-testimonial-card,
+html[data-motion-pref="reduced"] .tp-pricing-card,
+html[data-motion-pref="reduced"] .tp-showcase-card,
+html[data-motion-pref="reduced"] .tp-download-card,
+html[data-motion-pref="reduced"] .tp-cta-banner,
 html[data-motion-pref="off"] .tp-card,
 html[data-motion-pref="off"] .tp-bento-card,
 html[data-motion-pref="off"] .tp-bookmark-card,
 html[data-motion-pref="off"] .tp-gallery-card,
 html[data-motion-pref="off"] .tp-widget-card,
-html[data-motion-pref="off"] .tp-timeline-card {
+html[data-motion-pref="off"] .tp-timeline-card,
+html[data-motion-pref="off"] .tp-metric-card,
+html[data-motion-pref="off"] .tp-feature-card,
+html[data-motion-pref="off"] .tp-step-card,
+html[data-motion-pref="off"] .tp-testimonial-card,
+html[data-motion-pref="off"] .tp-pricing-card,
+html[data-motion-pref="off"] .tp-showcase-card,
+html[data-motion-pref="off"] .tp-download-card,
+html[data-motion-pref="off"] .tp-cta-banner {
   --tp-tilt-x: 0deg !important;
   --tp-tilt-y: 0deg !important;
   --tp-enter-y: 0px !important;
@@ -56,7 +72,16 @@ html[data-motion-pref="off"] .tp-page-preloader:not([data-js-morph="true"]) .tp-
 
 html[data-motion-pref="reduced"] .tp-media-display-frame:hover .tp-media-artwork-svg,
 html[data-motion-pref="off"] .tp-media-display-frame:hover .tp-media-artwork-svg,
-html[data-motion-pref="off"] .adm-material-card:hover {
+html[data-motion-pref="reduced"] .tp-media-trigger:hover .tp-media-img,
+html[data-motion-pref="reduced"] .tp-gallery-trigger:hover .tp-gallery-img,
+html[data-motion-pref="reduced"] .tp-split-media-btn:hover .tp-split-img,
+html[data-motion-pref="off"] .tp-media-trigger:hover .tp-media-img,
+html[data-motion-pref="off"] .tp-gallery-trigger:hover .tp-gallery-img,
+html[data-motion-pref="off"] .tp-split-media-btn:hover .tp-split-img,
+html[data-motion-pref="off"] .adm-material-card:hover,
+html[data-motion-pref="off"] .adm-kpi-card:hover,
+html[data-motion-pref="off"] .adm-media-card:hover,
+html[data-motion-pref="off"] .adm-preset-btn:hover {
   transform: none !important;
 }
 
@@ -628,16 +653,25 @@ html[data-zoom-elevated="true"] .tp-dialog-surface {
 @media (pointer: coarse) {
   .tp-motion-pref-btn,
   .tp-footer-pill,
+  .tp-footer-shortcuts-btn,
+  .tp-feed-filter-chip,
+  .tp-btn--sm,
+  .tp-icon-btn--sm,
   .tp-explorer-chip,
   .tp-chart-legend-btn,
   .tp-menu-item,
   .tp-snackbar-action,
   .tp-snackbar-close,
-  .tp-widget-link {
+  .tp-widget-link,
+  .adm-icon-chip-btn,
+  .adm-mobile-util-btn,
+  .adm-nav-btn {
     min-height: 44px;
   }
 
-  .tp-snackbar-close {
+  .tp-snackbar-close,
+  .tp-icon-btn--sm,
+  .adm-mobile-util-btn {
     min-width: 44px;
   }
 }
