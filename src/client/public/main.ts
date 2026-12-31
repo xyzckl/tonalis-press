@@ -125,8 +125,10 @@ function bootPublicRuntime(): void {
   mountKeyboardShortcutsHelper(document);
   mountFeedbackStateActions(document);
 
+  const hasWallpaper = theme.wallpaperMode !== "solid" && Boolean(theme.wallpaperUrl?.trim());
   coordinatePagePreloader({
     wallpaperReady,
+    hasWallpaper,
     onRevealed: () => {
       mountStaggeredEntrance(document);
       mountTimelineMotion(document);

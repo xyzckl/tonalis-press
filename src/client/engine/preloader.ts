@@ -21,9 +21,63 @@ import { SpringAnimator, globalScheduler } from "./spring";
 
 const FIRST_VISIT_PLAY_MS = 760;
 const REPEAT_NAV_PLAY_MS = 340;
-const MAX_PRELOADER_WAIT_MS = 4800;
-const SINGLE_IMAGE_TIMEOUT_MS = 2800;
+/**
+ * Maximum time (20 seconds) the preloader waits for background wallpaper,
+ * Monet dynamic color extraction, fonts, and above-the-fold images before
+ * gracefully revealing the page so slow external resources never deadlock entry.
+ */
+export const PRELOADER_TIMEOUT_MS = 20_000;
+const SINGLE_IMAGE_TIMEOUT_MS = 12_000;
+const FONT_READY_TIMEOUT_MS = 2_500;
+const SLOW_HINT_DELAY_MS = 3_500;
+const VERY_SLOW_HINT_DELAY_MS = 10_000;
 const PORTAL_PLAYED_KEY = "tp_portal_played_v1";
+
+export interface PreloaderWaitResult {
+  timedOut: boolean;
+}
+
+/**
+ * Coordinates resource completion (including wallpaper load & Monet color extraction)
+ * against minimum normal-speed playback duration and a strict 20s timeout ceiling.
+ * Guarantees we NEVER finish before `resourcesReady` settles unless the full timeout elapses.
+ */
+export function createPreloaderWaitRace(options: {
+  resourcesReady: Promise<void>;
+  minPlayReady: Promise<void>;
+  timeoutMs?: number;
+  scheduleTimer?: (cb: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}): Promise<PreloaderWaitResult> {
+  const timeoutMs = Math.max(1000, options.timeoutMs ?? PRELOADER_TIMEOUT_MS);
+  const schedule = options.scheduleTimer ?? ((cb, ms) => globalThis.setTimeout(cb, ms));
+  const cancel = options.clearTimer ?? ((id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>));
+
+  let timedOut = false;
+  let timerHandle: unknown = null;
+
+  const waitOrTimeout = new Promise<void>((resolve) => {
+    let done = false;
+    const finish = (isTimeout: boolean) => {
+      if (done) return;
+      done = true;
+      timedOut = isTimeout;
+      if (timerHandle !== null) {
+        cancel(timerHandle);
+        timerHandle = null;
+      }
+      resolve();
+    };
+
+    timerHandle = schedule(() => finish(true), timeoutMs);
+    void options.resourcesReady.then(
+      () => finish(false),
+      () => finish(false),
+    );
+  });
+
+  return Promise.all([waitOrTimeout, options.minPlayReady]).then(() => ({ timedOut }));
+}
 
 declare global {
   interface Window {
@@ -49,11 +103,11 @@ function getPreferredPlayDurationMs(): number {
 }
 
 function waitForWindowLoad(): Promise<void> {
-  if (document.readyState === "complete" || document.readyState === "interactive") {
+  if (document.readyState === "complete") {
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    window.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
+    window.addEventListener("load", () => resolve(), { once: true });
   });
 }
 
@@ -61,13 +115,12 @@ function waitForFonts(): Promise<void> {
   if (!("fonts" in document) || !document.fonts?.ready) {
     return Promise.resolve();
   }
-  // Never let a slow external webfont stall first-paint reveal beyond 900ms
   return Promise.race([
     document.fonts.ready.then(
       () => undefined,
       () => undefined,
     ),
-    new Promise<void>((resolve) => window.setTimeout(resolve, 900)),
+    new Promise<void>((resolve) => window.setTimeout(resolve, FONT_READY_TIMEOUT_MS)),
   ]);
 }
 
@@ -342,7 +395,10 @@ export function runStylizedPortalReveal(
 
 export function coordinatePagePreloader(options: {
   wallpaperReady: Promise<void>;
+  hasWallpaper?: boolean;
+  timeoutMs?: number;
   onRevealed?: () => void;
+  onTimeout?: () => void;
 }): void {
   const preloader = document.getElementById("tp-page-preloader");
   const shellEl = document.querySelector<HTMLElement>(".tp-page-shell");
@@ -356,6 +412,22 @@ export function coordinatePagePreloader(options: {
   // Sync pixel viewBox immediately on boot so gradients & center math match viewport 1:1
   syncPortalSvgViewport(preloader);
 
+  const labelEl = preloader.querySelector<HTMLElement>("[data-preloader-label]");
+  const slowHintTimer = window.setTimeout(() => {
+    if (labelEl && preloader.dataset.state !== "expanding" && preloader.dataset.state !== "hidden") {
+      labelEl.textContent = options.hasWallpaper
+        ? "正在加载背景壁纸与动态取色..."
+        : "正在准备页面资源...";
+    }
+  }, SLOW_HINT_DELAY_MS);
+  const verySlowHintTimer = window.setTimeout(() => {
+    if (labelEl && preloader.dataset.state !== "expanding" && preloader.dataset.state !== "hidden") {
+      labelEl.textContent = options.hasWallpaper
+        ? "外部壁纸响应较慢，继续等待取色完成（最多 20 秒）..."
+        : "网络较慢，正在继续加载页面资源（最多 20 秒）...";
+    }
+  }, VERY_SLOW_HINT_DELAY_MS);
+
   const resourcesReady = Promise.all([
     waitForWindowLoad(),
     waitForFonts(),
@@ -363,15 +435,19 @@ export function coordinatePagePreloader(options: {
     waitForAboveFoldImages(),
   ]).then(() => undefined);
 
-  const safetyCap = new Promise<void>((resolve) => {
-    window.setTimeout(resolve, MAX_PRELOADER_WAIT_MS);
-  });
-
-  // Always honor BOTH resource completion AND minimum normal-speed playback cadence!
-  void Promise.all([
-    Promise.race([resourcesReady, safetyCap]),
-    waitForMinNormalPlay(),
-  ]).then(() => {
+  // Always honor BOTH resource completion (wallpaper + Monet extraction + page assets)
+  // AND minimum normal-speed playback cadence, capped cleanly at 20 seconds!
+  void createPreloaderWaitRace({
+    resourcesReady,
+    minPlayReady: waitForMinNormalPlay(),
+    timeoutMs: options.timeoutMs ?? PRELOADER_TIMEOUT_MS,
+  }).then(({ timedOut }) => {
+    window.clearTimeout(slowHintTimer);
+    window.clearTimeout(verySlowHintTimer);
+    if (timedOut) {
+      console.warn("[Tonalis Press] 预加载等待超时（20秒），已自动进入页面。");
+      options.onTimeout?.();
+    }
     window.requestAnimationFrame(() => {
       runStylizedPortalReveal(preloader, shellEl, options.onRevealed);
     });

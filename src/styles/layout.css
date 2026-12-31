@@ -42,6 +42,13 @@
   opacity: var(--tp-wallpaper-opacity, 1);
 }
 
+/* While the preloader curtain is still covering the viewport, snap the decoded wallpaper
+ * to full target opacity immediately so it never fades in AFTER the portal opens. */
+html[data-page-ready="false"] .tp-wallpaper-img[data-loaded="true"],
+html[data-admin-ready="false"] .tp-wallpaper-img[data-loaded="true"] {
+  transition: none;
+}
+
 /* Rich multi-lobe Monet tonal ambient canvas for solid wallpaper mode (zero hardcoded hex) */
 .tp-wallpaper-ambient {
   position: absolute;

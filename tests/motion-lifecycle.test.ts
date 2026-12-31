@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   FrameScheduler,
   MAX_IMPULSE_VELOCITY,
@@ -7,6 +7,10 @@ import {
   SpringAnimator,
   wrapAngleDeg,
 } from "../src/client/engine/spring";
+import {
+  PRELOADER_TIMEOUT_MS,
+  createPreloaderWaitRace,
+} from "../src/client/engine/preloader";
 import { formatPauseReasonZh, getMotionDebugSnapshot } from "../src/client/engine/diagnostics";
 import {
   MOTION_PREFERENCE_LABELS,
@@ -105,5 +109,60 @@ describe("Phase 5: Long-Running Motion Safety, Bounded Velocity & Lifecycle", ()
     expect(MOTION_PREFERENCE_LABELS.full).toBe("完整动画");
     expect(MOTION_PREFERENCE_LABELS.reduced).toBe("精简动效");
     expect(MOTION_PREFERENCE_LABELS.off).toBe("关闭动效");
+  });
+
+  it("holds the preloader until wallpaper & Monet extraction settle and enforces a 20-second timeout", async () => {
+    expect(PRELOADER_TIMEOUT_MS).toBe(20_000);
+
+    vi.useFakeTimers();
+    try {
+      // Case 1: Wallpaper takes 9 seconds — preloader MUST NOT finish early at 760ms or 4.8s or 8s!
+      let resolveResources!: () => void;
+      const slowResources = new Promise<void>((resolve) => {
+        resolveResources = resolve;
+      });
+      const minPlay = new Promise<void>((resolve) => {
+        setTimeout(resolve, 760);
+      });
+
+      let settledResult: { timedOut: boolean } | null = null;
+      const gatePromise = createPreloaderWaitRace({
+        resourcesReady: slowResources,
+        minPlayReady: minPlay,
+      }).then((res) => {
+        settledResult = res;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(760);
+      expect(settledResult).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(settledResult).toBeNull();
+
+      // Wallpaper + Monet extraction finish at ~9s -> resolves cleanly without timeout
+      resolveResources();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(await gatePromise).toEqual({ timedOut: false });
+
+      // Case 2: Hung external wallpaper never resolves -> waits full 20s then times out cleanly
+      const neverResources = new Promise<void>(() => {});
+      let hungResult: { timedOut: boolean } | null = null;
+      const hungPromise = createPreloaderWaitRace({
+        resourcesReady: neverResources,
+        minPlayReady: Promise.resolve(),
+      }).then((res) => {
+        hungResult = res;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(19_900);
+      expect(hungResult).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await hungPromise).toEqual({ timedOut: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

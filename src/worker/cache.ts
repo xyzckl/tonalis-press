@@ -4,7 +4,7 @@
  * and performs targeted synchronous/background invalidation when content or settings change.
  */
 
-export const PUBLIC_ASSET_VERSION = "20261229-m3e5";
+export const PUBLIC_ASSET_VERSION = "20261231-m3e6";
 
 function getDefaultCache(): Cache | null {
   try {

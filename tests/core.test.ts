@@ -611,6 +611,8 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(staticHtml).toContain('data-wallpaper-active="true"');
     expect(staticHtml).toContain('src="/api/wallpaper?v=');
     expect(staticHtml).toContain('data-direct-src="https://images.example.com/wall.jpg"');
+    expect(staticHtml).toContain('fetchpriority="high"');
+    expect(staticHtml).toContain(",22000);");
     expect(staticHtml).not.toContain('crossorigin="anonymous"');
 
     const randomHtml = renderSsrDocument({
@@ -629,6 +631,7 @@ describe("SEO Suite & Open-Source Isolation Compliance Audit", () => {
     expect(randomHtml).toContain('data-wallpaper-active="true"');
     expect(randomHtml).toContain('data-wallpaper-mode="random_api"');
     expect(randomHtml).toContain('data-proxy-src="/api/wallpaper"');
+    expect(randomHtml).toContain('fetchpriority="high"');
     expect(randomHtml).not.toContain('crossorigin="anonymous"');
 
     // Sidebars, Header/Footer Designer, Wallpaper Opacity, Safari-safe CSS polygon Logo & Zero-Stretch Mat

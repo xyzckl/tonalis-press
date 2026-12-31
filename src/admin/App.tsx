@@ -11,10 +11,11 @@ import { getShapePath } from "../shared/shapes";
 import {
   applyMonetTokensSmoothly,
   getActiveTheme,
+  hasExtractedWallpaperSeed,
   hydrateWallpaperMonet,
 } from "../client/engine/theme";
 import { mountExpressiveLoaders } from "../client/engine/morph";
-import { runStylizedPortalReveal } from "../client/engine/preloader";
+import { PRELOADER_TIMEOUT_MS, runStylizedPortalReveal } from "../client/engine/preloader";
 import { globalScheduler } from "../client/engine/spring";
 import { bindHapticTriggers, configureHaptics, triggerHaptic } from "../client/engine/haptics";
 import { sanitizeUrl } from "../shared/validation";
@@ -122,7 +123,7 @@ function AdminWallpaperLayer({
       done = true;
       onReady?.();
     };
-    const timer = window.setTimeout(finish, 4500);
+    const timer = window.setTimeout(finish, PRELOADER_TIMEOUT_MS);
     const cleanup = hydrateWallpaperMonet(theme, {
       onSettled: finish,
       immediateMonet: true,
@@ -154,7 +155,7 @@ function AdminWallpaperLayer({
           data-direct-src={wallpaperUrl}
           alt=""
           decoding="async"
-          fetchPriority="low"
+          fetchPriority="high"
         />
       ) : null}
     </div>
@@ -164,14 +165,42 @@ function AdminWallpaperLayer({
 function AdminPortalPreloader({
   brandName,
   ready,
+  hasWallpaper,
 }: {
   brandName: string;
   ready: boolean;
+  hasWallpaper: boolean;
 }) {
   const preloaderRef = useRef<HTMLDivElement | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [statusLabel, setStatusLabel] = useState(() => `正在加载 ${brandName}...`);
   const initialPath = getShapePath("soft-burst");
   const outerShellPath = getShapePath("cookie-12");
+
+  useEffect(() => {
+    if (ready || dismissed) return;
+    setStatusLabel(`正在加载 ${brandName}...`);
+    const slowTimer = window.setTimeout(() => {
+      setStatusLabel(hasWallpaper ? "正在加载背景壁纸与动态取色..." : `正在准备 ${brandName}...`);
+    }, 3500);
+    const verySlowTimer = window.setTimeout(() => {
+      setStatusLabel(
+        hasWallpaper
+          ? "外部壁纸响应较慢，继续等待取色完成（最多 20 秒）..."
+          : "网络较慢，正在继续加载后台数据（最多 20 秒）...",
+      );
+    }, 10000);
+    const timeoutTimer = window.setTimeout(() => {
+      console.warn("[Tonalis Press] 管理后台预加载等待超时（20秒），已自动进入页面。");
+      setTimedOut(true);
+    }, PRELOADER_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(verySlowTimer);
+      window.clearTimeout(timeoutTimer);
+    };
+  }, [ready, dismissed, brandName, hasWallpaper]);
 
   useEffect(() => {
     const el = preloaderRef.current;
@@ -180,8 +209,10 @@ function AdminPortalPreloader({
     return () => cleanups.forEach((fn) => fn());
   }, [dismissed]);
 
+  const effectiveReady = ready || timedOut;
+
   useEffect(() => {
-    if (!ready || dismissed) return;
+    if (!effectiveReady || dismissed) return;
     const el = preloaderRef.current;
     if (!el) return;
     const startedAt = typeof window.__tpBootAt === "number" ? window.__tpBootAt : performance.now();
@@ -189,11 +220,12 @@ function AdminPortalPreloader({
     const timer = window.setTimeout(() => {
       const shell = document.querySelector<HTMLElement>(".adm-app, .adm-auth-shell");
       runStylizedPortalReveal(el, shell, () => {
+        document.documentElement.dataset.adminReady = "true";
         window.setTimeout(() => setDismissed(true), 960);
       });
     }, waitMs);
     return () => window.clearTimeout(timer);
-  }, [ready, dismissed]);
+  }, [effectiveReady, dismissed]);
 
   if (dismissed) return null;
 
@@ -204,7 +236,7 @@ function AdminPortalPreloader({
       className="tp-page-preloader"
       role="status"
       aria-live="polite"
-      aria-busy={!ready}
+      aria-busy={!effectiveReady}
       aria-label="管理后台加载中"
     >
       <svg
@@ -277,7 +309,7 @@ function AdminPortalPreloader({
         </div>
       </div>
       <p className="tp-page-preloader-label" data-preloader-label>
-        正在加载 {brandName}...
+        {statusLabel}
       </p>
     </div>
   );
@@ -299,11 +331,14 @@ function AdminShell({
   const safeLogo = settings.logoUrl ? sanitizeUrl(settings.logoUrl, true) : "";
   const brandName = settings.siteName || DEFAULT_SITE_SETTINGS.siteName;
   const initials = Array.from(brandName).slice(0, 2).join("").toUpperCase();
+  const hasWallpaper =
+    settings.theme.wallpaperMode !== "solid" &&
+    Boolean(settings.theme.wallpaperUrl ? sanitizeUrl(settings.theme.wallpaperUrl.trim(), true) : "");
 
   return (
     <div className="adm-root-shell">
       <AdminWallpaperLayer theme={settings.theme} onReady={onWallpaperReady} />
-      <AdminPortalPreloader brandName={brandName} ready={shellReady} />
+      <AdminPortalPreloader brandName={brandName} ready={shellReady} hasWallpaper={hasWallpaper} />
       <header
         className={`adm-site-brand ${authenticatedLayout ? "adm-site-brand--mobile" : "adm-site-brand--auth"}`}
       >
@@ -364,14 +399,30 @@ export function App() {
       theme: boot.settings.theme,
       updatedAt: boot.settings.updatedAt,
     };
-    setAdminPageSettings(pageSettings);
+    setAdminPageSettings((prev) => {
+      const prevKey = `${prev.theme.wallpaperMode}:${prev.theme.wallpaperUrl.trim()}`;
+      const nextKey = `${boot.settings.theme.wallpaperMode}:${boot.settings.theme.wallpaperUrl.trim()}`;
+      const nextHasWallpaper =
+        boot.settings.theme.wallpaperMode !== "solid" && Boolean(boot.settings.theme.wallpaperUrl.trim());
+      if (nextKey !== prevKey && nextHasWallpaper) {
+        setWallpaperReady(false);
+      }
+      return pageSettings;
+    });
     syncAdminDocumentBrand(pageSettings);
-    applyMonetTokensSmoothly(
-      boot.settings.theme.seedColor,
-      boot.settings.theme.variant,
-      boot.settings.theme.contrastLevel,
-      true,
-    );
+    const shouldPreserveDynamicSeed =
+      boot.settings.theme.wallpaperMode !== "solid" &&
+      Boolean(boot.settings.theme.wallpaperUrl.trim()) &&
+      boot.settings.theme.dynamicExtractEnabled !== false &&
+      hasExtractedWallpaperSeed();
+    if (!shouldPreserveDynamicSeed) {
+      applyMonetTokensSmoothly(
+        boot.settings.theme.seedColor,
+        boot.settings.theme.variant,
+        boot.settings.theme.contrastLevel,
+        true,
+      );
+    }
     globalScheduler.setMaxFps(boot.settings.theme.maxFps);
     configureHaptics({
       enabled: boot.settings.theme.hapticsEnabled,
@@ -415,16 +466,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    applyMonetTokensSmoothly(
-      INITIAL_ADMIN_PAGE_SETTINGS.theme.seedColor,
-      INITIAL_ADMIN_PAGE_SETTINGS.theme.variant,
-      INITIAL_ADMIN_PAGE_SETTINGS.theme.contrastLevel,
-      true,
-    );
-    globalScheduler.setMaxFps(INITIAL_ADMIN_PAGE_SETTINGS.theme.maxFps);
+    const t = INITIAL_ADMIN_PAGE_SETTINGS.theme;
+    const expectsDynamicWallpaper =
+      t.wallpaperMode !== "solid" && Boolean(t.wallpaperUrl?.trim()) && t.dynamicExtractEnabled !== false;
+    if (!expectsDynamicWallpaper || !hasExtractedWallpaperSeed()) {
+      applyMonetTokensSmoothly(t.seedColor, t.variant, t.contrastLevel, true);
+    }
+    globalScheduler.setMaxFps(t.maxFps);
     configureHaptics({
-      enabled: INITIAL_ADMIN_PAGE_SETTINGS.theme.hapticsEnabled,
-      iosEnabled: INITIAL_ADMIN_PAGE_SETTINGS.theme.iosHapticsEnabled,
+      enabled: t.hapticsEnabled,
+      iosEnabled: t.iosHapticsEnabled,
     });
   }, []);
 

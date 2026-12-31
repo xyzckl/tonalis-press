@@ -27,6 +27,25 @@ const STORAGE_KEY = "tp_theme_override";
 const WP_SESSION_ID_KEY = "tp_wp_session_id";
 const WP_SESSION_SEED_KEY = "tp_wp_session_seed";
 const WP_CACHE_NAME = "tp-wallpaper-session-v1";
+export const WALLPAPER_PROXY_FETCH_TIMEOUT_MS = 12_000;
+
+function waitForPaintedFrames(count = 2): Promise<void> {
+  if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let remaining = Math.max(1, count);
+    const step = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        resolve();
+      } else {
+        window.requestAnimationFrame(step);
+      }
+    };
+    window.requestAnimationFrame(step);
+  });
+}
 
 function isHardReloadNavigation(): boolean {
   try {
@@ -137,6 +156,11 @@ let currentSeed = "#4f639a";
 let currentVariant: MonetVariant = "expressive";
 let currentContrast = 0;
 let activeTokenSpring: SpringAnimator | null = null;
+let extractedWallpaperSeed: string | null = null;
+
+export function hasExtractedWallpaperSeed(): boolean {
+  return Boolean(extractedWallpaperSeed);
+}
 
 function getSystemTheme(): "light" | "dark" {
   if (typeof window === "undefined" || !window.matchMedia) return "light";
@@ -233,6 +257,13 @@ export function applyMonetTokensSmoothly(
       if (val) document.documentElement.style.setProperty(key, val);
     }
     syncThemeMetaAndToggle(isDark ? "dark" : "light", false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("tp:theme-updated", {
+          detail: { seed: currentSeed, variant: currentVariant, contrast: currentContrast, mode: getActiveTheme() },
+        }),
+      );
+    }
     return;
   }
 
@@ -387,15 +418,35 @@ export function hydrateWallpaperMonet(
   theme: ThemeConfig,
   options?: WallpaperHydrateOptions,
 ): (() => void) | void {
+  // Always sync active variant & contrast immediately (critical for Admin SPA where
+  // AdminWallpaperLayer mounts before parent effects or without mountThemeToggle!)
+  activeThemeConfig = theme;
+  currentVariant = theme.variant;
+  currentContrast = theme.contrastLevel;
+  if (!extractedWallpaperSeed && theme.seedColor) {
+    currentSeed = theme.seedColor;
+  }
+
   const img = document.getElementById("tp-wallpaper-img") as HTMLImageElement | null;
   let settled = false;
+  let disposed = false;
+  let fetchAbort: AbortController | null = null;
+  let proxyStallTimer: number | null = null;
+  const clearProxyStallTimer = () => {
+    if (proxyStallTimer !== null) {
+      window.clearTimeout(proxyStallTimer);
+      proxyStallTimer = null;
+    }
+  };
   const markSettled = () => {
-    if (settled) return;
+    clearProxyStallTimer();
+    if (settled || disposed) return;
     settled = true;
     options?.onSettled?.();
   };
 
   if (!img || theme.wallpaperMode === "solid" || !theme.wallpaperUrl) {
+    extractedWallpaperSeed = null;
     markSettled();
     return;
   }
@@ -418,8 +469,9 @@ export function hydrateWallpaperMonet(
   if (persistSession && theme.dynamicExtractEnabled !== false) {
     try {
       const cachedSeed = sessionStorage.getItem(seedCacheKey);
-      if (cachedSeed && /^#[0-9a-f]{6}$/i.test(cachedSeed) && cachedSeed.toLowerCase() !== currentSeed.toLowerCase()) {
-        applyMonetTokensSmoothly(cachedSeed, currentVariant, currentContrast, true);
+      if (cachedSeed && /^#[0-9a-f]{6}$/i.test(cachedSeed)) {
+        extractedWallpaperSeed = cachedSeed;
+        applyMonetTokensSmoothly(cachedSeed, theme.variant, theme.contrastLevel, true);
       }
     } catch {
       // ignore
@@ -455,6 +507,7 @@ export function hydrateWallpaperMonet(
         );
         const bestSeed = candidates[0];
         if (bestSeed) {
+          extractedWallpaperSeed = bestSeed;
           if (persistSession) {
             try {
               sessionStorage.setItem(seedCacheKey, bestSeed);
@@ -462,14 +515,13 @@ export function hydrateWallpaperMonet(
               // ignore
             }
           }
-          if (bestSeed.toLowerCase() !== currentSeed.toLowerCase()) {
-            applyMonetTokensSmoothly(
-              bestSeed,
-              currentVariant,
-              currentContrast,
-              Boolean(options?.immediateMonet),
-            );
-          }
+          // Always apply extracted Monet palette immediately before reveal so preloader & page match!
+          applyMonetTokensSmoothly(
+            bestSeed,
+            theme.variant,
+            theme.contrastLevel,
+            Boolean(options?.immediateMonet),
+          );
         }
       }
 
@@ -482,14 +534,19 @@ export function hydrateWallpaperMonet(
   };
 
   const handleLoaded = () => {
+    clearProxyStallTimer();
+    if (disposed) return;
     if (img.naturalWidth <= 0) {
       markSettled();
       return;
     }
     const finalize = () => {
+      if (disposed) return;
       img.dataset.loaded = "true";
       extractAndApplyMonet();
-      markSettled();
+      // Wait 2 painted frames so the decoded wallpaper bitmap AND updated Monet CSS tokens
+      // are committed to the browser compositor BEFORE the preloader portal opens!
+      void waitForPaintedFrames(2).then(markSettled);
     };
     if (typeof img.decode === "function") {
       img.decode().then(finalize, finalize);
@@ -499,6 +556,8 @@ export function hydrateWallpaperMonet(
   };
 
   const handleError = () => {
+    clearProxyStallTimer();
+    if (disposed) return;
     if (fellBackToDirect || !directSrc) {
       markSettled();
       return;
@@ -514,6 +573,12 @@ export function hydrateWallpaperMonet(
   };
 
   const cleanup = () => {
+    disposed = true;
+    clearProxyStallTimer();
+    if (fetchAbort) {
+      fetchAbort.abort();
+      fetchAbort = null;
+    }
     img.removeEventListener("load", handleLoaded);
     img.removeEventListener("error", handleError);
     if (objectUrlToRevoke) {
@@ -525,6 +590,16 @@ export function hydrateWallpaperMonet(
   img.addEventListener("load", handleLoaded);
   img.addEventListener("error", handleError);
 
+  const armProxyStallFallback = () => {
+    if (fellBackToDirect || !directSrc || directSrc.startsWith("/")) return;
+    clearProxyStallTimer();
+    proxyStallTimer = window.setTimeout(() => {
+      if (!settled && !disposed && img.naturalWidth <= 0) {
+        handleError();
+      }
+    }, WALLPAPER_PROXY_FETCH_TIMEOUT_MS);
+  };
+
   if (isRandom) {
     const sep = proxySrc.includes("?") ? "&" : "?";
     const fetchUrl = `${proxySrc}${sep}r=${visitNonce}`;
@@ -535,21 +610,33 @@ export function hydrateWallpaperMonet(
           const cache = await caches.open(WP_CACHE_NAME);
           let cachedRes = await cache.match(cacheKey);
           if (!cachedRes) {
-            const fresh = await fetch(fetchUrl);
-            if (!fresh.ok) throw new Error("proxy fetch failed");
-            await cache.put(cacheKey, fresh.clone());
-            cachedRes = fresh;
+            fetchAbort = new AbortController();
+            const abortTimer = window.setTimeout(() => fetchAbort?.abort(), WALLPAPER_PROXY_FETCH_TIMEOUT_MS);
+            try {
+              const fresh = await fetch(fetchUrl, { signal: fetchAbort.signal });
+              if (!fresh.ok) throw new Error("proxy fetch failed");
+              await cache.put(cacheKey, fresh.clone());
+              cachedRes = fresh;
+            } finally {
+              window.clearTimeout(abortTimer);
+              fetchAbort = null;
+            }
           }
+          if (disposed) return;
           const blob = await cachedRes.blob();
+          if (disposed) return;
           objectUrlToRevoke = URL.createObjectURL(blob);
           img.src = objectUrlToRevoke;
         } catch {
-          img.src = fetchUrl;
+          if (disposed) return;
+          // If proxy timed out or errored, fall back directly to directSrc so we don't stall!
+          handleError();
         }
       })();
       return cleanup;
     }
 
+    armProxyStallFallback();
     img.src = fetchUrl;
     return cleanup;
   }
@@ -561,6 +648,8 @@ export function hydrateWallpaperMonet(
     } else {
       handleError();
     }
+  } else {
+    armProxyStallFallback();
   }
   return cleanup;
 }

@@ -548,13 +548,13 @@ function renderWallpaperLayer(settings: SiteSettings): string {
     // Random wallpaper: every visitor fetches a fresh unique image via same-origin /api/wallpaper?r=<nonce>
     // (hydrated client-side so cached SSR HTML never pins all visitors to the same image)
     const proxySrc = isLocal ? safeWp : "/api/wallpaper";
-    return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" data-wallpaper-mode="random_api" data-proxy-src="${escapeHtml(proxySrc)}" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="low" /></div>`;
+    return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" data-wallpaper-mode="random_api" data-proxy-src="${escapeHtml(proxySrc)}" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="high" /></div>`;
   }
 
   // Static wallpaper: served via same-origin /api/wallpaper?v=<hash> (zero CORS failures, enables Canvas Monet)
   // with automatic direct-src fallback if upstream blocks Worker fetch.
   const imgSrc = isLocal ? safeWp : `/api/wallpaper?v=${shortUrlHash(safeWp)}`;
-  return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" src="${escapeHtml(imgSrc)}" data-wallpaper-mode="static_url" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="low" /></div>`;
+  return `<div class="tp-wallpaper-layer" aria-hidden="true"><div class="tp-wallpaper-ambient"></div><img id="tp-wallpaper-img" class="tp-wallpaper-img" src="${escapeHtml(imgSrc)}" data-wallpaper-mode="static_url" data-direct-src="${escapeHtml(safeWp)}" alt="" decoding="async" fetchpriority="high" /></div>`;
 }
 
 export function renderSiteFaviconSvg(settings: SiteSettings): string {
@@ -734,7 +734,7 @@ export function renderSsrDocument(options: SsrRenderOptions): string {
           : "",
       ].join("\n");
 
-  const antiFoucScript = `(function(){try{window.__tpBootAt=performance.now();var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;r.dataset.pageReady="false";window.setTimeout(function(){if(r.dataset.pageReady!=="true"){r.dataset.pageReady="true";var p=document.getElementById("tp-page-preloader");if(p)p.dataset.state="hidden";}},8000);}catch(e){}})();`;
+  const antiFoucScript = `(function(){try{window.__tpBootAt=performance.now();var s=sessionStorage.getItem("tp_theme_override");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=s==="light"||s==="dark"?s:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;r.dataset.pageReady="false";window.setTimeout(function(){if(r.dataset.pageReady!=="true"){r.dataset.pageReady="true";var p=document.getElementById("tp-page-preloader");if(p)p.dataset.state="hidden";}},22000);}catch(e){}})();`;
   const initialLoaderPath = getShapePath("soft-burst");
   const outerShellPath = getShapePath("cookie-12");
   const criticalPreloaderCss = `html[data-page-ready="false"] .tp-page-shell{transform:scale(0.88);transform-origin:50% 50vh}#tp-page-preloader{position:fixed;inset:0;z-index:200;overflow:hidden}#tp-page-preloader[data-state="hidden"]{display:none}#tp-page-preloader .tp-preloader-portal-svg{position:absolute;inset:0;width:100%;height:100%;display:block}#tp-page-preloader .tp-preloader-curtain-rect{fill:var(--md-sys-color-surface-container-low)}#tp-page-preloader .tp-preloader-container{position:fixed;left:50%;top:50%;z-index:2;width:112px;height:112px;border-radius:36px;transform:translate(-50%,-50%);background-color:var(--md-sys-color-primary-container);display:grid;place-items:center}#tp-page-preloader .tp-expressive-loader{width:64px;height:64px;display:grid;place-items:center}#tp-page-preloader .tp-loader-svg{width:100%;height:100%;fill:var(--md-sys-color-on-primary-container)}#tp-page-preloader .tp-page-preloader-label{position:fixed;left:50%;top:calc(50% + 92px);z-index:2;margin:0;transform:translateX(-50%)}`;
